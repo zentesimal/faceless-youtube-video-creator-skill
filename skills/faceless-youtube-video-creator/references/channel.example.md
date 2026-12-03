@@ -52,6 +52,14 @@ Don't ask for likes, comments and the bell all at once. One ask per moment; a co
 
 If the channel belongs to a company (`identity.company` in the config), mention it at most **once** per video, only where it is a genuine example ("we run this on our own support inbox, and this is the failure we see most"), never as a pitch: no pricing, no "book a demo". The logo on the thumbnail corner and the end screen is enough.
 
+## Links to offer (pinned comment and description)
+
+The resources a `resource` pinned comment can link to (script playbook › Pinned comment), next to the links the video itself mentions: a newsletter, a free download, a template or prompt pack, a repo, a playlist, your product. Only real, live URLs, one row each; remove a row when its link dies. Your product follows the mention rule above: offer it only when the video genuinely used it. Empty is fine: the skill then proposes a question, the next video or a vote instead.
+
+| Resource | URL | Offer it when |
+| -------- | --- | ------------- |
+| -        | -   | -             |
+
 ## Description footer (paste under every description)
 
 ```

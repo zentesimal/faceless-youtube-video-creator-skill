@@ -103,7 +103,7 @@ Look for `faceless-youtube.config.json` in the working folder (or a parent). **I
    After the answers, if no profile picture or logo was given, ask once, in one line, for a path (an 800×800 PNG is best); without one the Subscribe slide shows the channel's initial, and say so in the summary.
 
 3. **Write** `faceless-youtube.config.json` in the project from `references/faceless-youtube.config.example.json`, keeping only what differs from the defaults, and the **channel kit**, one folder for everything about the channel:
-   - `channel/channel.md` from `references/channel.example.md`, with the name, handle, promise, audience, pillars and reminder lines rewritten for this channel;
+   - `channel/channel.md` from `references/channel.example.md`, with the name, handle, promise, audience, pillars and reminder lines rewritten for this channel, and **Links to offer** filled with any newsletter, free resource, repo or product the user named (empty otherwise; it feeds the pinned comment);
    - `channel/logo.<ext>` and `channel/avatar.<ext>`: copies of the files the user named (then leave `look.logo` and `identity.avatar` out of the config: the kit is found by itself);
    - `channel/youtube-settings.md` from `references/youtube-settings.example.md`: the channel description (≤ 1,000 characters, from the promise, audience and pillars), keywords and upload defaults, ready to paste into Studio. Banner and watermark rows point at `channel/banner.png` and `channel/watermark.png` for when the user adds them.
 
@@ -454,13 +454,15 @@ Verify:
 
 ### 6. Packaging
 
-Write `$W/youtube.md`, in the video's language and at the viewer level (plain outcome words in titles at 0–2, the precise technical term at 4–5): 3 title options (≤ 60 chars, recommended first), the description (2-line promise with the main search phrase from the CSV, what's inside, the chapters from `out/chapters.txt`, links mentioned in the video, a **Sources** list when §2b ran (`research.md`'s numbered sources that the final script uses, as `[n] Title — URL`), then the footer from `channel.md`, then, unless the config has `"credit": false`, the credit line below), 5–10 tags from the CSV, a pinned comment, and the end-screen pointer (the video or playlist to send viewers to next).
+Write `$W/youtube.md`, in the video's language and at the viewer level (plain outcome words in titles at 0–2, the precise technical term at 4–5): 3 title options (≤ 60 chars, recommended first), the description (2-line promise with the main search phrase from the CSV, what's inside, the chapters from `out/chapters.txt`, links mentioned in the video, a **Sources** list when §2b ran (`research.md`'s numbered sources that the final script uses, as `[n] Title — URL`), then the footer from `channel.md`, then, unless the config has `"credit": false`, the credit line below), 5–10 tags from the CSV, the pinned comment (below), and the end-screen pointer (the video or playlist to send viewers to next).
 
 Credit line (one line, last in the description; the only mention of the tool in the output; `"credit": false` removes it):
 
 ```
 Made with the free Faceless YouTube Video Creator by Zentesimal: https://github.com/zentesimal/faceless-youtube-video-creator-skill
 ```
+
+**Pinned comment (the user picks it).** Draft one comment per type in [script playbook › Pinned comment](references/script-playbook.md#pinned-comment) (`question`, `resource`, `next`, `vote`), in the video's language and specific to this video, and offer the best three in one `AskUserQuestion` ("Pinned comment: which one goes first under the video?"), recommended first. Each option's label is its type and a few words ("Resource: the prompt from 6:40"), its description the full comment. Offer a `resource` only with a real link: one said or shown in the video, a source from `research.md`, or one from channel.md › Links to offer that fits the topic; never invent a URL. Offer `next` only when the end-screen video is already published. Say in the question that "Other" takes edits or a comment of their own. Write the pick in `youtube.md` under **Pinned comment** (its type, then the text, then the other two under "Alternatives") and in `youtube.json` as `pinnedComment` and `pinnedCommentType`.
 
 Then write the same as data to `$W/youtube.json`, the field-by-field metadata to paste into Studio's upload form (the recommended title; the description exactly as it should appear, chapters and the credit line included; plain text, no `<` or `>`):
 
@@ -476,7 +478,8 @@ Then write the same as data to `$W/youtube.json`, the field-by-field metadata to
   "containsSyntheticMedia": false,
   "thumbnails": ["thumbs/thumb-A.png", "thumbs/thumb-B.png"],
   "captions": "out/video.srt",
-  "pinnedComment": "Which of these will you try first?"
+  "pinnedComment": "Which one burns you most often: the forgotten instruction, the made-up source or the miscounted list?",
+  "pinnedCommentType": "question"
 }
 ```
 
@@ -486,7 +489,7 @@ Then write the same as data to `$W/youtube.json`, the field-by-field metadata to
 node ${CLAUDE_SKILL_DIR}/scripts/youtube-meta.mjs $W   # local, no network; exit 2 = fix youtube.json
 ```
 
-It checks YouTube's limits: title ≤ 100 characters, description ≤ 5,000 bytes, tags ≤ 500 characters, no `<` `>`, chapters starting at 0:00 (at least 3, each ≥ 10 s) and matching `out/chapters.txt`, thumbnails ≤ 2 MB.
+It checks YouTube's limits: title ≤ 100 characters, description ≤ 5,000 bytes, tags ≤ 500 characters, no `<` `>`, chapters starting at 0:00 (at least 3, each ≥ 10 s) and matching `out/chapters.txt`, thumbnails ≤ 2 MB, and the pinned comment (a known type, no placeholder link, one link at most, ≤ 300 characters recommended, not a generic "Thoughts?" or a subscribe ask).
 
 ### 7. Thumbnails (A/B)
 
@@ -529,6 +532,7 @@ Reply with, in this order:
    - Upload the MP4, paste the title, description, tags, category and the made-for-kids / altered-content answers from `youtube.json` (`youtube.md` is the readable version), and upload `video.srt` as subtitles.
    - **End screen** (YouTube doesn't add it for you): Studio › Editor › End screen › template "1 video, 1 subscribe". Drag the elements onto the soft shapes on the end slide (the time the renderer printed, to the end). After the first video, "Import from video" copies it.
    - Thumbnail › _Test & compare_ with A and B (the hypothesis in one line, with each variant's angle).
+   - **Pinned comment**: once the video is public, post `pinnedComment` from the channel's own account and pin it (the comment's ⋮ › Pin). Open a `resource` or `next` link once before posting to check it works.
    - Once per channel: Studio › Customization › Branding › Video watermark adds a subscribe button to every video automatically.
 5. What needs the user:
    - claims to confirm (anything about their own work the data can't prove) and facts flagged as unverified;
@@ -558,7 +562,7 @@ Every long video can give **3 Shorts**: vertical (1080×1920), 30–55 s, each a
 
    `Read` `compare.png` (each cover on the Shorts shelf with the title over its bottom, in a profile grid's 3:4 crop, and small), then each cover. Exit code 2 = text outside the cover's safe zone, too many words or a layout that doesn't fit: shorten, don't shrink. Then run §7's review loop with the user (rounds in `cover/rounds/r<n>/`, feedback in `cover/feedback.md`), except the last question is **which one ships**: YouTube has no Test & compare for Shorts. Once one is approved: `render-thumbnails.mjs …/cover/spec.json --pick <A|B>` → `cover/cover.png`.
 
-8. **Packaging**: `youtube.md` + `youtube.json` in the Short's folder: title ≤ 70 characters (the hook as a statement or question, not the long video's title), 1–2 lines of description with the long video's URL in it, `#Shorts`, `longVideo` (the URL), `cover` (`cover/cover.png`), tags, language, `containsSyntheticMedia`. No chapters, no A/B thumbnails. Then the same Short's captions for Instagram Reels and TikTok: `instagram.caption` and `tiktok.caption` in `youtube.json`, and an **Instagram Reels** and a **TikTok** section in `youtube.md`, in the Short's language. Hook as line 1, the search phrase in plain words, the full video named by the YouTube channel's handle (no link, no `#Shorts`), 3–5 topic hashtags at the end (at most 5 on Reels), a save-or-send ask on Reels and a question to answer in the comments on TikTok, and `instagram.aiLabel` / `tiktok.aiLabel`: `true` for an AI voiceover, whatever `containsSyntheticMedia` says (Meta requires its label on realistic AI audio; shorts playbook › Instagram Reels and TikTok). `node $SKILL/scripts/youtube-meta.mjs $W/shorts/<n>-<slug>` until it passes.
+8. **Packaging**: `youtube.md` + `youtube.json` in the Short's folder: title ≤ 70 characters (the hook as a statement or question, not the long video's title), 1–2 lines of description with the long video's URL in it, `#Shorts`, `longVideo` (the URL), `cover` (`cover/cover.png`), tags, language, `containsSyntheticMedia`, and a `pinnedComment` (a `question` or `vote` from the Short's moment: links in Shorts comments aren't clickable, the Related video does that job). No chapters, no A/B thumbnails. Then the same Short's captions for Instagram Reels and TikTok: `instagram.caption` and `tiktok.caption` in `youtube.json`, and an **Instagram Reels** and a **TikTok** section in `youtube.md`, in the Short's language. Hook as line 1, the search phrase in plain words, the full video named by the YouTube channel's handle (no link, no `#Shorts`), 3–5 topic hashtags at the end (at most 5 on Reels), a save-or-send ask on Reels and a question to answer in the comments on TikTok, and `instagram.aiLabel` / `tiktok.aiLabel`: `true` for an AI voiceover, whatever `containsSyntheticMedia` says (Meta requires its label on realistic AI audio; shorts playbook › Instagram Reels and TikTok). `node $SKILL/scripts/youtube-meta.mjs $W/shorts/<n>-<slug>` until it passes.
 9. **Deliver** the paths of each `out/short.mp4` and its `cover/cover.png` (send them in a temporary environment), plus how to publish: upload from YouTube Studio or the app, paste title and description (on Instagram and TikTok, that platform's caption instead), set `cover.png` as the cover where the upload offers it (the YouTube app's cover picker when it lets you add an image, TikTok's and Instagram's "Edit cover › Add from gallery"); otherwise pick the frame closest to it. Where `instagram.aiLabel` / `tiktok.aiLabel` is true, turn on Instagram's "AI info" and TikTok's "AI-generated content" label. **Related video** = the long video (Studio › the Short › Related video: no API sets it), publish a few days apart (after the long video), and add each Short's URL to the topic sheet row's `related_links`.
 
 ## Keys and `.env`

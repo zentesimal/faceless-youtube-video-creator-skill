@@ -8,7 +8,9 @@
 //   title (≤ 100, ≤ 60 recommended) · titleOptions · description (≤ 5,000 bytes, chapters from out/chapters.txt) ·
 //   tags (≤ 500 characters together) · categoryId ("28" Science & Technology, "27" Education) · language ("en",
 //   "es") · madeForKids (false) · containsSyntheticMedia (YouTube's altered or synthetic content disclosure) ·
-//   thumbnails (["thumbs/thumb-A.png", "thumbs/thumb-B.png"]) · captions ("out/video.srt") · pinnedComment
+//   thumbnails (["thumbs/thumb-A.png", "thumbs/thumb-B.png"]) · captions ("out/video.srt") · pinnedComment (the
+//   first comment to post and pin: ≤ 300 characters recommended, one ask, at most one link) · pinnedCommentType
+//   ("question", "resource", "next" or "vote"; script playbook › Pinned comment)
 //
 // A Short ($W/style.json "format": "short", or --short) is checked as one: title ≤ 70 recommended, no chapters
 // or A/B thumbnails, `cover` ("cover/cover.png": the approved 1080×1920 cover from render-thumbnails.mjs),
@@ -194,7 +196,49 @@ if (SHORT) {
   if (labels.length) warnings.push(`turn on the AI label when you upload: ${labels.join(', ')}`)
 }
 if (d.captions && !existsSync(join(W, d.captions))) warnings.push(`no subtitles at ${d.captions}`)
-if (!d.pinnedComment) warnings.push('no pinnedComment')
+// the pinned comment: one ask, line 1 carries it, at most one real link (script playbook › Pinned comment)
+const pinned = String(d.pinnedComment || '').trim()
+const PINNED_TYPES = ['question', 'resource', 'next', 'vote']
+const pinnedType = d.pinnedCommentType
+const pinnedLinks = pinned.match(/https?:\/\/[^\s)]+/gi) || []
+if (!pinned)
+  warnings.push(
+    'no pinnedComment: propose a question, resource, next-video or vote comment (script playbook › Pinned comment)'
+  )
+else {
+  if (len(pinned) > 10000) problems.push(`pinnedComment is ${len(pinned)} characters (max 10,000)`)
+  else if (len(pinned) > 300)
+    warnings.push(
+      `pinnedComment is ${len(pinned)} characters; keep it to 300, only the first lines show before "Read more"`
+    )
+  if (/<[^>\s]*>|\[(link|url|enlace)\]|example\.(com|org)|youtu\.be\/…|\/…/i.test(pinned))
+    problems.push('pinnedComment has a placeholder link: put the real URL in, or pick another type')
+  if (pinnedType !== undefined && !PINNED_TYPES.includes(pinnedType))
+    problems.push(`pinnedCommentType must be one of ${PINNED_TYPES.join(', ')}`)
+  if (pinnedLinks.length > 1)
+    warnings.push(`pinnedComment has ${pinnedLinks.length} links: one ask, one link at most`)
+  if ((pinnedType === 'resource' || pinnedType === 'next') && !pinnedLinks.length)
+    warnings.push(`pinnedComment is a ${pinnedType} comment with no link`)
+  if (SHORT && pinnedLinks.length)
+    warnings.push(
+      "a Short's pinnedComment has a link, which YouTube doesn't make clickable on Shorts: ask a question instead"
+    )
+  const opener = pinned.replace(/^[¿¡\s]+/, '')
+  if (
+    /^(thoughts|what do you think|any questions|let me know|qué (os|te) parece|déjame (tu|un) comentario)\b/i.test(
+      opener
+    )
+  )
+    warnings.push(
+      'pinnedComment is generic: ask something only this video can ask (name its idea, number or tool)'
+    )
+  if (/\b(subscribe|suscr[ií]bete|suscribirte)\b/i.test(pinned))
+    warnings.push('pinnedComment asks to subscribe: the video already does; give it one other ask')
+  if (/^((thanks|thank you) for watching|gracias por ver)/i.test(opener))
+    warnings.push(
+      'pinnedComment opens with a thank-you: lead with the question or what the link gives'
+    )
+}
 
 console.log(`title       ${title}`)
 console.log(`description ${Buffer.byteLength(desc)} bytes · ${chapters.length} chapters`)
@@ -208,6 +252,9 @@ if (SHORT)
       `${key.padEnd(11)} ${social[key] ? `${social[key].chars} characters · ${social[key].hashtags} hashtags · AI label: ${social[key].aiLabel ?? '—'}` : '—'}`
     )
 console.log(`subtitles   ${d.captions || '—'} (${d.language})`)
+console.log(
+  `pinned      ${pinned ? `${pinnedType || 'untyped'} · ${len(pinned)} characters · ${pinnedLinks.length} link${pinnedLinks.length === 1 ? '' : 's'}` : '—'}`
+)
 console.log(
   `category ${d.categoryId} · made for kids: ${d.madeForKids} · altered/synthetic content: ${d.containsSyntheticMedia}`
 )

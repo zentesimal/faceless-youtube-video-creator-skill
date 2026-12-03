@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.4 (2026-12-03)
+
+A first pinned comment you pick, as the video's call to action.
+
+- **Three pinned comments to choose from**: packaging drafts one comment per type (`question`: something viewers answer from their own experience; `resource`: a link to the prompt, template, repo or guide the video promised; `next`: the video that continues this one; `vote`: "Reply A or B") and asks you to pick one of the best three. The pick goes into `youtube.md` (with the other two as alternatives) and into `youtube.json` as `pinnedComment` and `pinnedCommentType`. The delivery steps say to post it from the channel's account and pin it once the video is public.
+- **Links to offer** in `channel/channel.md` (template: `references/channel.example.md`): the newsletter, free resources, repos or product a `resource` comment can link to, with when each one fits. First-run setup fills it from what you name. A `resource` option is only offered with a real link from the video, its research sources or this list, never an invented one.
+- **Rules** in `references/script-playbook.md` › Pinned comment: one ask, line 1 carries it, specific to this video, at most one link, ≤ 300 characters, no subscribe ask. Shorts get a `question` or a `vote`, since links in Shorts comments aren't clickable.
+- **`youtube-meta.mjs` checks it**: an unknown `pinnedCommentType` or a placeholder link (`<url>`, `example.com`, `youtu.be/…`) fails; it warns on more than one link, a `resource` or `next` comment with no link, a link in a Short's comment, a generic opener ("Thoughts?", "What do you think?"), a subscribe ask, a thank-you opener and more than 300 characters. Its summary prints the comment's type, length and links. A `youtube.json` with an untyped `pinnedComment` still passes.
+
 ## 0.6.3 (2026-11-26)
 
 The AI label on Reels and TikTok, apart from YouTube's.

@@ -76,6 +76,7 @@ A cover is the Short's thumbnail: what sells the click on the Shorts shelf, in a
 - `longVideo`: the long video's URL; set it as the Short's **Related video** in Studio (no API sets it);
 - `cover`: `cover/cover.png`, the approved cover (below);
 - `tags`, `language`, `containsSyntheticMedia`, `madeForKids` as for the long video;
+- `pinnedComment` and `pinnedCommentType`: a `question` or `vote` about the Short's moment, with no link (links in Shorts comments aren't clickable; the Related video sends people to the long video). Script playbook › Pinned comment;
 - `instagram.caption` and `tiktok.caption`: the captions for the same MP4 on Instagram Reels and TikTok, and `instagram.aiLabel` / `tiktok.aiLabel`: whether to turn on that app's AI label (below);
 - no chapters, no A/B thumbnails.
 

@@ -33,7 +33,7 @@ For each video, in `videos/<date>-<slug>/`:
 
 - `out/video.mp4`: 1920×1080, 8–20 minutes (you choose), AI voiceover over slides, loudness-normalised.
 - `out/video.srt` and `out/chapters.txt`: subtitles and **real** chapter times for the description.
-- `youtube.md`: three title options, the description, tags, a pinned comment and the end-screen plan.
+- `youtube.md`: three title options, the description, tags, a pinned comment (you pick one of three: a question for the comments, a link to a resource, the next video or a vote) and the end-screen plan.
 - `thumbs/thumb-A.png`, `thumbs/thumb-B.png`: two thumbnails that test one hypothesis, for YouTube's Test & compare. You review them before delivery, and the skill re-renders from your feedback until you approve both.
 - `shorts/<n>-<slug>/out/short.mp4` (when you ask, once the video is approved): three vertical Shorts, 30–55 s, in the same look and voice, with burned-in captions, each with its `cover/cover.png` (a 1080×1920 cover image to upload with it) and a caption for Instagram Reels and one for TikTok, hashtags included.
 - `script.md`, `brief.md`: the script (with every slide cue) and the research behind it, with sources.
