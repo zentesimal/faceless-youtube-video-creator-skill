@@ -32,7 +32,7 @@
 
   // ---------- backgrounds (1920×1080). ground = the y characters stand on ----------
   const cloud = (x, y, k = 1) =>
-    `<g class="cloud" transform="translate(${x} ${y}) scale(${k})"><path d="M-110 30 C-130 -10 -80 -40 -50 -22 C-40 -70 40 -74 52 -26 C90 -44 130 -6 108 30 Z" ${nf('#fff', 'opacity:.92')}/></g>`
+    `<g class="cloud"><g transform="translate(${x} ${y}) scale(${k})"><path d="M-110 30 C-130 -10 -80 -40 -50 -22 C-40 -70 40 -74 52 -26 C90 -44 130 -6 108 30 Z" ${nf('#fff', 'opacity:.92')}/></g></g>`
   const skyline = (y, color, seed, lit) => {
     const r = rng(seed)
     let out = ''
@@ -82,11 +82,12 @@
   const rad = (id, c, a = 0.85) =>
     `<radialGradient id="${id}"><stop offset="0" style="stop-color:${c};stop-opacity:${a}"/>` +
     `<stop offset="1" style="stop-color:${c};stop-opacity:0"/></radialGradient>`
-  // a soft flat cloud with a lit rim (no outline)
+  // a soft flat cloud with a lit rim (no outline). The placement sits on an inner <g>: the idle drift animates
+  // .cloud with a CSS transform, which would replace an SVG transform attribute on the same element
   const pcloud = (x, y, k, fill, rim) =>
-    `<g class="cloud" transform="translate(${x} ${y}) scale(${k})">` +
+    `<g class="cloud"><g transform="translate(${x} ${y}) scale(${k})">` +
     `<path d="M-170 40 C-200 0 -150 -40 -100 -26 C-90 -86 0 -96 30 -40 C60 -76 150 -60 150 -6 C200 -6 210 40 170 40 Z" ${nf(fill)}/>` +
-    `<path d="M-150 10 C-140 -18 -112 -26 -96 -20 C-80 -70 -4 -80 24 -30 C40 -54 100 -50 120 -18" ${ln(rim, 7)}/></g>`
+    `<path d="M-150 10 C-140 -18 -112 -26 -96 -20 C-80 -70 -4 -80 24 -30 C40 -54 100 -50 120 -18" ${ln(rim, 7)}/></g></g>`
   // a ridge line of peaks across the frame, filled down to the bottom
   const ridge = (base, h, n, seed, fill, snow) => {
     const r = rng(seed)

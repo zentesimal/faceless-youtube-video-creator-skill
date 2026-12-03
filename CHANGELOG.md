@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.6 (2026-12-03)
+
+- **Clouds no longer blink.** Scene clouds (`city`, `hills`, `dawn`, `sea`) kept their position in an SVG `transform` attribute on the same group the idle drift animates with a CSS `transform`, which replaces the attribute. Once the loop started they jumped off-frame, so they only showed for a moment during the slide's intro. The position now sits on an inner group.
+
 ## 0.6.5 (2026-12-03)
 
 Thumbnails that make the claim literal, and a joke sentence over a generated picture.
