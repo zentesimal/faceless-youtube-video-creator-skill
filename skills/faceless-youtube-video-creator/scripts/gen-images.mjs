@@ -16,6 +16,9 @@
 // picture per sentence) asks for 100–200, so they run in parallel. --quality defaults to style.json
 // "imageQuality", else medium in story-teller mode (a picture is up for a few seconds) and high otherwise.
 // A prompt's {Name} takes its description from style.json "characters" (storyteller.mjs); an unknown name stops.
+// --thumbs: the pictures behind `generated` thumbnails instead (thumbs/spec.json; thumb-image.mjs), saved as
+// $W/thumbs/gen/<hash>.png at high quality; a variant with "image": { "photo": … } sends that photo as the
+// presenter's reference (the Image API's edits endpoint), so the thumbnail shows their likeness.
 // Key: OPENAI_API_KEY in the environment, else in the project's .env. Model: config models.image. Needs api.openai.com.
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -25,6 +28,7 @@ import { promisify } from 'node:util'
 import { env, openaiHint } from './env.mjs'
 import { isStoryteller, unknownCharacters } from './storyteller.mjs'
 import { genPath, imagePrompt, loadStyle } from './style.mjs'
+import { thumbJobs } from './thumb-image.mjs'
 
 const args = process.argv.slice(2)
 const flag = (name, d) => {
@@ -32,9 +36,12 @@ const flag = (name, d) => {
   return i < 0 ? d : (args[i + 1] ?? d)
 }
 const W = args[0] && resolve(args[0])
-if (!W || !existsSync(join(W, 'script.md'))) {
+const THUMBS = args.includes('--thumbs')
+const SOURCE = THUMBS ? 'thumbs/spec.json' : 'script.md'
+if (!W || !existsSync(join(W, SOURCE))) {
   console.error(
-    'usage: gen-images.mjs <video folder with script.md> [--dry-run] [--quality high] [--force]'
+    'usage: gen-images.mjs <video folder with script.md> [--dry-run] [--quality high] [--force]\n' +
+      '       gen-images.mjs <video folder with thumbs/spec.json> --thumbs [--dry-run] [--force]'
   )
   process.exit(1)
 }
@@ -43,43 +50,76 @@ const force = args.includes('--force')
 const only = flag('--only', '')
 const style = loadStyle(W)
 const STORY = isStoryteller(style)
-const quality = flag('--quality', style.imageQuality || (STORY ? 'medium' : 'high'))
+// a thumbnail is the video's one picture that has to win the click: always high unless asked
+const quality = flag(
+  '--quality',
+  THUMBS ? 'high' : style.imageQuality || (STORY ? 'medium' : 'high')
+)
 const JOBS = Math.max(1, Math.min(8, Math.round(Number(flag('--jobs', '4'))) || 4))
 const model = flag('--model', style.config.models.image)
 
-// the pictures the script asks for
+// the pictures the script (or, with --thumbs, the thumbnail spec) asks for
 const jobs = []
-readFileSync(join(W, 'script.md'), 'utf8')
-  .split('\n')
-  .forEach((raw, ln) => {
-    const m = raw.trim().match(/^>\s*SLIDE\s+(\{.*\})\s*$/)
-    if (!m) return
-    let c
-    try {
-      c = JSON.parse(m[1])
-    } catch {
-      return
+if (THUMBS) {
+  const specDir = join(W, 'thumbs')
+  let spec
+  try {
+    spec = JSON.parse(readFileSync(join(specDir, 'spec.json'), 'utf8'))
+  } catch (e) {
+    console.error('thumbs/spec.json is not valid JSON: ' + e.message)
+    process.exit(1)
+  }
+  for (const j of thumbJobs(spec, specDir)) {
+    if (j.photo && !existsSync(j.photo)) {
+      console.error(`variant ${j.variant}: reference photo not found: ${j.photo}`)
+      process.exit(1)
     }
-    // a layered illustration: the first layer is the opaque backdrop, the rest are cut-outs on transparency
-    if (c.layout === 'illustration' && Array.isArray(c.layers) && c.layers.length)
-      c.layers.forEach((l, j) => {
-        if (l && l.prompt && !l.src)
-          jobs.push({ line: ln + 1, prompt: l.prompt, kind: j ? 'layer' : 'backdrop' })
-      })
-    else if (c.layout === 'illustration' && c.prompt && !c.src)
-      jobs.push({ line: ln + 1, prompt: c.prompt, kind: 'illustration' })
-    if (c.layout === 'scene' && c.bg && typeof c.bg === 'object' && c.bg.prompt && !c.bg.src)
-      jobs.push({ line: ln + 1, prompt: c.bg.prompt, kind: 'background' })
-  })
+    jobs.push({ line: 0, kind: 'thumbnail', ...j })
+  }
+  if (!jobs.length)
+    console.log(
+      'no `generated` variant with an image.prompt (and no image.src) in thumbs/spec.json: nothing to make'
+    )
+} else
+  readFileSync(join(W, 'script.md'), 'utf8')
+    .split('\n')
+    .forEach((raw, ln) => {
+      const m = raw.trim().match(/^>\s*SLIDE\s+(\{.*\})\s*$/)
+      if (!m) return
+      let c
+      try {
+        c = JSON.parse(m[1])
+      } catch {
+        return
+      }
+      // a layered illustration: the first layer is the opaque backdrop, the rest are cut-outs on transparency
+      if (c.layout === 'illustration' && Array.isArray(c.layers) && c.layers.length)
+        c.layers.forEach((l, j) => {
+          if (l && l.prompt && !l.src)
+            jobs.push({ line: ln + 1, prompt: l.prompt, kind: j ? 'layer' : 'backdrop' })
+        })
+      else if (c.layout === 'illustration' && c.prompt && !c.src)
+        jobs.push({ line: ln + 1, prompt: c.prompt, kind: 'illustration' })
+      if (c.layout === 'scene' && c.bg && typeof c.bg === 'object' && c.bg.prompt && !c.bg.src)
+        jobs.push({ line: ln + 1, prompt: c.bg.prompt, kind: 'background' })
+    })
 // a {Name} the style.json "characters" don't describe would be drawn as a random stranger in every picture
-const unknown = [...new Set(jobs.flatMap((j) => unknownCharacters(j.prompt, style.characters)))]
+const unknown = [
+  ...new Set(
+    jobs
+      .filter((j) => j.kind !== 'thumbnail')
+      .flatMap((j) => unknownCharacters(j.prompt, style.characters))
+  )
+]
 if (unknown.length) {
   console.error(
     `script.md names ${unknown.map((n) => `{${n}}`).join(', ')} but style.json "characters" doesn't describe ${unknown.length === 1 ? 'it' : 'them'}: add ${unknown.length === 1 ? 'a description' : 'descriptions'} (look, age, hair, clothes, colours) or drop the braces`
   )
   process.exit(1)
 }
+// thumbnail jobs already carry their path and full prompt (thumb-image.mjs)
 for (const j of jobs) {
+  if (j.kind === 'thumbnail') continue
   j.out = genPath(W, j.prompt, style, j.kind)
   j.full = imagePrompt(j.prompt, style, j.kind)
 }
@@ -92,12 +132,15 @@ const todo = jobs.filter((j) => {
 })
 
 console.log(
-  `${jobs.length} picture cue${jobs.length === 1 ? '' : 's'} in script.md, ${seen.size} distinct, ${todo.length} to generate (${model}, ${quality}, 1536x864${todo.length > 1 ? `, ${Math.min(JOBS, todo.length)} at a time` : ''})${STORY ? ' · story teller: one picture per sentence' : ''}`
+  `${jobs.length} picture cue${jobs.length === 1 ? '' : 's'} in ${SOURCE}, ${seen.size} distinct, ${todo.length} to generate (${model}, ${quality}, 1536x864${todo.length > 1 ? `, ${Math.min(JOBS, todo.length)} at a time` : ''})${STORY ? ' · story teller: one picture per sentence' : ''}`
 )
 // many pictures (a story-teller video): the full prompt for the first few, one line for the rest
 const full = args.includes('--full') || todo.length <= 20
 todo.forEach((j, k) => {
-  const where = `script line ${j.line} (${j.kind}) → ${j.out.replace(W + '/', '')}`
+  const where =
+    j.kind === 'thumbnail'
+      ? `thumbnail ${j.variant}${j.photo ? ' (with the reference photo)' : ''} → ${j.out.replace(W + '/', '')}`
+      : `script line ${j.line} (${j.kind}) → ${j.out.replace(W + '/', '')}`
   if (full || k < 3) console.log(`\n· ${where}\n${j.full}`)
   else console.log(`· ${where}: ${j.prompt.length > 90 ? j.prompt.slice(0, 89) + '…' : j.prompt}`)
 })
@@ -112,7 +155,7 @@ if (!key) {
   process.exit(1)
 }
 
-mkdirSync(join(W, 'assets', 'gen'), { recursive: true })
+mkdirSync(join(W, THUMBS ? 'thumbs' : 'assets', 'gen'), { recursive: true })
 const run = promisify(execFile)
 let failed = 0
 let fatal = false
@@ -133,23 +176,32 @@ const generate = async (j, k) => {
       n: 1
     })
   )
-  const tag = `[${++done}/${todo.length}] line ${j.line}`
-  let json
-  try {
-    const { stdout } = await run(
-      'curl',
-      [
-        '-sS',
-        '--max-time',
-        '300',
+  const tag =
+    `[${++done}/${todo.length}] ` +
+    (j.kind === 'thumbnail' ? `thumbnail ${j.variant}` : `line ${j.line}`)
+  // a reference photo (a thumbnail's presenter) goes to the edits endpoint as a multipart upload
+  const request = j.photo
+    ? [
+        'https://api.openai.com/v1/images/edits',
+        ...['model', 'prompt', 'size', 'quality', 'output_format'].flatMap((k) => [
+          '--form-string',
+          `${k}=${{ model, prompt: j.full, size: '1536x864', quality, output_format: 'png' }[k]}`
+        ]),
+        '-F',
+        `image[]=@"${j.photo}"`
+      ]
+    : [
         'https://api.openai.com/v1/images/generations',
-        '-H',
-        `Authorization: Bearer ${key}`,
         '-H',
         'Content-Type: application/json',
         '-d',
         `@${tmp}`
-      ],
+      ]
+  let json
+  try {
+    const { stdout } = await run(
+      'curl',
+      ['-sS', '--max-time', '300', '-H', `Authorization: Bearer ${key}`, ...request],
       { maxBuffer: 64 * 1024 * 1024 }
     )
     json = JSON.parse(stdout)
@@ -203,7 +255,9 @@ if (failed) {
   process.exit(1)
 }
 console.log(
-  STORY
-    ? '\nCheck the pictures before rendering: `render-video.mjs <$W> --slides` puts every one on video/sheet.png (right subject, the same characters, no text, no fake screens, fits the look); Read the ones that look off.'
-    : '\nRead each picture before rendering: right subject, no text, no fake screens, fits the look.'
+  THUMBS
+    ? '\nRead each picture (the text side is empty, the face and props read small, labels spelled right), then render-thumbnails.mjs <$W>/thumbs/spec.json draws the headlines on them.'
+    : STORY
+      ? '\nCheck the pictures before rendering: `render-video.mjs <$W> --slides` puts every one on video/sheet.png (right subject, the same characters, no text, no fake screens, fits the look); Read the ones that look off.'
+      : '\nRead each picture before rendering: right subject, no text, no fake screens, fits the look.'
 )

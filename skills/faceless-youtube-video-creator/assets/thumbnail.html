@@ -5,7 +5,9 @@
   Layouts: "bold" (huge headline + face/mascot), "versus" (headline + two panels), "chat" (prompt/answer + headline),
   and four styles common in the feed, drawn over a full-bleed picture (a `scene` from scenes.js, or the photo):
   "question" (one huge outlined question on top), "title" (documentary title: stacked condensed words + tag),
-  "mood" (one short condensed question, top-left), "card" (a white question card next to the character).
+  "mood" (one short condensed question, top-left), "card" (a white question card next to the character),
+  and "generated" (a joke sentence in big outlined caps over a generated picture, on its `textSide`; the picture
+  comes in as GENIMG). Any headline may hold `[name]` logo tokens (LOGOS) and an `underline` besides the highlight.
   window.check() returns layout problems; the renderer exits 2 on them.
 -->
 <html>
@@ -613,6 +615,122 @@
         right: 60px;
         top: 40px;
       }
+      /* ---------- generated: a joke sentence over a generated picture (thumb-image.mjs) ---------- */
+      .generated .pic.shade-right::after,
+      .generated .pic.shade-left::after,
+      .generated .pic.shade-top::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+      }
+      .generated .pic.shade-right::after {
+        background: linear-gradient(to left, rgba(4, 10, 28, 0.5), transparent 50%);
+      }
+      .generated .pic.shade-left::after {
+        background: linear-gradient(to right, rgba(4, 10, 28, 0.5), transparent 50%);
+      }
+      .generated .pic.shade-top::after {
+        background: linear-gradient(rgba(4, 10, 28, 0.55), transparent 42%);
+      }
+      .generated .textbox {
+        position: absolute;
+        z-index: 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .generated.side-right .textbox {
+        left: 540px;
+        right: 30px;
+        top: 24px;
+        height: 480px;
+      }
+      .generated.side-left .textbox {
+        left: 30px;
+        width: 710px;
+        top: 24px;
+        height: 480px;
+      }
+      .generated.side-top .textbox {
+        left: 40px;
+        right: 40px;
+        top: 16px;
+        height: 270px;
+      }
+      #stage.generated .headline {
+        width: 100%;
+        max-height: 100%;
+        text-align: center;
+        font-family: 'Anton', 'Inter', sans-serif;
+        font-weight: 400;
+        text-transform: uppercase;
+        color: #fff;
+        line-height: 1.08;
+        letter-spacing: 0.005em;
+        text-wrap: balance;
+        -webkit-text-stroke: 0.05em #0b0f1a;
+        paint-order: stroke fill;
+        text-shadow:
+          0 0.05em 0 #000,
+          0 0.1em 0.35em rgba(0, 0, 0, 0.55);
+      }
+      /* the punchline: a yellow brush stroke, a size up */
+      #stage.generated .headline .hl {
+        /* its own line box, so the bigger size pushes the lines apart instead of covering them */
+        display: inline-block;
+        line-height: 1.08;
+        margin: 0.05em 0;
+        font-size: 1.18em;
+        color: #111;
+        -webkit-text-stroke: 0;
+        text-shadow: none;
+        background: var(--marker, #ffd60a);
+        padding: 0 0.16em;
+        border-radius: 0.08em 0.32em 0.12em 0.36em;
+        box-shadow: 0 0.06em 0 rgba(0, 0, 0, 0.4);
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
+      }
+      .headline .ul {
+        color: var(--marker, var(--accent));
+        text-decoration: underline;
+        text-decoration-color: var(--marker, var(--accent));
+        text-decoration-thickness: 0.09em;
+        text-underline-offset: 0.12em;
+      }
+      #stage.generated .headline .ul {
+        color: var(--marker, #ffd60a);
+        text-decoration-color: var(--marker, #ffd60a);
+      }
+      #stage.generated .headline .ln {
+        display: block;
+        text-wrap: balance;
+      }
+      .headline .nb {
+        white-space: nowrap;
+      }
+      /* a [name] token: the product's logo inline, at cap height */
+      .headline img.inlogo {
+        height: 0.82em;
+        width: auto;
+        vertical-align: -0.04em;
+        margin: 0 0.06em;
+        filter: drop-shadow(0 0.04em 0.06em rgba(0, 0, 0, 0.55));
+      }
+      .generated .sticker {
+        left: 44px;
+        right: auto;
+        top: 40px;
+      }
+      .generated.side-left .sticker,
+      .generated.side-left .logo {
+        left: auto;
+        right: 44px;
+      }
+      .generated.side-top .logo {
+        top: auto;
+        bottom: 40px;
+      }
       /* ---------- vertical: a Short's cover, 1080×1920 (html.vertical, render-thumbnails.mjs) ----------
          Text stays in y 240–1540, x 60–1020: inside the 3:4 centre crop of profile grids (y 240–1680) and
          above the bottom band where the Shorts shelf draws the title. Headline in the top half, the picture
@@ -728,6 +846,8 @@
       window.V = /*VARIANT*/ null
       window.LOGO = '__LOGO__'
       window.PHOTO = '__PHOTO__'
+      window.GENIMG = '__GENIMG__'
+      window.LOGOS = /*LOGOS*/ null
     </script>
     <script>
       ;(function () {
@@ -742,7 +862,11 @@
             /[&<>"]/g,
             (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
           )
-        const hasLogo = V.logo !== false && window.LOGO && window.LOGO !== '__LOGO__'
+        // a generated picture is the whole frame: the channel logo only when asked for ("logo": true)
+        const hasLogo =
+          (layout === 'generated' ? V.logo === true : V.logo !== false) &&
+          window.LOGO &&
+          window.LOGO !== '__LOGO__'
         const hasPhoto = !!(window.PHOTO && window.PHOTO !== '__PHOTO__')
         if (hasLogo) {
           stage.classList.add('has-logo')
@@ -808,20 +932,48 @@
           )
         }
 
-        // ---------- headline with one highlighted substring ----------
+        // ---------- headline: one highlighted substring, an optional underlined one, [name] logos ----------
         const text = String(V.text || '').trim()
+        const LOGOS = window.LOGOS || {}
         const headline = (box) => {
           const h = document.createElement('h1')
           h.className = 'headline'
-          const hs = V.highlight ? text.indexOf(V.highlight) : -1
-          h.innerHTML =
-            hs < 0
-              ? esc(text)
-              : esc(text.slice(0, hs)) +
-                '<span class="hl">' +
-                esc(V.highlight) +
-                '</span>' +
-                esc(text.slice(hs + V.highlight.length))
+          const marks = [
+            ['hl', V.highlight],
+            ['ul', V.underline]
+          ]
+            .map(([cls, w]) => ({ cls, s: w ? text.indexOf(w) : -1, w }))
+            .filter((m) => m.s >= 0)
+            .map((m) => ({ ...m, e: m.s + m.w.length }))
+            .sort((a, b) => a.s - b.s)
+          let html = ''
+          let at = 0
+          for (const m of marks) {
+            if (m.s < at) continue // overlaps the previous mark: the highlight wins
+            html += esc(text.slice(at, m.s)) + '<span class="' + m.cls + '">' + esc(m.w) + '</span>'
+            at = m.e
+          }
+          html += esc(text.slice(at))
+          // a logo never wraps away from the word before it ("page of [google]")
+          html = html.replace(/(^|\s)([^\s<>]+\s+)?\[([a-z0-9][\w.-]*)\]/gi, (t, pre, word, n) =>
+            LOGOS[n]
+              ? pre +
+                '<span class="nb">' +
+                (word || '') +
+                '<img class="inlogo" alt="' +
+                esc(n) +
+                '" src="' +
+                LOGOS[n] +
+                '"></span>'
+              : t
+          )
+          // generated: each written line is its own balanced block (no orphan "AI)" at the end of a line)
+          if (layout === 'generated' && !marks.some((m) => m.w.includes('\n')))
+            html = html
+              .split('\n')
+              .map((l) => '<span class="ln">' + l.trim() + '</span>')
+              .join('')
+          h.innerHTML = html
           box.appendChild(h)
           return h
         }
@@ -839,7 +991,15 @@
         let h1 = null
         const fits = [] // elements that must not overflow
         const FEED = ['question', 'title', 'mood', 'card']
-        if (FEED.includes(layout)) {
+        if (layout === 'generated') {
+          // the generated picture, full-bleed, darkened a little behind the headline's side
+          const side = ['right', 'left', 'top'].includes(V.textSide) ? V.textSide : 'right'
+          stage.classList.add('side-' + side)
+          const pic = div('pic shade-' + side)
+          if (window.GENIMG && window.GENIMG !== '__GENIMG__')
+            pic.innerHTML = '<img class="photo" src="' + window.GENIMG + '">'
+          h1 = headline(div('textbox'))
+        } else if (FEED.includes(layout)) {
           // the picture: the photo, or a scene (V.scene: { bg, cast, props } as on a scene slide).
           // question / title / mood always have one (white text needs a picture behind it);
           // card without a scene puts the photo, doodle or mascot on the right instead.
@@ -959,12 +1119,20 @@
         const fitsBox = (el) =>
           el.scrollWidth <= el.clientWidth + 1 &&
           el.scrollHeight <= el.parentElement.clientHeight + 1
-        const MIN = VERT ? (layout === 'card' ? 72 : 110) : layout === 'card' ? 56 : 84
+        const MIN = VERT
+          ? layout === 'card'
+            ? 72
+            : 110
+          : layout === 'card'
+            ? 56
+            : layout === 'generated'
+              ? 48
+              : 84
         if (h1) {
           const start =
             (VERT
               ? { question: 280, title: 260, mood: 200, card: 140, bold: 230 }
-              : { question: 200, title: 240, mood: 160, card: 104 })[layout] || 168
+              : { question: 200, title: 240, mood: 160, card: 104, generated: 140 })[layout] || 168
           let size = V.textSize || start
           const min = MIN
           h1.style.fontSize = size + 'px'
@@ -992,10 +1160,34 @@
           const issues = []
           const warnings = []
           const words = text.split(/\s+/).filter((w) => /\w/.test(w)).length
-          if (words > 5) issues.push('headline has ' + words + ' words (max 5, aim for ≤ 4)')
+          if (layout === 'generated') {
+            // a joke sentence (set-up + punchline): longer, but the punchline must still read small
+            if (words > 22)
+              issues.push('headline has ' + words + ' words (max 22 on generated, aim for ≤ 15)')
+            else if (words > 15)
+              warnings.push(
+                'headline has ' +
+                  words +
+                  ' words; 15 or fewer reads better (the highlight carries the rest)'
+              )
+            if (!V.highlight)
+              warnings.push(
+                'no highlight: mark the punchline, the part that still reads at 168 px wide'
+              )
+            const size = window.TEXT_SIZE || 0
+            if (size && size < 60)
+              warnings.push(
+                'the sentence only fits at ' +
+                  size +
+                  'px: at 168 px only the highlight reads; cut the set-up'
+              )
+            if (VERT) issues.push('"generated" is for 16:9 thumbnails, not a Short\'s cover')
+          } else if (words > 5) issues.push('headline has ' + words + ' words (max 5, aim for ≤ 4)')
           else if (words > 4) warnings.push('headline has 5 words; 4 or fewer reads better')
           if (V.highlight && text.indexOf(V.highlight) < 0)
             issues.push('highlight "' + V.highlight + '" is not in the text')
+          if (V.underline && text.indexOf(V.underline) < 0)
+            issues.push('underline "' + V.underline + '" is not in the text')
           if (h1 && !fitsBox(h1))
             issues.push('headline does not fit even at ' + MIN + 'px: shorten it')
           if (VERT && (layout === 'chat' || layout === 'versus'))

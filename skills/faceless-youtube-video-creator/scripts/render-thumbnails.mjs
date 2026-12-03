@@ -12,6 +12,9 @@
 //   --pick A                copies cover-A.png to cover.png (the one that ships) and records "picked" in the spec
 //
 // <out> defaults to the spec's folder. Spec fields: ../references/thumbnail-playbook.md.
+// A `generated` variant draws its headline over a picture: image.src, else thumbs/gen/<hash>.png made by
+// `gen-images.mjs <$W> --thumbs` (thumb-image.mjs). A `[name]` token in any headline is drawn as the logo file
+// logos/<name>.svg|png|webp|jpg next to the spec (the user supplies it; the skill ships no third-party logos).
 // Exit code 2 = a variant overflows or breaks a rule (shorten the copy and re-run). Warnings include the direct-claim
 // check (claims.mjs): a headline that asks, labels the topic or hypes instead of stating the video's claim.
 import { copyFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -19,6 +22,7 @@ import { dirname, extname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { claimWarnings } from './claims.mjs'
 import { channel, dataUrl, families, fontsCss, launchBrowser, loadStyle, skill } from './style.mjs'
+import { thumbImagePath } from './thumb-image.mjs'
 
 const args = process.argv.slice(2)
 const stop = (m, code = 1) => {
@@ -78,7 +82,7 @@ const themeCss = (() => {
   return `<style>#stage{--ground:${t.ground};--main:${t.main};--second:${t.second};--accent:${t.accent};${t.marker ? `--marker:${t.marker};` : ''}font-family:${f.body}}#stage .headline{font-family:${f.display}}</style>`
 })()
 const imgUrl = (p) => {
-  if (!/\.(png|jpe?g|webp)$/i.test(p)) stop('photo must be .png, .jpg or .webp: ' + p)
+  if (!/\.(png|jpe?g|webp|svg)$/i.test(p)) stop('pictures must be .png, .jpg, .webp or .svg: ' + p)
   return dataUrl(p)
 }
 const logo = style.logo ? dataUrl(style.logo) : ''
@@ -121,6 +125,30 @@ for (const [name, v] of variants) {
   if (v.photo && !existsSync(resolve(specDir, v.photo)))
     stop(`variant ${name}: photo not found: ${v.photo}`)
   const photo = v.photo ? imgUrl(resolve(specDir, v.photo)) : ''
+  // generated: the picture behind the headline (thumb-image.mjs)
+  let genImg = ''
+  if (v.layout === 'generated') {
+    const p = thumbImagePath(v, specDir)
+    if (!existsSync(p))
+      stop(
+        v.image?.src
+          ? `variant ${name}: image.src not found: ${v.image.src}`
+          : v.image?.prompt
+            ? `variant ${name}: no picture yet at ${p.replace(specDir + '/', 'thumbs/')}: run gen-images.mjs <$W> --thumbs (or set image.src)`
+            : `variant ${name}: a generated variant needs "image": { "prompt": … } or { "src": … }`
+      )
+    genImg = imgUrl(p)
+  }
+  // [name] tokens: inline logos from logos/<name>.(svg|png|webp|jpg) next to the spec
+  const logos = {}
+  const missingLogos = []
+  for (const [, n] of String(v.text || '').matchAll(/\[([a-z0-9][\w.-]*)\]/gi)) {
+    const f = ['svg', 'png', 'webp', 'jpg']
+      .map((e) => join(specDir, 'logos', `${n}.${e}`))
+      .find((x) => existsSync(x))
+    if (f) logos[n] = imgUrl(f)
+    else missingLogos.push(`logo [${n}] not found: add logos/${n}.svg (or .png) next to the spec`)
+  }
   const paint = style.story && style.theme.texture === 'paint'
   const variant = style.story ? { logo: false, mascot: 'none', paint, ...v } : v
   const html = template
@@ -131,6 +159,8 @@ for (const [name, v] of variants) {
     .replace('/*VARIANT*/ null', () => JSON.stringify(variant).replace(/</g, '\\u003c'))
     .replace('__LOGO__', () => logo)
     .replace('__PHOTO__', () => photo)
+    .replace('__GENIMG__', () => genImg)
+    .replace('/*LOGOS*/ null', () => JSON.stringify(logos))
   const pagePath = join(out, `.${prefix}-${name}.html`)
   writeFileSync(pagePath, html)
   errors.length = 0
@@ -155,8 +185,8 @@ for (const [name, v] of variants) {
       ')'
   )
   for (const w of [...claimWarnings(v), ...warnings]) console.warn(`  warning [${name}]: ${w}`)
-  for (const i of issues) console.error(`  PROBLEM [${name}]: ${i}`)
-  if (issues.length) failed = true
+  for (const i of [...missingLogos, ...issues]) console.error(`  PROBLEM [${name}]: ${i}`)
+  if (issues.length || missingLogos.length) failed = true
   rendered.push({ name, file, hypothesis: v.hypothesis })
 }
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.5 (2026-12-03)
+
+Thumbnails that make the claim literal, and a joke sentence over a generated picture.
+
+- **A `joke` angle** in `references/thumbnail-playbook.md`: a known saying twisted into the video's claim, set-up + punchline ("The best place to hide a dead body (and never get cited by AI) is the second page of Google"), with the joke drawn literally and the real proof small on a screen.
+- **Make the claim literal**: a new playbook section breaks down why that kind of thumbnail works (the claim as one picture, a face that reacts and points at the proof, the argument in miniature on a screen, the eye path, a warm subject on a cool background, one highlight and one underline) and how every layout can borrow it.
+- **The `generated` layout**: the OpenAI Image API makes the picture (presenter, metaphor, proof, with one side left empty) and the renderer draws the headline on it in big outlined caps, so the words stay spelled right and change without a new picture. `node scripts/gen-images.mjs $W --thumbs [--dry-run]` makes it (high quality, `thumbs/gen/<hash>.png`, never paid twice for the same prompt); `image.photo` sends the presenter's photo as the likeness reference; `image.src` uses a picture you made elsewhere. `textSide` (`right`, `left`, `top`) sets where the headline goes. Up to 15 words (22 hard max), each line balanced, the punchline highlighted a size bigger on a yellow brush stroke.
+- **`underline`** on any layout: one twist word underlined in the accent colour, besides the highlight.
+- **Logos of the product a video is about**: `[google]` in a headline draws `thumbs/logos/google.svg` (or `.png`) inline at cap height. You supply the file; the skill ships no third-party logos, and the playbook allows them only when the video is about that product, small and never implying a partnership. A token with no file fails the render.
+- **`claims.mjs`** judges a joke sentence by its punchline (the highlight and the last line), so a set-up like "The best place to…" isn't flagged as a topic label.
+
 ## 0.6.4 (2026-12-03)
 
 A first pinned comment you pick, as the video's call to action.

@@ -6,15 +6,16 @@ Every video ships with **two thumbnails, A and B**, for YouTube Studio's _Test &
 
 The user sees A and B before delivery and approves each one or gives feedback on it (SKILL.md › §7 › Review with the user). To turn feedback into spec edits:
 
-| They say…                    | Try                                                                                                 |
-| ---------------------------- | --------------------------------------------------------------------------------------------------- |
-| "doesn't pop" / "too flat"   | `light` theme against the dark feed, highlight on a shorter word, a bigger character (fewer props)  |
-| "too busy" / "too much"      | drop the `sticker`, cut props or cast to one, fewer headline words                                  |
-| "I don't get it" / "unclear" | say the claim plainly (`explain` angle: what is true about the thing), or a picture that shows it   |
-| "boring" / "generic"         | a sharper angle (`fear`, `contrarian`, `curiosity`) or the `proof` layout with the real artifact    |
-| "too clickbait"              | `explain` or `proof`; the headline only promises what the video delivers                            |
-| "the words are wrong"        | redraft 3 headlines from the same angle, pick the strongest; keep the highlight on the tension word |
-| "too soft" / "not direct"    | turn it into a flat statement of the claim: subject + verb + the number or result, no question mark |
+| They say…                    | Try                                                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| "doesn't pop" / "too flat"   | `light` theme against the dark feed, highlight on a shorter word, a bigger character (fewer props)      |
+| "too busy" / "too much"      | drop the `sticker`, cut props or cast to one, fewer headline words                                      |
+| "I don't get it" / "unclear" | say the claim plainly (`explain` angle: what is true about the thing), or a picture that shows it       |
+| "boring" / "generic"         | a sharper angle (`fear`, `contrarian`, `curiosity`) or the `proof` layout with the real artifact        |
+| "too clickbait"              | `explain` or `proof`; the headline only promises what the video delivers                                |
+| "the words are wrong"        | redraft 3 headlines from the same angle, pick the strongest; keep the highlight on the tension word     |
+| "too soft" / "not direct"    | turn it into a flat statement of the claim: subject + verb + the number or result, no question mark     |
+| "funnier" / "forgettable"    | the `joke` angle on a `generated` variant: the claim made literal as a picture (Make the claim literal) |
 
 - Change one thing per variant per round when you can, so it's clear what made it better.
 - Leave an approved variant as it is. Change only the one under review, so A and B still test one hypothesis.
@@ -33,7 +34,7 @@ A thumbnail headline **states the video's claim**: the one thing it proves, said
 | PROMPT SECRETS                      | ONE LINE FIXES IT        | a result, not a hype word                      |
 | ¿POR QUÉ OLVIDA?                    | OLVIDA A LOS 20 MENSAJES | the same in Spanish: the fact, with its number |
 
-- **Shape**: subject + verb + the specific (a number, a named result, a negation): "IT CAN'T COUNT", "CHATGPT LIED TWICE", "FREE BEATS PAID". ≤ 4 words still holds: cut the subject before the specific ("LIED TWICE").
+- **Shape**: subject + verb + the specific (a number, a named result, a negation): "IT CAN'T COUNT", "CHATGPT LIED TWICE", "FREE BEATS PAID". ≤ 4 words still holds: cut the subject before the specific ("LIED TWICE"). The one exception is a `joke` sentence on a `generated` variant (Generated thumbnails): longer, but its punchline is still the claim.
 - **No hype words** (this, everything, secret, insane, crazy, you won't believe; esto, todo, secreto, increíble, brutal): they claim nothing.
 - **No topic labels** (how / why / what / guide…; cómo / por qué / qué / guía…): the title names the topic; the thumbnail says what's true about it.
 - **Questions only on a `curiosity` variant**, and only one the video answers with a claim you can write down.
@@ -44,25 +45,42 @@ A thumbnail headline **states the video's claim**: the one thing it proves, said
 
 Before choosing layouts, decide **why** someone would click. Every angle is still a direct claim (above): the angle decides which claim, not whether to make one. Each variant takes **one angle** from the list below, and A and B take **different angles**: that's the hypothesis. The angle sets both the words and the picture, so they say the same thing.
 
-| `angle`      | The viewer thinks…                   | Wording formula                                                                      | Image                                                                                     | Layouts that fit             |
-| ------------ | ------------------------------------ | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- | ---------------------------- |
-| `explain`    | "That's exactly what I want to know" | What is true about the thing, flat ("IT ONLY PREDICTS WORDS", "IT READS TOKENS")     | The object itself, clear and calm: the diagram, the tool, the screen; neutral face/mascot | `title`, `card`, `bold`      |
-| `desire`     | "I want that result"                 | The outcome as a fact, with its number ("10× BETTER ANSWERS", "WRITES IN 30 S")      | The after state: a happy/relieved character, a ✓, bright `light` theme, warm scene        | `bold`, `versus` (after big) |
-| `fear`       | "Am I making this mistake?"          | The mistake named, as a verdict ("LONG PROMPTS FAIL", "IT LIED TO YOU")              | The problem: a ✕, a wrong answer, a shocked character, darker `dark`/`mood` scene         | `mood`, `chat`, `bold`       |
-| `curiosity`  | "Wait, why?"                         | An odd claim that begs "why?" ("IT CAN'T COUNT", "IT SEES 2 R'S"); rarely a question | One odd detail that doesn't fit: a puzzled character, a strange object, lots of space     | `question`, `mood`, `card`   |
-| `proof`      | "I can see it working (or failing)"  | The verdict of what the image shows ("IT FAILED", "WRONG 3 TIMES")                   | The real artifact from the video: the chat, the before/after, the number on screen        | `chat`, `versus`             |
-| `contrarian` | "That's not what I thought"          | The opposite belief, stated as fact ("PROMPTS DON'T MATTER", "AI CAN'T READ")        | Something crossed out or upside down; a confident character against the crowd             | `bold`, `question`           |
-| `identity`   | "This is for people like me"         | A claim about the viewer ("NO CODE NEEDED", "SUPPORT TEAMS: 2× FASTER")              | Someone who looks like the viewer at their desk, or their tool/workplace                  | `card`, `bold`, `title`      |
-| `news`       | "I need to know this now"            | What changed, as a fact ("IT READS VIDEO NOW", "FREE SINCE MAY")                     | The new thing, big, with a date/`sticker`; energetic scene                                | `bold`, `title`              |
+| `angle`      | The viewer thinks…                   | Wording formula                                                                                                               | Image                                                                                                             | Layouts that fit             |
+| ------------ | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `explain`    | "That's exactly what I want to know" | What is true about the thing, flat ("IT ONLY PREDICTS WORDS", "IT READS TOKENS")                                              | The object itself, clear and calm: the diagram, the tool, the screen; neutral face/mascot                         | `title`, `card`, `bold`      |
+| `desire`     | "I want that result"                 | The outcome as a fact, with its number ("10× BETTER ANSWERS", "WRITES IN 30 S")                                               | The after state: a happy/relieved character, a ✓, bright `light` theme, warm scene                                | `bold`, `versus` (after big) |
+| `fear`       | "Am I making this mistake?"          | The mistake named, as a verdict ("LONG PROMPTS FAIL", "IT LIED TO YOU")                                                       | The problem: a ✕, a wrong answer, a shocked character, darker `dark`/`mood` scene                                 | `mood`, `chat`, `bold`       |
+| `curiosity`  | "Wait, why?"                         | An odd claim that begs "why?" ("IT CAN'T COUNT", "IT SEES 2 R'S"); rarely a question                                          | One odd detail that doesn't fit: a puzzled character, a strange object, lots of space                             | `question`, `mood`, `card`   |
+| `proof`      | "I can see it working (or failing)"  | The verdict of what the image shows ("IT FAILED", "WRONG 3 TIMES")                                                            | The real artifact from the video: the chat, the before/after, the number on screen                                | `chat`, `versus`             |
+| `contrarian` | "That's not what I thought"          | The opposite belief, stated as fact ("PROMPTS DON'T MATTER", "AI CAN'T READ")                                                 | Something crossed out or upside down; a confident character against the crowd                                     | `bold`, `question`           |
+| `identity`   | "This is for people like me"         | A claim about the viewer ("NO CODE NEEDED", "SUPPORT TEAMS: 2× FASTER")                                                       | Someone who looks like the viewer at their desk, or their tool/workplace                                          | `card`, `bold`, `title`      |
+| `news`       | "I need to know this now"            | What changed, as a fact ("IT READS VIDEO NOW", "FREE SINCE MAY")                                                              | The new thing, big, with a date/`sticker`; energetic scene                                                        | `bold`, `title`              |
+| `joke`       | "Ha. And it's true"                  | A known saying twisted into the claim: set-up + punchline ("THE BEST PLACE TO HIDE A DEAD BODY IS THE SECOND PAGE OF GOOGLE") | The joke made literal (a skeleton for "dead body") + the real proof small on a screen; the face reacts and points | `generated`                  |
 
 How to use it:
 
-- **Read the promise in `brief.md`** and write one claim per angle (8 lines, a minute's work: each a statement the script proves), in the video's language and at the viewer level. Pick the two strongest, from **different** rows. Good default pairs: `explain` vs `desire` (clarity or payoff?), `desire` vs `fear` (gain or loss?), `curiosity` vs `proof` (question or evidence?). For low viewer levels (0–2) keep one variant `explain` unless the title already explains it; beginners click what they understand (and an `explain` claim is still a claim: "IT ONLY GUESSES", not "WHAT IS AI").
-- **Words and image must pull the same way.** A `fear` headline over a smiling, bright scene sends mixed signals; a `desire` headline over a ✕ does too. The character's pose follows the angle (`desire` → `cheer` or `wave`, `fear` → `shock` or `sad`, `curiosity` → `think` or `shrug`, `explain` → `neutral` or `point`; the `mascot` field has `neutral` · `shrug` · `shock` · `wave`, a `scene` cast has all nine poses).
+- **Read the promise in `brief.md`** and write one claim per angle (9 lines, a minute's work: each a statement the script proves), in the video's language and at the viewer level. Pick the two strongest, from **different** rows. Good default pairs: `explain` vs `desire` (clarity or payoff?), `desire` vs `fear` (gain or loss?), `curiosity` vs `proof` (question or evidence?). For low viewer levels (0–2) keep one variant `explain` unless the title already explains it; beginners click what they understand (and an `explain` claim is still a claim: "IT ONLY GUESSES", not "WHAT IS AI").
+- **Words and image must pull the same way.** A `fear` headline over a smiling, bright scene sends mixed signals; a `desire` headline over a ✕ does too. The character's pose follows the angle (`desire` → `cheer` or `wave`, `fear` → `shock` or `sad`, `curiosity` → `think` or `shrug`, `explain` → `neutral` or `point`, `joke` → `point` or `cheer`; the `mascot` field has `neutral` · `shrug` · `shock` · `wave`, a `scene` cast has all nine poses).
 - **Don't over-promise.** `desire` and `fear` must be paid off in the video (the script delivers that outcome or names that mistake); `news` must be actually new; `proof` shows what really happens on screen.
 - **Same title, different angle.** The title stays fixed in the test, so the thumbnail angle shouldn't repeat it: if the title is `explain`, an `explain` thumbnail wastes the space; prefer `desire`, `fear` or `curiosity` against it.
 - Write the angle in each variant (`"angle": "fear"`, ignored by the renderer) and in the `hypothesis`: "A bets on desire (the better result), B bets on fear (the mistake to avoid)". When Test & compare picks a winner, record it with its angle in the topic sheet's `thumbnail_winner` (`A (desire)`), so the channel learns which angles work for its audience and starts the next test from the winner.
 - A third variant (`"C"`) is a good place to try an angle the channel hasn't tested yet.
+
+## Make the claim literal (visual metaphor)
+
+The strongest thumbnails turn the claim into **one picture you get in a second**, often a joke. The reference is a thumbnail for a video on AI search: the headline "The best place to hide a dead body (and never get cited by AI) is the second page of Google" on the right, a presenter in a yellow hoodie on the left pointing at a laptop, a skeleton in sunglasses leaning on their shoulder, and the laptop showing Page 1 (bright, little AI mascots searching with magnifiers) next to Page 2 (dark, a cobweb, a skull and a bone). What it does, and what every layout can borrow:
+
+| What it does                                   | In the example                                                                      | How to use it in any layout                                                                                                 |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **The claim, made literal**                    | "dead body" → a skeleton in sunglasses with an arm on the presenter's shoulder      | pick the noun in the claim that can be drawn (a grave, a leak, a cage, a bin) and put it in the `scene` props or the prompt |
+| **A face that reacts and points at the proof** | the presenter, delighted, finger pointing at the laptop                             | the character's pose follows the angle (`point`, `shock`, `cheer`); the gesture leads the eye to the proof                  |
+| **The argument in miniature, on a screen**     | the laptop: Page 1 (bright, AI mascots searching) vs Page 2 (dark, cobweb, a skull) | a `versus` panel, a `chat`, or a laptop/phone prop showing the before and after                                             |
+| **Eye path: face → words → proof**             | face left, sentence top right, laptop bottom right                                  | headline on one side, subject on the other, proof under the headline; never three things in a row                           |
+| **Warm subject, cool background**              | yellow hoodie on dark navy with a glow behind him                                   | `dark` theme + a warm character/prop; the accent colour only on the punchline                                               |
+| **One highlight, at most one underline**       | HIDE A DEAD BODY on a yellow brush stroke; NEVER underlined                         | `highlight` on the punchline, `underline` (optional) on the one twist word                                                  |
+| **The product people search for, by its logo** | the Google wordmark ends the sentence                                               | a `[name]` logo token, only when the video is about that product (Rules)                                                    |
+
+Draft the metaphor with the angles: write the claim, then ask "what does this look like if it were literally true?" The answer is the picture; if it needs explaining, it's the wrong metaphor. A template layout gets it through `scene` (cast pose + props); a `generated` variant draws it.
 
 ## What makes the two variants a real test
 
@@ -101,17 +119,46 @@ A lone character in the scene is drawn larger than on a slide (it's the subject)
 }
 ```
 
+## Generated thumbnails (`generated` layout)
+
+The example above as a layout: the OpenAI Image API makes the **picture** (presenter, metaphor, proof on a screen, with one side left empty), and the renderer draws the **headline** on it in big outlined caps, so the words stay spelled right, can change without paying for a new picture, and still go through every check.
+
+- **When**: the video is in OpenAI mode (the user already pays for pictures), or the user has a picture of their own (`image.src`, e.g. made in ChatGPT). Good as variant B or C against a template A: the hypothesis is "A bets on the short claim, B bets on the joke".
+- **The words**: a set-up + punchline sentence, up to 15 words (22 hard max; the example has 20 and only works because the highlight carries it). `\n` splits it where you'd pause; each line is balanced on its own. `highlight` = the punchline (drawn a size bigger on a yellow brush stroke: the part that must read at 168 px); `underline` = one twist word, optional. The `claim` is the punchline's fact, and the video proves it.
+- **The picture prompt** (`image.prompt`): only what's in the scene: who, their reaction and gesture, the metaphor prop, the proof on a screen. The renderer adds the rest (thumb-image.mjs): the polished photo + 3D-cartoon look, the empty text side, a calm bottom-right corner, no logos, no text but short quoted labels ("Page 2"). `image.style` replaces the look with your own words (e.g. the video's illustration style).
+- **The presenter**: `image.photo` (a clear, front-lit photo of the presenter) is sent as the reference, so the picture shows their likeness. Only the presenter's own photo, with their OK; never another real person. Without it the prompt asks for no recognisable people: draw a character, a robot or the mascot instead.
+- **Logos** are never generated (the model misdraws them): write `[google]` in the text and put the file at `thumbs/logos/google.svg` (or `.png`). The skill ships no third-party logos; the user supplies them.
+- **Make it**: `node scripts/gen-images.mjs $W --thumbs --dry-run` (the full prompts, free), then without `--dry-run` once the user OKs the cost (one high-quality picture per variant, saved as `thumbs/gen/<hash>.png`; an unchanged prompt is never paid twice). Read each picture: the text side is empty, the face and props read small, labels are spelled right. Then `render-thumbnails.mjs` as usual.
+- The channel logo is off on this layout (the picture is the whole frame); `"logo": true` puts it back.
+
+```json
+{
+  "angle": "joke",
+  "layout": "generated",
+  "text": "The best place to hide a dead body\n(and never get cited by AI)\nis the second page of [google]",
+  "highlight": "hide a dead body",
+  "underline": "never",
+  "claim": "Pages past Google's page 1 are almost never cited by AI answers; shown in IDEA 2 at 6:40",
+  "textSide": "right",
+  "image": {
+    "prompt": "The presenter, delighted, pointing at an open laptop; a skeleton in black sunglasses leans on their shoulder, laughing. The laptop shows two search result pages: \"Page 1\" bright, with three cute round robot mascots holding magnifying glasses; \"Page 2\" dark and dusty, with a cobweb, a small skull and a bone.",
+    "photo": "me.png"
+  }
+}
+```
+
 ## Rules (both variants)
 
 - **Readable at 168×94** (the sidebar size). The renderer's `compare.png` shows both at 640, 360 and 168 px wide: read it and drop anything you can't read at the smallest.
-- **≤ 4 words of headline** (5 hard max), **stated as a claim** (Say the claim). The thumbnail doesn't repeat the title; it adds to it. Title "I tested 5 ways to stop ChatGPT making things up" → thumbnail "IT LIED. TWICE."
-- One focal point. One highlight (amber block) on the word that carries the tension.
+- **≤ 4 words of headline** (5 hard max), **stated as a claim** (Say the claim); a `generated` joke sentence is the exception (≤ 15, its punchline highlighted). The thumbnail doesn't repeat the title; it adds to it. Title "I tested 5 ways to stop ChatGPT making things up" → thumbnail "IT LIED. TWICE."
+- One focal point. One highlight (amber block) on the word that carries the tension; at most one `underline` besides it.
 - High contrast: `dark` theme (navy) by default; `light` (lilac) for a variant that should stand out on a dark feed.
 - **Keep the bottom-right corner empty**: YouTube puts the video length there. The renderer warns if text lands in it.
 - Brand is light-touch: the logo tile sits in the top-left corner (`logo: false` to hide it). No URL on the thumbnail.
 - Faces: a real photo of the presenter outperforms a drawing, but there's none until the user sends one. Use a background-removed PNG cutout (`photo`). Without it, the ghost mascot stands in (`mascot`), and say so when delivering.
 - Nothing misleading: the chat bubbles in a `chat` thumbnail show text that happens in the video.
-- No other company's logo or a real person's face other than the presenter.
+- **Another company's logo only when the video is about that product** (it names what the viewer searched for: "Google", "ChatGPT"): the user supplies the file (`[name]` token, `thumbs/logos/`), it stays small, and nothing suggests a partnership or endorsement. Never a logo as decoration.
+- No real person's face other than the presenter.
 
 ## Vertical covers (Shorts)
 
@@ -156,10 +203,14 @@ The compare sheet puts the channel's name under the title, as YouTube does: alwa
 | Field            | Layouts        | Notes                                                                                                                                                                           |
 | ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ---------------------------- |
 | `claim`          | all            | the full sentence the headline asserts and where the video proves it (Say the claim); not rendered, checked by `claims.mjs`                                                     |
-| `angle`          | all            | the messaging angle (`explain` · `desire` · `fear` · `curiosity` · `proof` · `contrarian` · `identity` · `news`); a note for the test, the renderer ignores it                  |
-| `layout`         | all            | `bold` · `versus` · `chat` · `question` · `title` · `mood` · `card` (Feed layouts above)                                                                                        |
+| `angle`          | all            | the messaging angle (`explain` · `desire` · `fear` · `curiosity` · `proof` · `contrarian` · `identity` · `news` · `joke`); a note for the test, the renderer ignores it         |
+| `layout`         | all            | `bold` · `versus` · `chat` · `question` · `title` · `mood` · `card` (Feed layouts above) · `generated` (Generated thumbnails)                                                   |
 | `text`           | all            | the headline; `\n` picks the break. Auto-sized from 168 px down to 84 px, then it's an overflow                                                                                 |
 | `highlight`      | all            | exact substring of `text` that gets the amber block                                                                                                                             |
+| `underline`      | all            | exact substring of `text` underlined in the accent colour (one twist word; optional)                                                                                            |
+| `[name]` in text | all            | the logo `logos/<name>.svg\|png` next to the spec, inline at cap height; only for a product the video is about (Rules)                                                          |
+| `image`          | `generated`    | `{ "prompt": "the scene", "photo": "me.png"?, "style": "…"? }` (made by `gen-images.mjs --thumbs`) or `{ "src": "picture.png" }` (used as it is)                                |
+| `textSide`       | `generated`    | `right` (default) · `left` · `top`: where the picture stays empty and the headline goes                                                                                         |
 | `sticker`        | all            | small rotated amber tag, ≤ 14 chars ("4 fixes", "TESTED", "2026")                                                                                                               |
 | `theme`          | all            | `dark` (default) or `light`                                                                                                                                                     |
 | `logo`           | all            | `false` hides the corner logo                                                                                                                                                   |

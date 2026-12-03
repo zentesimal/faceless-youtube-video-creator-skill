@@ -5,6 +5,10 @@
 // "CHATGPT FORGETS AT 20 MESSAGES"), not label the topic ("HOW LLMS WORK"), tease it ("THIS CHANGES EVERYTHING")
 // or ask it ("NO MEMORY?"). Every variant also carries a `claim`: the one sentence its headline asserts, in full,
 // and where the video proves it, so the headline can be blunt without over-promising.
+//
+// A `generated` variant may be a joke sentence (set-up + punchline: "The best place to hide a dead body is the second
+// page of Google"). Its lines continue one sentence, so the label check doesn't apply; the hype check reads the
+// punchline (the highlight and the last line), and a question only counts when the whole headline ends with one.
 
 // a headline that opens like a topic label or a question, not a statement (English and Spanish)
 const LABEL =
@@ -21,11 +25,11 @@ const SPECIFIC =
  * variant may ask, but only a question the claim answers. Returns an array of strings (empty = a direct claim).
  */
 export function claimWarnings(v = {}) {
-  const text = String(v.text || '')
-    .replace(/\s*\n\s*/g, ' ')
-    .trim()
+  const raw = String(v.text || '').replace(/\[([\w.-]+)\]/g, '$1') // [google] logo token → google
+  const text = raw.replace(/\s*\n\s*/g, ' ').trim()
   const out = []
   if (!text) return out
+  if (v.layout === 'generated') return out.concat(jokeWarnings(v, raw, text))
   if (!v.claim)
     out.push(
       'no "claim": write the one sentence this headline asserts and where the video proves it ("ChatGPT miscounts letters because it reads tokens; shown in IDEA 1")'
@@ -55,6 +59,28 @@ export function claimWarnings(v = {}) {
   )
     out.push(
       `"${text}" names a thing without saying anything about it: add the verb, the number or the result (playbook › Say the claim)`
+    )
+  return out
+}
+
+// the joke-sentence variant: the claim lives in the punchline, so that's what is checked
+function jokeWarnings(v, raw, text) {
+  const out = []
+  if (!v.claim)
+    out.push(
+      'no "claim": write the one sentence this joke asserts and where the video proves it ("Pages past Google\'s page 1 are almost never cited by AI answers; shown in IDEA 2")'
+    )
+  const lines = raw
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+  const punch = [v.highlight, lines[lines.length - 1]].filter(Boolean).join(' ')
+  if (/[?¿]\s*$/.test(text) && v.angle !== 'curiosity')
+    out.push(`"${text}" ends on a question: let the punchline answer it ("…? Page 2 of Google.")`)
+  const vague = punch.match(VAGUE)
+  if (vague)
+    out.push(
+      `"${vague[0]}" in the punchline is hype, not a claim: name the result, the number or the mistake`
     )
   return out
 }
