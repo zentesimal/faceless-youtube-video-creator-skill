@@ -49,7 +49,7 @@ For each video, in `videos/<date>-<slug>/`:
 - **Characters and scenes**: a mascot, people and a robot in 9 poses with speech bubbles, 8 backgrounds and props, all drawn in your colours. Free and offline.
 - **Thumbnails that state a direct claim**: each headline says what the video proves ("IT CAN'T COUNT"), not a topic label or a vague teaser, and the renderer warns when one slips in.
 - **Thumbnails in styles common on the home feed**: a big outlined question, a documentary title, a moody one-liner or a question card, over the same scenes as the slides.
-- **Joke thumbnails over a generated picture**: the claim made literal as one picture ("the best place to hide a dead body is the second page of Google", with a skeleton), your face from a photo you give, and the headline drawn on top so it's always spelled right. Optional, with an OpenAI key or a picture of your own.
+- **Joke thumbnails over a generated picture**: the claim made literal as one picture ("the best place to hide a dead body is the second page of Google", with a skeleton), your face from a photo you give (or your mascot acting the joke, from a picture of it), and the headline drawn on top so it's always spelled right. Optional, with an OpenAI key or a picture of your own.
 - **Your look**: your palette, fonts and logo (`clean`), a hand-drawn MS Paint look (`paint-explainer`), pencil-and-ink sketches on warm paper (`sketch-explainer`), a data-first magazine look (`editorial`), an animated flat-vector world with a moving camera, particles and map pins (`illustrated-explainer`), or a new look built from a folder of images you like. See [Looks](#looks).
 - **Asks before it writes**: every video starts with the same short questions (viewer level, topic, length, language, research; then free or OpenAI, the look from the `styles/` folder with previews, the pace, the voice with samples and animations), and the checker won't pass a script until the answers are saved.
 - **Made for your viewer**: it asks first how technical your viewer is (0–5) and writes to that level: plain words and everyday comparisons for newcomers, the precise vocabulary and a deeper dive for experts. Processes and loops become animated `flow` diagrams that build with the voice.
@@ -90,6 +90,7 @@ channel/
 ├── channel.md           # the brief: name, handle, promise, audience, pillars, channel lines, subscribe asks, description footer
 ├── logo.png             # your logo on slides and thumbnails (used when the config's look.logo is empty)
 ├── avatar.png           # your profile picture, also on the Subscribe slide (used when identity.avatar is empty)
+├── mascot.png           # optional: your mascot's artwork, the reference when a generated thumbnail puts it in
 ├── banner.png           # optional: your channel banner, 2560×1440
 ├── watermark.png        # optional: the video watermark, 150×150
 └── youtube-settings.md  # what to paste in YouTube Studio: description, keywords, links, upload defaults
@@ -165,7 +166,7 @@ No YouTube account, API key or login: the skill never talks to YouTube. No telem
 What in this repo points back to us, and how to turn it off:
 
 - **The credit line** at the end of each generated description: set `"credit": false`.
-- **The ghost** is our mascot: the default character in scenes (set `look.mascot` to `person` or `robot`) and on thumbnails (set `"mascot": "none"` in a thumbnail spec, or use your own `photo`).
+- **The ghost** is our mascot: the default character in scenes (set `look.mascot` to `person` or `robot`) and on thumbnails (set `"mascot": "none"` in a thumbnail spec, or use your own `photo`). A generated thumbnail with `"character": "mascot"` draws your mascot from `channel/mascot.png` when you add one, so your own character can stand in for your face.
 - **Topics from your customers**: if you use Zentesimal, set `"integrations": { "zentesimal": true }` and connect the Zentesimal MCP connector. The skill then pulls the questions your customers actually ask (Voice of Customer, Internal Q&A) as video topics, and drafts your channel setup from your company knowledge. Off by default; everything else works without it.
 - [`examples/zentesimal.config.json`](examples/zentesimal.config.json) is the config we use for our channel.
 

@@ -18,7 +18,8 @@
 // A prompt's {Name} takes its description from style.json "characters" (storyteller.mjs); an unknown name stops.
 // --thumbs: the pictures behind `generated` thumbnails instead (thumbs/spec.json; thumb-image.mjs), saved as
 // $W/thumbs/gen/<hash>.png at high quality; a variant with "image": { "photo": … } sends that photo as the
-// presenter's reference (the Image API's edits endpoint), so the thumbnail shows their likeness.
+// presenter's reference (the Image API's edits endpoint), so the thumbnail shows their likeness; "character"
+// ("mascot" or a picture's path) sends that drawn character's picture the same way (after the photo, if both).
 // Key: OPENAI_API_KEY in the environment, else in the project's .env. Model: config models.image. Needs api.openai.com.
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -69,9 +70,12 @@ if (THUMBS) {
     console.error('thumbs/spec.json is not valid JSON: ' + e.message)
     process.exit(1)
   }
-  for (const j of thumbJobs(spec, specDir)) {
-    if (j.photo && !existsSync(j.photo)) {
-      console.error(`variant ${j.variant}: reference photo not found: ${j.photo}`)
+  for (const j of thumbJobs(spec, specDir, style)) {
+    const missing = j.refs.find((p) => !existsSync(p))
+    if (missing) {
+      console.error(
+        `variant ${j.variant}: reference ${missing === j.photo ? 'photo' : 'character picture'} not found: ${missing}`
+      )
       process.exit(1)
     }
     jobs.push({ line: 0, kind: 'thumbnail', ...j })
@@ -136,10 +140,23 @@ console.log(
 )
 // many pictures (a story-teller video): the full prompt for the first few, one line for the rest
 const full = args.includes('--full') || todo.length <= 20
+// what a thumbnail's picture is sent with: the presenter's photo and/or the character's picture
+const refNote = (j) => {
+  const with_ = [
+    j.photo && 'the reference photo',
+    j.character && j.character !== 'described' && 'the character picture'
+  ]
+  const on = with_.filter(Boolean)
+  return on.length
+    ? ` (with ${on.join(' and ')})`
+    : j.character
+      ? ' (character by description)'
+      : ''
+}
 todo.forEach((j, k) => {
   const where =
     j.kind === 'thumbnail'
-      ? `thumbnail ${j.variant}${j.photo ? ' (with the reference photo)' : ''} → ${j.out.replace(W + '/', '')}`
+      ? `thumbnail ${j.variant}${refNote(j)} → ${j.out.replace(W + '/', '')}`
       : `script line ${j.line} (${j.kind}) → ${j.out.replace(W + '/', '')}`
   if (full || k < 3) console.log(`\n· ${where}\n${j.full}`)
   else console.log(`· ${where}: ${j.prompt.length > 90 ? j.prompt.slice(0, 89) + '…' : j.prompt}`)
@@ -179,16 +196,15 @@ const generate = async (j, k) => {
   const tag =
     `[${++done}/${todo.length}] ` +
     (j.kind === 'thumbnail' ? `thumbnail ${j.variant}` : `line ${j.line}`)
-  // a reference photo (a thumbnail's presenter) goes to the edits endpoint as a multipart upload
-  const request = j.photo
+  // reference pictures (a thumbnail's presenter photo, its character) go to the edits endpoint as a multipart upload
+  const request = j.refs?.length
     ? [
         'https://api.openai.com/v1/images/edits',
         ...['model', 'prompt', 'size', 'quality', 'output_format'].flatMap((k) => [
           '--form-string',
           `${k}=${{ model, prompt: j.full, size: '1536x864', quality, output_format: 'png' }[k]}`
         ]),
-        '-F',
-        `image[]=@"${j.photo}"`
+        ...j.refs.flatMap((p) => ['-F', `image[]=@"${p}"`])
       ]
     : [
         'https://api.openai.com/v1/images/generations',
@@ -256,7 +272,7 @@ if (failed) {
 }
 console.log(
   THUMBS
-    ? '\nRead each picture (the text side is empty, the face and props read small, labels spelled right), then render-thumbnails.mjs <$W>/thumbs/spec.json draws the headlines on them.'
+    ? '\nRead each picture (the text side is empty, the face and props read small, a character looks like its reference, labels spelled right), then render-thumbnails.mjs <$W>/thumbs/spec.json draws the headlines on them.'
     : STORY
       ? '\nCheck the pictures before rendering: `render-video.mjs <$W> --slides` puts every one on video/sheet.png (right subject, the same characters, no text, no fake screens, fits the look); Read the ones that look off.'
       : '\nRead each picture before rendering: right subject, no text, no fake screens, fits the look.'

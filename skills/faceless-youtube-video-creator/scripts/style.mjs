@@ -128,7 +128,8 @@ const firstIn = (dir, names) =>
 /**
  * The merged project config, plus `file` (path or null), `project` (its folder), `at(path)`, `workspace`, `ttsDir`,
  * and the channel kit: `kit` (the folder, default ./channel/), `channelMd` (the brief; an older project's
- * ./channel.md still works), `kitLogo` and `kitAvatar` (logo.* / avatar.* in the kit, used when the config names none).
+ * ./channel.md still works), `kitLogo` and `kitAvatar` (logo.* / avatar.* in the kit, used when the config names none),
+ * and `kitMascot` (mascot.* in the kit: your mascot's picture, the reference for generated thumbnails).
  */
 export function loadConfig(start) {
   const file = findConfig(start)
@@ -142,6 +143,7 @@ export function loadConfig(start) {
     channelMd = join(project, 'channel.md')
   const kitLogo = firstIn(kit, ['logo.png', 'logo.svg', 'logo.jpg', 'logo.webp'])
   const kitAvatar = firstIn(kit, ['avatar.png', 'avatar.jpg', 'avatar.webp'])
+  const kitMascot = firstIn(kit, ['mascot.png', 'mascot.jpg', 'mascot.webp'])
   return {
     ...cfg,
     file,
@@ -152,7 +154,8 @@ export function loadConfig(start) {
     kit,
     channelMd,
     kitLogo,
-    kitAvatar
+    kitAvatar,
+    kitMascot
   }
 }
 
@@ -216,6 +219,9 @@ export function loadStyle(W) {
     theme,
     logo,
     mascot: L.mascot || 'ghost',
+    // a generated thumbnail's `"character": "mascot"` (thumb-image.mjs): the kit's picture, else this description
+    mascotRef: config.kitMascot,
+    mascotDescription: MASCOT[L.mascot] || MASCOT.ghost,
     config
   }
 }

@@ -128,7 +128,7 @@ for (const [name, v] of variants) {
   // generated: the picture behind the headline (thumb-image.mjs)
   let genImg = ''
   if (v.layout === 'generated') {
-    const p = thumbImagePath(v, specDir)
+    const p = thumbImagePath(v, specDir, style)
     if (!existsSync(p))
       stop(
         v.image?.src

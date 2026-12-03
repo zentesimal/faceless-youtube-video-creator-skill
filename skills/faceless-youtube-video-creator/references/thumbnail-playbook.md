@@ -16,6 +16,7 @@ The user sees A and B before delivery and approves each one or gives feedback on
 | "the words are wrong"        | redraft 3 headlines from the same angle, pick the strongest; keep the highlight on the tension word     |
 | "too soft" / "not direct"    | turn it into a flat statement of the claim: subject + verb + the number or result, no question mark     |
 | "funnier" / "forgettable"    | the `joke` angle on a `generated` variant: the claim made literal as a picture (Make the claim literal) |
+| "no face" / "use the mascot" | `"character": "mascot"` on a `generated` variant: the mascot reacts and points instead of the presenter |
 
 - Change one thing per variant per round when you can, so it's clear what made it better.
 - Leave an approved variant as it is. Change only the one under review, so A and B still test one hypothesis.
@@ -82,17 +83,20 @@ The strongest thumbnails turn the claim into **one picture you get in a second**
 
 Draft the metaphor with the angles: write the claim, then ask "what does this look like if it were literally true?" The answer is the picture; if it needs explaining, it's the wrong metaphor. A template layout gets it through `scene` (cast pose + props); a `generated` variant draws it.
 
+**No face? A character does the same job.** The reacting, pointing face doesn't have to be a real person: your channel's mascot can lean in, point at the laptop and grin, with the skeleton leaning on it instead of on the presenter. The whole picture is then drawn in the character's style (a bold cartoon on the same dark-blue background with a warm glow), and the eye path, the proof on the screen and the headline stay exactly the same. A real face still tends to win (Rules), so this is a variant to test against the face, or the stand-in until there's a photo. A ghost mascot also fits a whole family of jokes on its own, about death, hiding and being ignored ("ghosted by ChatGPT", "invisible to AI", "dead on page 2"): there it is the metaphor and the reactor at once.
+
 ## What makes the two variants a real test
 
 A and B must test **one hypothesis**, not two colour schemes. Write it in the spec's `hypothesis` field as "A bets on X, B bets on Y". The default test is **two angles** (above). Once the channel knows its winning angle, keep it on both and test the format instead:
 
-| A                                                   | B                                                    | Question it answers                       |
-| --------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------- |
-| `bold`: the claim in 2–4 huge words + face or ghost | `chat`: the actual prompt/answer that fails or works | Does the promise or the proof get clicks? |
-| `bold` with a face showing a reaction               | `bold`, same words, no face (mascot instead)         | Does the presenter's face help?           |
-| `versus`: before ✕ / after ✓                        | `bold`: only the outcome                             | Contrast or curiosity?                    |
-| `question`: "AI MADE THIS" over the scene           | `mood`: "IT FORGETS YOU", the problem, darker scene  | The result or the problem?                |
-| `card`: the claim in a sentence ("It reads tokens") | `title`: the claim stacked ("ONE TEXT FILE" + tag)   | Sentence or stacked words?                |
+| A                                                   | B                                                     | Question it answers                       |
+| --------------------------------------------------- | ----------------------------------------------------- | ----------------------------------------- |
+| `bold`: the claim in 2–4 huge words + face or ghost | `chat`: the actual prompt/answer that fails or works  | Does the promise or the proof get clicks? |
+| `bold` with a face showing a reaction               | `bold`, same words, no face (mascot instead)          | Does the presenter's face help?           |
+| `generated` joke with the presenter (`image.photo`) | the same joke, the mascot instead (`image.character`) | Does a real face beat the mascot?         |
+| `versus`: before ✕ / after ✓                        | `bold`: only the outcome                              | Contrast or curiosity?                    |
+| `question`: "AI MADE THIS" over the scene           | `mood`: "IT FORGETS YOU", the problem, darker scene   | The result or the problem?                |
+| `card`: the claim in a sentence ("It reads tokens") | `title`: the claim stacked ("ONE TEXT FILE" + tag)    | Sentence or stacked words?                |
 
 Keep everything else equal when you can (theme, sticker, logo), so the result means something.
 
@@ -126,7 +130,8 @@ The example above as a layout: the OpenAI Image API makes the **picture** (prese
 - **When**: the video is in OpenAI mode (the user already pays for pictures), or the user has a picture of their own (`image.src`, e.g. made in ChatGPT). Good as variant B or C against a template A: the hypothesis is "A bets on the short claim, B bets on the joke".
 - **The words**: a set-up + punchline sentence, up to 15 words (22 hard max; the example has 20 and only works because the highlight carries it). `\n` splits it where you'd pause; each line is balanced on its own. `highlight` = the punchline (drawn a size bigger on a yellow brush stroke: the part that must read at 168 px); `underline` = one twist word, optional. The `claim` is the punchline's fact, and the video proves it.
 - **The picture prompt** (`image.prompt`): only what's in the scene: who, their reaction and gesture, the metaphor prop, the proof on a screen. The renderer adds the rest (thumb-image.mjs): the polished photo + 3D-cartoon look, the empty text side, a calm bottom-right corner, no logos, no text but short quoted labels ("Page 2"). `image.style` replaces the look with your own words (e.g. the video's illustration style).
-- **The presenter**: `image.photo` (a clear, front-lit photo of the presenter) is sent as the reference, so the picture shows their likeness. Only the presenter's own photo, with their OK; never another real person. Without it the prompt asks for no recognisable people: draw a character, a robot or the mascot instead.
+- **The presenter**: `image.photo` (a clear, front-lit photo of the presenter) is sent as the reference, so the picture shows their likeness. Only the presenter's own photo, with their OK; never another real person. Without it the prompt asks for no recognisable people: use a `character` (next) or a robot instead.
+- **A character** instead of the presenter, or next to them: `"character": "mascot"` puts your channel's mascot in: `channel/mascot.png` (your own artwork of it) is sent as the reference picture, so it looks like yours; without that file, the `look.mascot` description is used. `"character": "hero.png"` does the same for any drawn character from a picture of it (relative to the spec; a drawing, never a real person). Call it "the character" in `image.prompt`. With no `photo`, the whole picture is drawn as a cartoon in the character's own style (`CHARACTER_STYLE` in thumb-image.mjs), so it doesn't look pasted onto a photo; with a `photo` too, both share the scene (the presenter's photo goes first, the character second). Read the result for likeness: same shape, colours and face as the reference. Without generation, the same joke goes on a template layout: `scene` with `"cast": ["ghost:point"]` and the props.
 - **Logos** are never generated (the model misdraws them): write `[google]` in the text and put the file at `thumbs/logos/google.svg` (or `.png`). The skill ships no third-party logos; the user supplies them.
 - **Make it**: `node scripts/gen-images.mjs $W --thumbs --dry-run` (the full prompts, free), then without `--dry-run` once the user OKs the cost (one high-quality picture per variant, saved as `thumbs/gen/<hash>.png`; an unchanged prompt is never paid twice). Read each picture: the text side is empty, the face and props read small, labels are spelled right. Then `render-thumbnails.mjs` as usual.
 - The channel logo is off on this layout (the picture is the whole frame); `"logo": true` puts it back.
@@ -147,6 +152,15 @@ The example above as a layout: the OpenAI Image API makes the **picture** (prese
 }
 ```
 
+The same variant with the mascot in place of the presenter: only the picture changes.
+
+```json
+"image": {
+  "prompt": "The character, delighted, pointing with one arm at an open laptop on the left; a skeleton in black sunglasses leans an elbow on the character's head, laughing. The laptop shows two search result pages side by side: \"Page 1\" bright, with three cute round robot mascots holding magnifying glasses; \"Page 2\" dark and dusty, with a cobweb, a small skull and a bone.",
+  "character": "mascot"
+}
+```
+
 ## Rules (both variants)
 
 - **Readable at 168×94** (the sidebar size). The renderer's `compare.png` shows both at 640, 360 and 168 px wide: read it and drop anything you can't read at the smallest.
@@ -155,7 +169,7 @@ The example above as a layout: the OpenAI Image API makes the **picture** (prese
 - High contrast: `dark` theme (navy) by default; `light` (lilac) for a variant that should stand out on a dark feed.
 - **Keep the bottom-right corner empty**: YouTube puts the video length there. The renderer warns if text lands in it.
 - Brand is light-touch: the logo tile sits in the top-left corner (`logo: false` to hide it). No URL on the thumbnail.
-- Faces: a real photo of the presenter outperforms a drawing, but there's none until the user sends one. Use a background-removed PNG cutout (`photo`). Without it, the ghost mascot stands in (`mascot`), and say so when delivering.
+- Faces: a real photo of the presenter outperforms a drawing, but there's none until the user sends one. Use a background-removed PNG cutout (`photo`). Without it, the ghost mascot stands in (`mascot`; on a `generated` variant, `image.character: "mascot"`), and say so when delivering.
 - Nothing misleading: the chat bubbles in a `chat` thumbnail show text that happens in the video.
 - **Another company's logo only when the video is about that product** (it names what the viewer searched for: "Google", "ChatGPT"): the user supplies the file (`[name]` token, `thumbs/logos/`), it stays small, and nothing suggests a partnership or endorsement. Never a logo as decoration.
 - No real person's face other than the presenter.
@@ -201,7 +215,7 @@ The same renderer makes a Short's cover at 1080×1920 when the spec has `"format
 The compare sheet puts the channel's name under the title, as YouTube does: always the configured channel for the video's language (the config and `channel.md`), never one typed into the spec (a `"channel"` field is ignored with a warning).
 
 | Field            | Layouts        | Notes                                                                                                                                                                           |
-| ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ---------------------------- |
+| ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | `claim`          | all            | the full sentence the headline asserts and where the video proves it (Say the claim); not rendered, checked by `claims.mjs`                                                     |
 | `angle`          | all            | the messaging angle (`explain` · `desire` · `fear` · `curiosity` · `proof` · `contrarian` · `identity` · `news` · `joke`); a note for the test, the renderer ignores it         |
 | `layout`         | all            | `bold` · `versus` · `chat` · `question` · `title` · `mood` · `card` (Feed layouts above) · `generated` (Generated thumbnails)                                                   |
@@ -209,7 +223,7 @@ The compare sheet puts the channel's name under the title, as YouTube does: alwa
 | `highlight`      | all            | exact substring of `text` that gets the amber block                                                                                                                             |
 | `underline`      | all            | exact substring of `text` underlined in the accent colour (one twist word; optional)                                                                                            |
 | `[name]` in text | all            | the logo `logos/<name>.svg\|png` next to the spec, inline at cap height; only for a product the video is about (Rules)                                                          |
-| `image`          | `generated`    | `{ "prompt": "the scene", "photo": "me.png"?, "style": "…"? }` (made by `gen-images.mjs --thumbs`) or `{ "src": "picture.png" }` (used as it is)                                |
+| `image`          | `generated`    | `{ "prompt": "the scene", "photo": "me.png"?, "character": "mascot"                                                                                                             | "hero.png"?, "style": "…"? }`(made by`gen-images.mjs --thumbs`) or `{ "src": "picture.png" }` (used as it is) |
 | `textSide`       | `generated`    | `right` (default) · `left` · `top`: where the picture stays empty and the headline goes                                                                                         |
 | `sticker`        | all            | small rotated amber tag, ≤ 14 chars ("4 fixes", "TESTED", "2026")                                                                                                               |
 | `theme`          | all            | `dark` (default) or `light`                                                                                                                                                     |
@@ -220,6 +234,6 @@ The compare sheet puts the channel's name under the title, as YouTube does: alwa
 | `scene`          | feed layouts   | `{ "bg": "night", "cast": ["robot:think"], "props": ["laptop"] }`, as on a `scene` slide (video playbook): backgrounds, `ghost` / `person` / `robot` in 9 poses, props          |
 | `tag`            | `title`        | the small line under the title, ≤ 24 chars                                                                                                                                      |
 | `left` / `right` | `versus`       | `{ "label": "Before", "lines": ["…"], "mark": "wrong" }` / same with `"right"`; ≤ 3 short lines                                                                                 |
-| `chat`           | `chat`         | 1–3 bubbles `{ "role": "user"                                                                                                                                                   | "ai", "text": "…", "mark": "wrong" | "right"? }`, ≤ 70 chars each |
+| `chat`           | `chat`         | 1–3 bubbles `{ "role": "user"                                                                                                                                                   | "ai", "text": "…", "mark": "wrong"                                                                            | "right"? }`, ≤ 70 chars each |
 
 Exit code 2 = something overflows or the headline is over 5 words: shorten and re-run. Don't force a smaller font.
