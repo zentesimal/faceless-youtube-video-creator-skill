@@ -1,8 +1,9 @@
 ---
 name: faceless-youtube-video-creator
 description: >-
-  Makes a finished 8–20 minute faceless YouTube video, locally: asks first
-  how technical the viewer is (level 0–5: shorter and plainer with everyday
+  Makes a finished 8–20 minute faceless YouTube video, locally: proposes every setting in one settings summary you confirm or change
+  (from your request, saved profiles or "same as last time", with an autonomy level: checkpoints,
+  autopilot or hands-on): how technical the viewer is (level 0–5: shorter and plainer with everyday
   comparisons at 0, deeper and more technical at 5; or a solo-developer
   audience, with code, terminal and costs on screen), then the
   topic (typed, or picked from your topic sheet CSV), the length, the language
@@ -21,7 +22,8 @@ description: >-
   them and re-renders them from your feedback until you approve them; once
   the video is approved, makes 3 vertical YouTube Shorts from it (re-rendered
   at 1080×1920 in the same look and voice, with burned-in captions), each with
-  a click-driving cover image (two angles, you pick one). First
+  a click-driving cover image (two angles, you pick one). Renders the first 30 seconds as a preview to
+  iterate on before the full render. First
   run asks a few questions (channel, topic area, look) and saves them in
   faceless-youtube.config.json. Use when someone asks for a YouTube video, a
   faceless or long-form video, a video script, video ideas from a CSV or
@@ -33,31 +35,34 @@ description: >-
 
 Turns "make a YouTube video about X" (or "…from this CSV") into a finished, uploadable video: a topic with evidence, a script, **an MP4 of slides with an AI voiceover reading that script** (the topic, length, language, look, pace and voice chosen at the start), subtitles, the packaging (titles, description, real chapter times) and two thumbnails to A/B test. Everything renders on this machine. **It never uploads to YouTube.**
 
-| Setting            | Default                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Channel            | from `faceless-youtube.config.json` + the project's `channel/` kit (brief, logo, avatar; written by first-run setup, §0)                                                                                                                                                                                                                                                                                                   |
-| Look               | **asked in §1b**: a preset folder in `styles/` (`clean` with your palette and logo, `paint-explainer`, …) or a new look from an inspiration folder                                                                                                                                                                                                                                                                         |
-| Pace               | **asked in §1b**: 1–5 (2 = still slides, cuts; 5 = a visual every few seconds, motion, crossfades)                                                                                                                                                                                                                                                                                                                         |
-| Free or paid       | **asked first in §1b**: free and local (Kokoro voice, vector scenes), OpenAI (a voice that acts the tones, generated illustrations), or an ElevenLabs voice (the most natural, acts the tones with audio tags) with or without OpenAI illustrations; `providers.mjs` says which keys are there and whether they work; saved as `voice` and `illustrations`                                                                 |
-| Mode               | **asked in §1b, with free or paid**: `slides` (the default: the key line, lists, diagrams and proof on slides) or `storyteller` (Story teller: a generated illustration for every sentence, about 100–250 pictures for 8–20 min; needs generated illustrations); saved as `mode`                                                                                                                                           |
-| Pictures           | **asked in §1b, with free or paid**: `day` (light backgrounds and daylight scenes; the look's `imageStyleDay` when it has one) or `dark` (the look as it is, night and moody light allowed); saved as `imageMode`                                                                                                                                                                                                          |
-| Voice              | **asked in §1b**, with samples in the video's language: free Kokoro `af_heart` · `af_bella` · `am_michael` (Spanish: `ef_dora` · `em_alex`), or OpenAI `openai:coral` · `openai:sage` · `openai:onyx` (any language) when §1b's first answer includes the OpenAI voice, or 3 narrators from the user's ElevenLabs library (`elevenlabs:<voice id>`, model `eleven_v4`) when it's ElevenLabs; speed 0.92 (cloud voices 1.1) |
-| Extras             | **asked in §1b**: animations "when suitable" (recommended) or still slides                                                                                                                                                                                                                                                                                                                                                 |
-| Product screens    | optional, when an idea's proof is a product or a page (§3, §5a): real screenshots captured by `capture-screens.mjs` (public pages, logged-in apps with a saved session, images from docs, your own files) on `screen` slides that zoom, spotlight, click and show the real after-state; or a `mock` (UI recreated in the look, always labelled, never proof)                                                               |
-| Pictures           | `scene` slides (vector: the mascot, person, robot, 8 backgrounds + 3 layered worlds, props) in every look; free, no network; camera, particles and map marks with animations on                                                                                                                                                                                                                                            |
-| Viewer level       | **asked first in §1a, before anything else**: how technical the target viewer is, 0–5 (0 never used the topic's tools … 2 everyday user … 5 expert), or the developer audience (`"audience": "developer"` + a level, 4 by default); saved as `level`; sets the recommended length, the vocabulary, the comparisons and the depth (script playbook › Viewer level)                                                          |
-| Length             | **asked in §1a**: 8–20 min, recommended from the viewer level (8–10 at 0–1, 10–12 at 2, 15 at 3–4, 18–20 at 5); 2–3 ideas at 8–9, 3–4 at 10–13, 4–5 from 14; saved as `minutes`                                                                                                                                                                                                                                            |
-| Topic              | **asked in §1a**: typed, or picked from the topic sheet (`paths.topics`); or brainstormed from a CSV they give (§2)                                                                                                                                                                                                                                                                                                        |
-| Language           | **asked in §1a**: English or Spanish (`identity.language` recommended); saved as `language`; sets script, slides, voices, packaging, thumbnails                                                                                                                                                                                                                                                                            |
-| Thumbnails         | 2 variants, A and B, one hypothesis between them; `dark` theme; story look = its palette, no logo, no mascot                                                                                                                                                                                                                                                                                                               |
-| Format             | **slides + AI voiceover**; "I'll record it myself" → script + packaging only, skip §1b's pace/voice and §5                                                                                                                                                                                                                                                                                                                 |
-| Face on thumbnails | the mascot (brand look) until the user gives a background-removed PNG (`photo`), or a photo as the likeness reference for a `generated` variant (`image.photo`); on a `generated` variant the mascot can act the joke instead (`image.character: "mascot"`)                                                                                                                                                                |
-| Setup questions    | **always asked before any research or script** (§1a, §1b), skipping only what the request already answers; `script-stats.mjs` fails a script whose `style.json` lacks the answers                                                                                                                                                                                                                                          |
-| Delivery           | `> TONE <name>` before a spoken line (intrigue, suspense, surprise, excited, serious, warm, playful; about 10–30 % of lines): a held pause, its own speed and pauses; paid voices also act it; `"expressive"` in `style.json` scales it (0 = off, 1.5 = dramatic)                                                                                                                                                          |
-| Shorts             | **3 per long video, after approval** (§9): the user picks from 5 moments; 1080×1920, 30–55 s, same look and voice, captions burned in, `[HOOK] [PAYOFF] [LOOP]`, a cover each (A/B by angle, the user picks 1), Reels and TikTok captions                                                                                                                                                                                  |
-| Beats              | 3× the normal pause (≈ 0.6 s) after the hook, wow lines (`> BEAT`) and every section's conclusion; `"beat": 0` in `style.json` turns them off                                                                                                                                                                                                                                                                              |
+| Setting            | Default                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Channel            | from `faceless-youtube.config.json` + the project's `channel/` kit (brief, logo, avatar; written by first-run setup, §0)                                                                                                                                                                                                                                                                                                                                                                                   |
+| Look               | **in the settings summary (§1a)**: a preset folder in `styles/` (`clean` with your palette and logo, `paint-explainer`, …) or a new look from an inspiration folder                                                                                                                                                                                                                                                                                                                                        |
+| Pace               | **in the settings summary (§1a)**: 1–5 (2 = still slides, cuts; 5 = a visual every few seconds, motion, crossfades)                                                                                                                                                                                                                                                                                                                                                                                        |
+| Free or paid       | **in the settings summary (§1a)**: free and local (Kokoro voice, vector scenes), OpenAI (a voice that acts the tones, generated illustrations), or an ElevenLabs voice (the most natural, acts the tones with audio tags) with or without OpenAI illustrations; `providers.mjs` says which keys are there and whether they work; saved as `voice` and `illustrations`                                                                                                                                      |
+| Mode               | **in the settings summary (§1a)**: `slides` (the default: the key line, lists, diagrams and proof on slides) or `storyteller` (Story teller: a generated illustration for every sentence, about 100–250 pictures for 8–20 min; needs generated illustrations); saved as `mode`                                                                                                                                                                                                                             |
+| Pictures           | **in the settings summary (§1a)**: `day` (light backgrounds and daylight scenes; the look's `imageStyleDay` when it has one) or `dark` (the look as it is, night and moody light allowed); saved as `imageMode`                                                                                                                                                                                                                                                                                            |
+| Voice              | **proposed in the settings summary (§1a), confirmed at the 30-second preview (§5b)**, with samples of the video's hook in its language: free Kokoro `af_heart` · `af_bella` · `am_michael` (Spanish: `ef_dora` · `em_alex`), or OpenAI `openai:coral` · `openai:sage` · `openai:onyx` (any language) when §1b's first answer includes the OpenAI voice, or 3 narrators from the user's ElevenLabs library (`elevenlabs:<voice id>`, model `eleven_v4`) when it's ElevenLabs; speed 0.92 (cloud voices 1.1) |
+| Extras             | **proposed in the settings summary (§1a), confirmed at the 30-second preview (§5b)**: animations "when suitable" (recommended) or still slides                                                                                                                                                                                                                                                                                                                                                             |
+| Product screens    | optional, when an idea's proof is a product or a page (§3, §5a): real screenshots captured by `capture-screens.mjs` (public pages, logged-in apps with a saved session, images from docs, your own files) on `screen` slides that zoom, spotlight, click and show the real after-state; or a `mock` (UI recreated in the look, always labelled, never proof)                                                                                                                                               |
+| Pictures           | `scene` slides (vector: the mascot, person, robot, 8 backgrounds + 3 layered worlds, props) in every look; free, no network; camera, particles and map marks with animations on                                                                                                                                                                                                                                                                                                                            |
+| Viewer level       | **in the settings summary (§1a)**: how technical the target viewer is, 0–5 (0 never used the topic's tools … 2 everyday user … 5 expert), or the developer audience (`"audience": "developer"` + a level, 4 by default); saved as `level`; sets the recommended length, the vocabulary, the comparisons and the depth (script playbook › Viewer level)                                                                                                                                                     |
+| Length             | **in the settings summary (§1a)**: 8–20 min, recommended from the viewer level (8–10 at 0–1, 10–12 at 2, 15 at 3–4, 18–20 at 5); 2–3 ideas at 8–9, 3–4 at 10–13, 4–5 from 14; saved as `minutes`                                                                                                                                                                                                                                                                                                           |
+| Topic              | **in the settings summary (§1a)**: typed, or picked from the topic sheet (`paths.topics`); or brainstormed from a CSV they give (§2)                                                                                                                                                                                                                                                                                                                                                                       |
+| Language           | **in the settings summary (§1a)**: English or Spanish (`identity.language` recommended); saved as `language`; sets script, slides, voices, packaging, thumbnails                                                                                                                                                                                                                                                                                                                                           |
+| Thumbnails         | 2 variants, A and B, one hypothesis between them; `dark` theme; story look = its palette, no logo, no mascot                                                                                                                                                                                                                                                                                                                                                                                               |
+| Format             | **slides + AI voiceover**; "I'll record it myself" → script + packaging only, skip §1b's pace/voice and §5                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Face on thumbnails | the mascot (brand look) until the user gives a background-removed PNG (`photo`), or a photo as the likeness reference for a `generated` variant (`image.photo`); on a `generated` variant the mascot can act the joke instead (`image.character: "mascot"`)                                                                                                                                                                                                                                                |
+| Setup              | **one settings summary before any research or script** (§1a): `setup.mjs propose` fills every setting from the request, a profile, the last video and recommendations, the user confirms it, changes a few or answers every question (§1b); `script-stats.mjs` fails a script whose `style.json` lacks the answers                                                                                                                                                                                         |
+| Autonomy           | **asked with the summary**: `checkpoints` (recommended: stops at research, the 30-second preview, thumbnails), `autopilot` (stops only before extra spend and at the end) or `hands-on` (every question); saved as `autonomy`                                                                                                                                                                                                                                                                              |
+| Profiles           | named settings to reuse (`setup.mjs save <name> $W`, `--profile <name>`; one named `default` applies by itself) and "same as last time" (`--last`)                                                                                                                                                                                                                                                                                                                                                         |
+| Preview            | **the first 30 seconds, before the full render** (§5b): `render-video.mjs $W --first` → `out/first-30s.mp4`, voiced and filmed as in the full render (cached, so nothing is bought twice); the user approves or changes voice, look, pace, animations, script                                                                                                                                                                                                                                              |
+| Delivery           | `> TONE <name>` before a spoken line (intrigue, suspense, surprise, excited, serious, warm, playful; about 10–30 % of lines): a held pause, its own speed and pauses; paid voices also act it; `"expressive"` in `style.json` scales it (0 = off, 1.5 = dramatic)                                                                                                                                                                                                                                          |
+| Shorts             | **3 per long video, after approval** (§9): the user picks from 5 moments; 1080×1920, 30–55 s, same look and voice, captions burned in, `[HOOK] [PAYOFF] [LOOP]`, a cover each (A/B by angle, the user picks 1), Reels and TikTok captions                                                                                                                                                                                                                                                                  |
+| Beats              | 3× the normal pause (≈ 0.6 s) after the hook, wow lines (`> BEAT`) and every section's conclusion; `"beat": 0` in `style.json` turns them off                                                                                                                                                                                                                                                                                                                                                              |
 
-Terms: `$SKILL` = `${CLAUDE_SKILL_DIR}` (this skill's folder). The **project** is the folder holding `faceless-youtube.config.json` (the user's working folder). `<workspace>` = the config's `paths.workspace` (default `./videos/`). `$W` = `<workspace>/<YYYY-MM-DD>-<slug>/` (one folder per video). The §1a length and language and the §1b answers live in `$W/style.json`; every renderer reads them from there, on top of the config.
+Terms: `$SKILL` = `${CLAUDE_SKILL_DIR}` (this skill's folder). The **project** is the folder holding `faceless-youtube.config.json` (the user's working folder). `<workspace>` = the config's `paths.workspace` (default `./videos/`). `$W` = `<workspace>/<YYYY-MM-DD>-<slug>/` (one folder per video). The settings confirmed in §1a live in `$W/style.json` (written by `setup.mjs`); every renderer reads them from there, on top of the config.
 
 Read before writing:
 
@@ -72,13 +77,13 @@ Read before writing:
 ```
 - [ ] 0. First run only: setup (config + channel kit + dependencies)
 - [ ] 1. Read the channel brief
-- [ ] 1a. Ask the viewer's level (0–5, or the developer audience) first; then topic (typed or from the topic sheet), length (8–20 min, recommended from the level), language (English / Spanish), and whether to research first
-- [ ] 1b. Setup: ask free or paid (OpenAI / ElevenLabs) + mode (slides or Story teller) + pictures (day or dark) → voice samples → ask look, pace (not in Story teller), voice, animations → style.json (+ moodboard for the story look)
+- [ ] 1a. Settings summary: setup.mjs propose (request, profile, last video, recommendations) → show it → one question: make it / change a few things / ask me everything, plus autonomy (checkpoints, autopilot, hands-on) → setup.mjs write
+- [ ] 1b. Only for the settings the user wants to change (or all, hands-on): their questions, with options and previews → setup.mjs write (+ moodboard for a new look)
 - [ ] 2. Topic: the picked row or typed topic; or profile a CSV, cluster, score, let the user pick
 - [ ] 2b. Research (if chosen): sources → research.md with a numbered source list → the user approves
 - [ ] 3. Brief: promise, viewer, ideas for the length with proof, facts to verify
 - [ ] 4. Script with SLIDE cues → emotion pass (TONE cues) → script-stats until it passes
-- [ ] 5. Video: (pictures) → slides → look → (preview the motion) → voice + MP4 → verify
+- [ ] 5. Video: (pictures) → slides → look → (preview the motion) → 30-second preview → the user confirms voice, look, pace, animations (or changes them and it re-renders) → full MP4 → verify
 - [ ] 6. Packaging: titles, description, real chapters, tags, pinned comment → youtube.md + youtube.json → check
 - [ ] 7. Thumbnails A/B → render → look → fix → show the user → feedback → re-render, until both are approved
 - [ ] 8. Deliver
@@ -120,9 +125,42 @@ If the connector isn't there but the channel is about a product with a support i
 
 Read the project's `channel/channel.md` (`paths.channel`; an older `./channel.md` still works; fall back to `references/channel.example.md`). Every topic must fit one of its pillars. If the channel handle is still `<handle>`, ask for it in the final message, not now.
 
-### 1a. Who and what: viewer level, topic, length
+### 1a. Settings summary: everything proposed at once
 
-**The setup questions are not optional.** Every time a video is requested, ask §1a (viewer level, then topic, length, research, language) and §1b (free or paid, mode and day or dark pictures, then look from `styles/`, pace, voice, animations) before any research, brief or script, and save every answer in `$W/style.json`. Skip a single question only when the request already answers it (say which answer you took from the request, in one line), or when the user says "same as last time" (copy the last video's `style.json` and say what it holds). Never fill an answer with a default without asking: `script-stats.mjs` fails a script whose `style.json` has no `level`, `language`, `minutes`, look (`preset` or `style`), `pace`, `voice` or `illustrations` (for "I'll record it myself", write `"format": "presenter"`: pace, look and voice aren't needed).
+**Every setting is decided before any research, brief or script, but none is asked for nothing.** The skill proposes all of them in one summary the user confirms: topic, viewer level (0–5, or the developer audience), length, language, research, free or paid, mode, look, pace, voice, animations, day or dark pictures, and how often to check in (autonomy). `script-stats.mjs` still fails a script whose `style.json` has no `level`, `language`, `minutes`, look (`preset` or `style`), `pace`, `voice` or `illustrations` (for "I'll record it myself", write `"format": "presenter"`: pace, look and voice aren't needed).
+
+1. **Make the folder** (`mkdir -p <workspace>/$(date +%F)-<slug>/thumbs`; a working slug is fine, rename later).
+2. **Propose.**
+
+   ```bash
+   node ${CLAUDE_SKILL_DIR}/scripts/setup.mjs propose $W [--profile <name>] [--last] [--set key=value …]
+   ```
+
+   - `--set` carries what the request already says ("a 10-minute video in Spanish for developers" → `--set minutes=10 --set language=es --set audience=developer`; "story teller" → `mode=storyteller`; "dark" → `imageMode=dark`; "no animations" → `animate=off`; "skip the research" → `research=false`), plus the level the topic calls for (an API or agents topic is 4; otherwise the channel's audience (the config's `identity.audience`, or the Audience row in `channel.md`; a general audience is level 2); the levels are in the script playbook › Viewer level).
+   - `--profile <name>` when the user names a saved setup (`setup.mjs profiles` lists them; they live in the config's `"profiles"` (`faceless-youtube.config.json`); a profile named `default` applies by itself). `--last` when they say "same as last time" or "like the last one" (`setup.mjs last` shows which video that is).
+   - It prints every setting with where it came from (default, config, profile, last video, request, or recommended: the length from the level, the pace from the look, the voice from the language), notes (a voice that doesn't speak the language is switched; a look that wants generated illustrations; a missing key) and an estimate: the voice (free, or the characters a paid voice bills), the pictures and the render minutes.
+
+3. **Show it and ask once.** Post the summary as a short block (setting · value · why), then one `AskUserQuestion` with up to three questions:
+   - **"Make the video with these settings?"**: `Make it (recommended)` · `Change a few things` · `Ask me everything`. When `setup.mjs last` or `setup.mjs profiles` finds something the summary didn't use, put `Same as last time (<folder>)` or `Use profile <name>` before `Ask me everything` (if picked, re-run `propose` with it and show the new summary).
+   - **"How much should I check with you?"** (autonomy; skip it when the request or the profile says):
+     - `Checkpoints (recommended)`: I stop at the research findings (when researching), the 30-second preview (§5b) and the thumbnails.
+     - `Autopilot`: I decide everything and stop only before spending more than the summary's estimate, and at the end (thumbnails in the final review). Best with a profile you trust.
+     - `Hands-on`: every question (§1b) and every review, as before.
+   - **The topic**, only when the request names neither a topic nor a topic-sheet row (§1b › topic: the top 3 rows, plus `Brainstorm from a CSV`; "Other" takes a typed topic).
+4. **Apply the answer.**
+   - `Make it`: `setup.mjs write $W <the same flags> --autonomy <answer> --how summary`.
+   - `Change a few things`: one `AskUserQuestion` (multiSelect), "What do you want to change?" (level · length · language · research · free or paid and mode · look · pace · voice, animations and pictures). Ask only those, with §1b's options and previews, write them with `--set`, and show the final settings in one line.
+   - `Ask me everything`: §1b in full, then `setup.mjs write $W --set … --how asked` (autonomy `hands-on` unless they picked another).
+   - **Autopilot from the start**: when the request says "autopilot", "just make it" or "decide for me", or the profile has `"autonomy": "autopilot"`, don't ask: show the summary in your message and run `setup.mjs write $W … --autonomy autopilot --how autopilot`.
+5. **What waits until the preview.** Only what shapes the script is settled now: topic, level, length, language, research, free or paid (illustrations), mode, look and pace (pace sets how dense the slide cues are). The voice, the animations and day or dark pictures are proposed in the summary but **confirmed at the 30-second preview (§5b)**, where the user hears and sees them instead of picking from descriptions. So don't generate voice samples now unless the user chose to change the voice. Day or dark is confirmed before `gen-images.mjs` when illustrations are on, because the pictures depend on it. A different voice later only re-times the script (`script-stats.mjs` reads it from `style.json`).
+
+Never write `style.json` by hand for these settings: `setup.mjs write` keeps the summary and the file in step and records how they were decided (`"setup": {"how", "at"}`).
+
+### 1b. Hands-on questions (for `Change a few things` and `Ask me everything`)
+
+The question behind each setting, with its options and previews. Ask only the ones the user wants to change (all of them for `Ask me everything`), skipping any the request already answers (say which, in one line), and save the answers with `setup.mjs write $W --set …`. In Checkpoints and Autopilot, voice, animations and day or dark are confirmed at the 30-second preview (§5b) unless the user picked them here.
+
+#### Viewer level, topic, length, research, language
 
 **First, before any other question and before any work, ask the viewer's level**: one `AskUserQuestion` with one question, "How technical is the viewer this video is for?" (0–5; the levels, and what each changes, are in the script playbook › Viewer level). Everything after it depends on the answer: the length to recommend, the words the script may use, how much it explains, the proof it shows, the titles. Skip it only when the request already says ("for complete beginners" = 0–1, "for people who use ChatGPT at work" = 2, "for developers" or "for indie hackers" = 4 with the developer audience, "level 3").
 
@@ -152,11 +190,11 @@ Save it as `"level"` in `$W/style.json` (plus `"audience": "developer"` for the 
 
 4. **Language** (English and Spanish for now): options `English` and `Español`, the config's `identity.language` first and recommended. The answer sets the whole video: the script, the slides' text, the voices offered in §1b, the subtitles, the titles, the description and the thumbnails. Skip it when the request names one ("en español", "in Spanish", "in English").
 
-Keep the answers for §1b: the level goes into `$W/style.json` as `"level"`, the length into `$W/style.json` as `"minutes"` (the config's `video.minutes` is the default to recommend), the research answer as `"research": true | false` and the language as `"language": "en" | "es"`, the topic into the folder's slug.
+Save them with `setup.mjs write $W --set …`: the level as `"level"`, the length into `$W/style.json` as `"minutes"` (the config's `video.minutes` is the default to recommend), the research answer as `"research": true | false` and the language as `"language": "en" | "es"`, the topic into the folder's slug.
 
-### 1b. Setup: free or paid, mode, pictures, look, pace, voice
+#### Free or paid, mode, pictures, look, pace, voice
 
-Make the folder first (`mkdir -p <workspace>/$(date +%F)-<slug>/thumbs`; a working slug is fine, rename later).
+Make the folder first if §1a hasn't (`mkdir -p <workspace>/$(date +%F)-<slug>/thumbs`; a working slug is fine, rename later).
 
 **First, free or paid.** One `AskUserQuestion` with one question, before the voice samples (the voices on offer depend on it): "Free and local, or a paid voice and illustrations?". Check the keys first (it never prints them):
 
@@ -197,7 +235,7 @@ Story teller needs generated illustrations: without a working OpenAI key, mark i
 
 Save `"imageMode": "day"` or `"imageMode": "dark"`. With no `imageMode`, a workspace is `dark`, so videos made before this option keep their pictures.
 
-Then generate the voice samples for that answer (cached across videos; the first Kokoro run sets it up, ~120 MB):
+When the voice is asked now (hands-on, or the user picked it to change), generate the samples for that answer (cached across videos; the first Kokoro run sets it up, ~120 MB):
 
 ```bash
 node ${CLAUDE_SKILL_DIR}/scripts/voice-samples.mjs --lang <language>                     # free: Kokoro voices (en or es, from §1a)
@@ -205,7 +243,7 @@ node ${CLAUDE_SKILL_DIR}/scripts/voice-samples.mjs --lang <language> --provider 
 node ${CLAUDE_SKILL_DIR}/scripts/voice-samples.mjs --lang <language> --provider elevenlabs   # ElevenLabs: 3 narrators from the user's library, billed, cached
 ```
 
-Then **one `AskUserQuestion` with four questions**. Skip any the request already answers (e.g. "same as last time" → copy the last video's `style.json`):
+Then **one `AskUserQuestion` with the questions the user wants to change** (all four for `Ask me everything`; in Checkpoints and Autopilot, voice and animations wait for the 30-second preview unless picked here). Skip any the request already answers ("same as last time" is `setup.mjs propose --last`, §1a):
 
 1. **Look (the theme)**: the options come from the `styles/` folder, never from memory (a preset added later must show up):
 
@@ -245,7 +283,7 @@ Then **one `AskUserQuestion` with four questions**. Skip any the request already
 
    Save it as `"animate": "auto"` or `"off"`.
 
-Write `$W/style.json` with the preset and the answers (anything else comes from the config and the preset; anything set here wins):
+Save them with `setup.mjs write $W --set preset=… --set pace=… …` (anything else comes from the config and the preset; anything set here wins). The result looks like this:
 
 ```json
 {
@@ -437,7 +475,27 @@ node ${CLAUDE_SKILL_DIR}/scripts/render-video.mjs $W --preview s004,s012   # $W/
 ffmpeg -loglevel error -y -i $W/video/preview-s004.mp4 -vf "select='not(mod(n\,6))',scale=640:-1,tile=4x3" -frames:v 1 $W/video/strip-s004.png
 ```
 
-`Read` the strip: things enter, settle, and the last frame matches the still slide. Then the full render:
+`Read` the strip: things enter, settle, and the last frame matches the still slide.
+
+#### 5b. The 30-second preview (before the full render)
+
+```bash
+node ${CLAUDE_SKILL_DIR}/scripts/render-video.mjs $W --first   # the opening ≈ 30 s → $W/out/first-30s.mp4 (--first 45 for more)
+```
+
+It voices and films only the slides that start in the first 30 seconds (cut at a slide boundary), exactly as the full render will: the real voice with its tones, the look, the pace, the animations and crossfades. About a minute. Its voice takes and clips are cached, so the full render buys nothing twice (with a paid voice, the preview costs only those 30 seconds of speech).
+
+**Checkpoints and Hands-on: always, before the full render. Autopilot: skip it.**
+
+1. Send `out/first-30s.mp4` with `SendUserFile` (`display: render`) and say in one line what it shows: voice, look, pace, animations, day or dark.
+2. One `AskUserQuestion`, "The first 30 seconds: render the whole video?" Options: `Render the whole video (recommended)` · `Change the voice` · `Change the look, pace, animations or pictures` · `Edit the script`. Say in the question that "Other" or notes take anything specific ("slower", "less motion", "brighter", "the hook is too long").
+3. Apply:
+   - **Voice**: generate samples of 3 candidates reading this video's own hook (`voice-samples.mjs --lang <language> [--provider openai|elevenlabs] --text "<the hook's first lines>"`), offer them as in §1b › Voice, then `setup.mjs write $W --set voice=<pick>` and re-run `script-stats.mjs` (another voice reads at another rate).
+   - **Look, pace, animations, pictures**: their §1b questions, then `setup.mjs write $W --set …`. A new pace re-densifies the cues first (the pace table in the video playbook); new day or dark pictures regenerate the generated ones (say how many).
+   - **Script**: edit `script.md` (the hook, a line, a slide), then `script-stats.mjs` until it passes.
+4. Re-render the preview (only what changed is redone) and ask again, until they say go.
+
+Then the full render:
 
 ```bash
 node ${CLAUDE_SKILL_DIR}/scripts/render-video.mjs $W
@@ -549,6 +607,7 @@ Reply with, in this order:
    - which screens are real and which are `mock` (recreated): the mock slides carry their label on screen, but say it here too;
    - the channel handle (and avatar) in the config or the `channel/` kit if still a placeholder: the Subscribe slide shows them;
    - whether to change the look, pace, voice or extras (one `style.json` edit and a re-render);
+   - once, unless the video came from a profile unchanged: save these settings for next time (`setup.mjs save <name> $W`, then `--profile <name>` or "same as last time");
 6. Runners-up topics, one line each, so they can say "do #2".
 
 Never upload to YouTube or anywhere else from this skill.
@@ -603,9 +662,10 @@ Every script reads its variables through `scripts/env.mjs`, always in this order
 - `scripts/script-stats.mjs`: structure + length checker, emotion checks (tones) and the setup gate; writes `teleprompter.txt` and `chapters.txt` (estimates).
 - `scripts/tones.mjs`: the delivery tones (`> TONE`): pause before, speed, pauses inside, OpenAI instructions, ElevenLabs settings and tags.
 - `scripts/presets.mjs`: lists the looks in `styles/` for the look question.
+- `scripts/setup.mjs`: the settings summary (§1a): `propose` (every setting with its source, notes, cost and time), `write` (`$W/style.json` with `setup`), `last`, `profiles`, `save`.
 - `scripts/providers.mjs`: which keys are set and where from; `--check` tests that they work with the models (`--live`: one tiny paid request), for the free-or-paid question.
 - `scripts/env.mjs` + `references/env.example`: how every script reads variables (environment, then the project's `.env`) and the variables it knows.
-- `scripts/render-video.mjs` + `assets/slide.html` + `scripts/tts.py`: slides, Kokoro voice, MP4 (motion + crossfades at pace ≥ 3, animated slides filmed frame by frame), subtitles, real chapters, `out/timeline.json`; `--preview` for single slides; a Short (`"format": "short"` or `--vertical`) at 1080×1920 with burned-in captions.
+- `scripts/render-video.mjs` + `assets/slide.html` + `scripts/tts.py`: slides, Kokoro voice, MP4 (motion + crossfades at pace ≥ 3, animated slides filmed frame by frame), subtitles, real chapters, `out/timeline.json`; `--preview` for single slides; `--first [30]` for the 30-second preview (§5b); a Short (`"format": "short"` or `--vertical`) at 1080×1920 with burned-in captions.
 - `assets/scenes.js`: the `scene` layout's backgrounds (including the layered worlds `aurora`, `sea`, `dawn`), characters (ghost, person, robot), poses and props, drawn in the theme's colours.
 - `scripts/capture-screens.mjs` + `scripts/screens.mjs`: product screens from `$W/screens/shots.json` (public pages, logged-in apps via `--login`, `fetch`ed images, your own files) into `$W/assets/screens/`, with target boxes, redaction and a source credit.
 - `assets/screens.js`: the `screen` and `mock` layouts (frame, camera to a target, spotlight, cursor and click, the after-state, treatments; the recreated-UI kit).

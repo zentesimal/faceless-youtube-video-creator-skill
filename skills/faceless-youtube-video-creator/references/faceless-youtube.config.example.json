@@ -47,6 +47,19 @@
     "speech": "gpt-4o-mini-tts",
     "elevenlabs": "eleven_v4"
   },
+  "profiles": {
+    "weekly-explainer": {
+      "level": 2,
+      "minutes": 10,
+      "language": "en",
+      "preset": "clean",
+      "pace": 3,
+      "voice": "af_heart",
+      "animate": "auto",
+      "illustrations": false,
+      "autonomy": "checkpoints"
+    }
+  },
   "credit": true,
   "integrations": {
     "zentesimal": false

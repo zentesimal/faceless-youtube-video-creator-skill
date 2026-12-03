@@ -630,8 +630,8 @@ if (EXPRESSIVE > 0) {
   }
 }
 
-// ---------- setup answers (SKILL.md §1a–1b) ----------
-// The questions come before the script: a style.json without the answers means they were skipped.
+// ---------- setup answers (SKILL.md §1: the settings summary, setup.mjs) ----------
+// The settings are confirmed before the script: a style.json without them means the summary was skipped.
 {
   const presenter = styleJson.format === 'presenter'
   const missing = [
@@ -654,7 +654,7 @@ if (EXPRESSIVE > 0) {
     .map(([k]) => k)
   if (missing.length)
     problems.push(
-      `setup not finished: ${existsSync(join(dirname(file), 'style.json')) ? 'style.json' : 'no style.json next to the script, so'} has no ${missing.join(', ')}. Ask the setup questions (SKILL.md §1a–1b: viewer level, topic, length, language, research; free or OpenAI; look from styles/, pace, voice, animations) and save the answers before writing the script`
+      `setup not finished: ${existsSync(join(dirname(file), 'style.json')) ? 'style.json' : 'no style.json next to the script, so'} has no ${missing.join(', ')}. Show the settings summary first (SKILL.md §1: \`node scripts/setup.mjs propose\`, then \`setup.mjs write <$W>\` once the user confirms, or autopilot) so the answers are saved before writing the script`
     )
 }
 

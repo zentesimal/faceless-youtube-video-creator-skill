@@ -323,6 +323,7 @@ Marks, particles and the camera are **drawings over an illustration**, not data:
 - A slide that continues the previous one (same layout and title, e.g. `points` stepping `current`, a `doc` moving its `on` lines) only animates what changed.
 - `"animate": false` on a cue keeps that slide still.
 - `--preview s004,s012` renders just those slides as short MP4s (`$W/video/preview-<id>.mp4`) with estimated timing, to check motion in seconds.
+- `--first [30]` renders the video's opening (the slides that start in the first 30 seconds, cut at a slide boundary) with the real voice, look, pace and animations to `$W/out/first-30s.mp4`: the preview the user approves before the full render (SKILL.md §5b). Its voice takes and clips are cached, so the full render reuses them.
 - Animated clips are cached in `$W/video/clips/` by content; with the brand look's progress bar, a timing change upstream re-films the slides after it.
 
 ## Subscribe and end screen

@@ -1,0 +1,397 @@
+#!/usr/bin/env node
+// The settings summary (SKILL.md §1): proposes every setting for a new video in one go, from defaults, saved
+// profiles, the last video and what the request already says, with where each value came from; then writes the
+// confirmed answers to $W/style.json. Also lists, picks and saves profiles (named settings to reuse).
+//
+//   node setup.mjs propose [<$W>] [--profile <name>] [--last] [--set key=value …] [--json]
+//        the proposed settings, each with its source (default · config · profile · last video · request ·
+//        recommended), notes (a voice that doesn't speak the language, a look that wants illustrations, a
+//        missing key) and a cost and time estimate. Nothing is written.
+//   node setup.mjs write <$W> [same flags] [--how summary|asked|autopilot] [--autonomy checkpoints|autopilot|hands-on]
+//        the same merge, written to $W/style.json (the folder is created), with "setup": {how, profile, at}
+//   node setup.mjs last [--json]          the newest video's style.json in the workspace ("same as last time")
+//   node setup.mjs profiles [--json]      the saved profiles
+//   node setup.mjs save <name> <$W>       saves that video's settings as a profile (topic-specific keys dropped)
+//
+// Merge order (later wins): built-in defaults ← the config's "video" (open-source copy) ← profile "default" ←
+// --profile ← --last ← an existing $W/style.json ← --set. Then what's still open is recommended: the length from
+// the viewer level, the pace from the look, the voice from the language.
+// Profiles live in the config's "profiles" (faceless-youtube.config.json) when there is one, else in the
+// skill's channel/profiles.json. Exit code 2 = an invalid value (the message says which).
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import * as S from './style.mjs'
+import { providerOf, voiceWpm } from './voices.mjs'
+
+const args = process.argv.slice(2)
+const cmd = args[0]
+const flag = (name, d) => {
+  const i = args.indexOf(name)
+  return i < 0 ? d : (args[i + 1] ?? d)
+}
+const JSON_OUT = args.includes('--json')
+const stop = (m, code = 2) => {
+  console.error('setup: ' + m)
+  process.exit(code)
+}
+const readJson = (p) => {
+  try {
+    return JSON.parse(readFileSync(p, 'utf8'))
+  } catch (e) {
+    stop(`${p} is not valid JSON (${e.message})`)
+  }
+}
+// positional arguments after the command (flags and their values skipped)
+const VALUE_FLAGS = ['--profile', '--set', '--how', '--autonomy']
+const positional = args
+  .slice(1)
+  .filter((a, i, all) => !a.startsWith('--') && !VALUE_FLAGS.includes(all[i - 1]))
+
+// ---------- where things live (open-source copy: a project config; internal copy: the skill's channel kit) ----------
+const W = ['propose', 'write'].includes(cmd) && positional[0] ? resolve(positional[0]) : null
+const config = S.loadConfig ? S.loadConfig(W || undefined) : null
+const rawConfig = config?.file ? readJson(config.file) : {}
+const workspace = config ? config.workspace : join(S.repo, '.youtube-videos')
+const profilesFile = config ? config.file : join(S.skill, 'channel', 'profiles.json')
+const readProfiles = () =>
+  config ? rawConfig.profiles || {} : existsSync(profilesFile) ? readJson(profilesFile) : {}
+
+// API keys, never printed: the open-source copy reads them with env.mjs, the internal one with tts-setup.mjs
+let hasKey = () => false
+try {
+  const E = await import('./env.mjs')
+  hasKey = (p) => !!E.env(p === 'openai' ? 'OPENAI_API_KEY' : 'ELEVENLABS_API_KEY', W || undefined)
+} catch {
+  try {
+    const T = await import('./tts-setup.mjs')
+    hasKey = (p) => !!T.apiKey(p)
+  } catch {}
+}
+
+// ---------- the settings ----------
+const BASE = {
+  level: 2,
+  language: config?.identity?.language || 'en',
+  minutes: null, // recommended from the level
+  research: true,
+  mode: 'slides',
+  illustrations: false,
+  preset: 'clean', // the config's look.preset, or a profile named `default`, replaces it
+  pace: null, // the look's own pace
+  voice: null, // from the language
+  animate: 'auto',
+  imageMode: 'day',
+  autonomy: 'checkpoints'
+}
+// what a profile or "same as last time" carries over; the rest (characters, setup, a one-off format) is per video
+const DROP = ['characters', 'setup', 'format', 'presetDir']
+const MINUTES_BY_LEVEL = { 0: 8, 1: 8, 2: 10, 3: 15, 4: 15, 5: 20 }
+const VOICE_BY_LANG = { en: 'af_heart', es: 'ef_dora' }
+const AUTONOMY = ['checkpoints', 'autopilot', 'hands-on']
+
+function lastVideo() {
+  if (!workspace || !existsSync(workspace)) return null
+  const dirs = readdirSync(workspace, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
+    .map((d) => join(workspace, d.name, 'style.json'))
+    .filter((p) => existsSync(p) && (!W || dirname(p) !== W))
+    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)
+  return dirs[0] || null
+}
+
+const coerce = (v) => {
+  if (v === 'true') return true
+  if (v === 'false') return false
+  if (v === 'null') return null
+  if (/^-?\d+(\.\d+)?$/.test(v)) return Number(v)
+  if (/^[[{]/.test(v)) {
+    try {
+      return JSON.parse(v)
+    } catch {}
+  }
+  return v
+}
+function sets() {
+  const out = {}
+  args.forEach((a, i) => {
+    if (a !== '--set') return
+    const kv = args[i + 1] || ''
+    const at = kv.indexOf('=')
+    if (at < 1) stop(`--set wants key=value, got "${kv}"`)
+    out[kv.slice(0, at)] = coerce(kv.slice(at + 1))
+  })
+  return out
+}
+const clean = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !DROP.includes(k)))
+
+function merge() {
+  const settings = {}
+  const source = {}
+  const layer = (obj, from) => {
+    for (const [k, v] of Object.entries(obj || {}))
+      if (v !== undefined) {
+        settings[k] = v
+        source[k] = from
+      }
+  }
+  layer(BASE, 'default')
+  if (config) {
+    // only what the user put in their config, not the built-in defaults it was merged with
+    const v = rawConfig.video || {}
+    layer(v, 'config')
+    if (rawConfig.look?.preset) layer({ preset: rawConfig.look.preset }, 'config')
+    if (rawConfig.look?.imageMode) layer({ imageMode: rawConfig.look.imageMode }, 'config')
+  }
+  const profiles = readProfiles()
+  if (profiles.default) layer(clean(profiles.default), 'profile default')
+  const name = flag('--profile', null)
+  if (name) {
+    if (!profiles[name])
+      stop(`no profile "${name}" (have: ${Object.keys(profiles).join(', ') || 'none'})`)
+    layer(clean(profiles[name]), `profile ${name}`)
+  }
+  let last = null
+  if (args.includes('--last')) {
+    last = lastVideo()
+    if (!last) stop(`no earlier video with a style.json in ${workspace}`)
+    layer(clean(readJson(last)), `last video (${basename(dirname(last))})`)
+  }
+  if (W && existsSync(join(W, 'style.json')))
+    layer(clean(readJson(join(W, 'style.json'))), 'this video')
+  layer(sets(), 'request')
+  if (args.includes('--autonomy')) layer({ autonomy: flag('--autonomy') }, 'request')
+
+  // ---------- recommendations for what's still open, and checks ----------
+  const notes = []
+  const presets = S.listPresets()
+  if (settings.preset && !presets.includes(settings.preset))
+    stop(`look "${settings.preset}" is not in styles/ (have: ${presets.join(', ')})`)
+  if (settings.style === 'story' && source.style !== 'default') {
+    delete settings.preset // a one-off look from an inspiration folder
+    delete source.preset
+  }
+  const presetJson =
+    settings.preset && existsSync(join(S.skill, 'styles', settings.preset, 'style.json'))
+      ? readJson(join(S.skill, 'styles', settings.preset, 'style.json'))
+      : {}
+  const presetMd = settings.preset
+    ? (() => {
+        const p = join(S.skill, 'styles', settings.preset, 'style.md')
+        return existsSync(p) ? readFileSync(p, 'utf8') : ''
+      })()
+    : ''
+
+  if (settings.audience === 'developer' && source.level === 'default') {
+    settings.level = 4
+    source.level = 'recommended (developer audience)'
+  }
+  const level = Number(settings.level)
+  if (!Number.isInteger(level) || level < 0 || level > 5)
+    stop(`level must be 0–5, got ${settings.level}`)
+  if (!['en', 'es'].includes(settings.language))
+    stop(`language must be en or es (for now), got ${settings.language}`)
+  if (settings.minutes == null) {
+    settings.minutes = MINUTES_BY_LEVEL[level]
+    source.minutes = `recommended for level ${level}`
+  }
+  const minutes = Number(settings.minutes)
+  if (!(minutes >= 8 && minutes <= 20)) stop(`minutes must be 8–20, got ${settings.minutes}`)
+  if (!['slides', 'storyteller'].includes(settings.mode))
+    stop(`mode must be slides or storyteller, got ${settings.mode}`)
+  if (settings.mode === 'storyteller') {
+    if (!settings.illustrations) {
+      settings.illustrations = true
+      source.illustrations = 'needed by Story teller'
+      notes.push('Story teller draws a picture per sentence, so generated illustrations are on')
+    }
+    settings.pace = 3
+    source.pace = 'Story teller (the sentence sets the cut)'
+  }
+  if (settings.pace == null) {
+    settings.pace = presetJson.pace ?? 3
+    source.pace = presetJson.pace ? `the look's own pace (${settings.preset})` : 'recommended'
+  }
+  if (!(settings.pace >= 1 && settings.pace <= 5)) stop(`pace must be 1–5, got ${settings.pace}`)
+  // the voice must speak the video's language (the renderer stops otherwise)
+  const kokoroLang = (v) => (/^[ab]/.test(v) ? 'en' : /^e/.test(v) ? 'es' : null)
+  if (settings.voice == null) {
+    settings.voice = VOICE_BY_LANG[settings.language]
+    source.voice = `recommended for ${settings.language}`
+  } else if (
+    providerOf(settings.voice) === 'kokoro' &&
+    kokoroLang(settings.voice) &&
+    kokoroLang(settings.voice) !== settings.language
+  ) {
+    notes.push(
+      `${settings.voice} doesn't speak ${settings.language}: switched to ${VOICE_BY_LANG[settings.language]}`
+    )
+    settings.voice = VOICE_BY_LANG[settings.language]
+    source.voice = `recommended for ${settings.language}`
+  }
+  if (!['auto', 'off'].includes(settings.animate))
+    stop(`animate must be auto or off, got ${settings.animate}`)
+  if (!['day', 'dark'].includes(settings.imageMode))
+    stop(`imageMode must be day or dark, got ${settings.imageMode}`)
+  if (!AUTONOMY.includes(settings.autonomy))
+    stop(`autonomy must be ${AUTONOMY.join(', ')}, got ${settings.autonomy}`)
+  const provider = providerOf(settings.voice)
+  if (provider !== 'kokoro' && !hasKey(provider))
+    notes.push(
+      `${settings.voice} needs a ${provider} API key, and none was found: add it, or pick a free voice`
+    )
+  if (settings.illustrations && !hasKey('openai'))
+    notes.push('generated illustrations need an OpenAI API key, and none was found')
+  if (
+    !settings.illustrations &&
+    /generated illustrations carry this look|best with generated illustrations/i.test(presetMd)
+  )
+    notes.push(`${settings.preset} looks best with generated illustrations (they're off)`)
+  if (
+    settings.mode !== 'storyteller' &&
+    source.mode === 'default' &&
+    hasKey('openai') &&
+    !settings.illustrations
+  )
+    notes.push('an OpenAI key is there: an OpenAI voice and generated illustrations are an option')
+
+  return { settings, source, notes, last, profile: name }
+}
+
+// ---------- cost and time (estimates; gen-images --dry-run and the render give the real numbers) ----------
+function estimate(s) {
+  const wpm = voiceWpm(s.voice)
+  const words = Math.round(s.minutes * wpm)
+  const provider = providerOf(s.voice)
+  const slides =
+    s.mode === 'storyteller'
+      ? Math.round(s.minutes * 12.5)
+      : Math.round(s.minutes * (4 + s.pace * 2))
+  const lines = []
+  lines.push(
+    provider === 'kokoro'
+      ? `voice: free (local Kokoro), ≈ ${words.toLocaleString('en')} words`
+      : `voice: billed by ${provider}, ≈ ${(words * 6).toLocaleString('en')} characters in ≈ ${slides} takes (each bought once, cached)`
+  )
+  if (s.illustrations)
+    lines.push(
+      s.mode === 'storyteller'
+        ? `pictures: ≈ ${Math.round(s.minutes * 12.5)} generated (one per sentence), billed by OpenAI; exact count from gen-images --dry-run before anything is billed`
+        : 'pictures: usually 10–30 generated, billed by OpenAI; exact count from gen-images --dry-run before anything is billed'
+    )
+  else lines.push('pictures: free vector scenes')
+  const renderMin = Math.round(
+    s.minutes * (0.45 + (s.pace >= 3 ? 0.3 : 0) + (s.animate === 'auto' ? 0.7 : 0))
+  )
+  lines.push(`render: ≈ 1 min for the 30 s preview, ≈ ${renderMin} min for the whole video`)
+  return lines
+}
+
+// ---------- commands ----------
+const LABELS = {
+  level: 'viewer level',
+  audience: 'audience',
+  minutes: 'length (min)',
+  language: 'language',
+  research: 'research first',
+  mode: 'mode',
+  illustrations: 'generated pictures',
+  preset: 'look',
+  style: 'look',
+  pace: 'pace',
+  voice: 'voice',
+  animate: 'animations',
+  imageMode: 'pictures',
+  autonomy: 'autonomy'
+}
+function show({ settings, source, notes }) {
+  const rows = Object.keys(LABELS).filter((k) => settings[k] !== undefined)
+  const pad = Math.max(...rows.map((k) => LABELS[k].length)) + 2
+  for (const k of rows) {
+    let v = settings[k]
+    if (k === 'style') v = 'custom (from an inspiration folder)'
+    console.log(`${LABELS[k].padEnd(pad)}${String(v).padEnd(23)} ${source[k] || ''}`)
+  }
+  const extra = Object.keys(settings).filter(
+    (k) => !LABELS[k] && !['theme', 'inspiration'].includes(k)
+  )
+  if (extra.length) console.log(`${'also'.padEnd(pad)}${extra.map((k) => `${k}`).join(', ')}`)
+  console.log('')
+  for (const l of estimate(settings)) console.log(l)
+  for (const n of notes) console.log('note: ' + n)
+}
+
+if (cmd === 'propose' || cmd === 'write') {
+  const m = merge()
+  if (cmd === 'propose') {
+    if (JSON_OUT) console.log(JSON.stringify({ ...m, estimate: estimate(m.settings) }, null, 2))
+    else show(m)
+    process.exit(0)
+  }
+  if (!W) stop('write needs the video folder: setup.mjs write <$W> …')
+  const how = flag('--how', 'summary')
+  const out = {
+    ...m.settings,
+    setup: {
+      how: m.profile
+        ? `${how} (profile ${m.profile})`
+        : m.last
+          ? `${how} (same as last time)`
+          : how,
+      at: new Date().toISOString()
+    }
+  }
+  mkdirSync(W, { recursive: true })
+  // keep what's only this video's (characters, format…) from an existing style.json
+  const prev = existsSync(join(W, 'style.json')) ? readJson(join(W, 'style.json')) : {}
+  for (const k of DROP)
+    if (prev[k] !== undefined && k !== 'setup' && k !== 'presetDir') out[k] = prev[k]
+  writeFileSync(join(W, 'style.json'), JSON.stringify(out, null, 2) + '\n')
+  console.log(`wrote ${join(W, 'style.json')}`)
+  show(m)
+} else if (cmd === 'last') {
+  const p = lastVideo()
+  if (!p) stop(`no earlier video with a style.json in ${workspace}`, 1)
+  const s = readJson(p)
+  if (JSON_OUT) console.log(JSON.stringify({ file: p, style: s }, null, 2))
+  else console.log(`${p}\n${JSON.stringify(s, null, 2)}`)
+} else if (cmd === 'profiles') {
+  const p = readProfiles()
+  if (JSON_OUT) console.log(JSON.stringify(p, null, 2))
+  else if (!Object.keys(p).length)
+    console.log(
+      `no profiles yet (setup.mjs save <name> <$W> makes one; stored in ${profilesFile || 'the config'})`
+    )
+  else
+    for (const [n, v] of Object.entries(p))
+      console.log(
+        `${n}: ${['preset', 'level', 'minutes', 'language', 'voice', 'pace', 'mode']
+          .filter((k) => v[k] !== undefined)
+          .map((k) => `${k} ${v[k]}`)
+          .join(' · ')}`
+      )
+} else if (cmd === 'save') {
+  const [name, dir] = positional
+  if (!name || !dir) stop('usage: setup.mjs save <name> <$W>')
+  if (!/^[\w-]+$/.test(name)) stop('a profile name is letters, numbers, - and _')
+  const sj = join(resolve(dir), 'style.json')
+  if (!existsSync(sj)) stop(`no style.json in ${dir}`)
+  const s = clean(readJson(sj))
+  delete s.research // decided per topic
+  if (config) {
+    if (!config.file)
+      stop('no faceless-youtube.config.json yet: run the first-run setup (SKILL.md §0) first')
+    rawConfig.profiles = { ...(rawConfig.profiles || {}), [name]: s }
+    writeFileSync(config.file, JSON.stringify(rawConfig, null, 2) + '\n')
+  } else {
+    const all = { ...readProfiles(), [name]: s }
+    mkdirSync(dirname(profilesFile), { recursive: true })
+    writeFileSync(profilesFile, JSON.stringify(all, null, 2) + '\n')
+  }
+  console.log(`saved profile "${name}" in ${profilesFile}: ${JSON.stringify(s)}`)
+} else {
+  console.error(
+    'usage: setup.mjs propose|write [<$W>] [--profile <name>] [--last] [--set key=value …] [--json]\n' +
+      '       setup.mjs last | profiles | save <name> <$W>'
+  )
+  process.exit(1)
+}

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0 (2026-12-04)
+
+Fewer questions before a video, and a preview before the long render.
+
+- **One settings summary instead of 12 questions.** `scripts/setup.mjs propose` fills every setting (topic, viewer level, length, language, research, free or paid, mode, look, pace, voice, animations, day or dark pictures) from your request, your config, a saved profile or your last video, recommends what's still open (the length from the level, the pace from the look, the voice from the language), and says where each value came from, with notes (a voice that doesn't speak the language is switched; a missing key) and an estimate of the voice, pictures and render time. You answer "make it", "change a few things" (only those questions are asked) or "ask me everything". `setup.mjs write` saves the answers to the video's `style.json`, recording how they were decided. The config's `video` defaults are now really used, instead of being asked again.
+- **Only what shapes the script is settled before it.** The voice, the animations and day or dark pictures are proposed up front but confirmed at the 30-second preview, where you hear and see them; the voice samples read your video's own hook.
+- **Profiles and "same as last time".** `setup.mjs save <name> <video folder>` stores a video's settings in the config's new `profiles`; `--profile <name>` starts a video from it, and a profile named `default` applies by itself. `--last` (or `setup.mjs last`) starts from your most recent video.
+- **Autonomy.** Asked with the summary: `checkpoints` (stops at the research findings, the 30-second preview and the thumbnails), `autopilot` (stops only before extra spend and at the end) or `hands-on` (every question, as before). Saved as `autonomy`.
+- **The 30-second preview.** `render-video.mjs $W --first [seconds]` voices and films only the slides that start in the opening (30 s by default, cut at a slide boundary) to `out/first-30s.mp4` (+ `.srt` and timeline), exactly as the full render will look and sound. Change the voice, look, pace, animations or words and re-render it in seconds; the full render reuses its voice takes and clips, so a paid voice is never bought twice.
+- **Roadmap** in the README: the ideas we're considering next, with their status.
+
 ## 0.6.6 (2026-12-03)
 
 - **Clouds no longer blink.** Scene clouds (`city`, `hills`, `dawn`, `sea`) kept their position in an SVG `transform` attribute on the same group the idle drift animates with a CSS `transform`, which replaces the attribute. Once the loop started they jumped off-frame, so they only showed for a moment during the slide's intro. The position now sits on an inner group.

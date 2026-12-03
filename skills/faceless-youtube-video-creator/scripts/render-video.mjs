@@ -3,7 +3,7 @@
 //
 //   node render-video.mjs <$W> [--slides] [--preview s012,s020] [--voice af_heart] [--speed 0.92] [--pace 1-5]
 //                             [--anim auto|off] [--gap 0.1] [--section-gap 0.3] [--max-pause 0.2] [--beat 0.6]
-//                             [--expressive 1] [--vertical] [--out <file.mp4>]
+//                             [--expressive 1] [--vertical] [--first [30]] [--out <file.mp4>]
 //
 //   --slides   only render the slide PNGs + $W/video/sheet.png (no voice, no MP4): fast layout check
 //   --preview  like --slides, plus a short MP4 of each named slide as it will move ($W/video/preview-<id>.mp4)
@@ -14,6 +14,9 @@
 //   default    voice for every slide (cached; only changed lines are re-spoken), then
 //              $W/out/video.mp4 (1920×1080, 30 fps, H.264 + AAC), $W/out/video.srt, $W/out/chapters.txt (real times),
 //              $W/out/timeline.json (every slide's id, section, start, length and voice takes)
+//   --first    a preview of the opening: only the slides that start in the first N seconds (default 30), voiced
+//              and filmed as in the full render, to $W/out/first-<N>s.mp4 (+ .srt, -timeline.json; no chapters).
+//              Its voice takes and clips are cached, so the full render afterwards re-buys nothing for them
 //   --vertical a Short (also style.json "format": "short"): 1080×1920, sections [HOOK] [PAYOFF] [LOOP], no chapter
 //              cards, label, logo or progress bar, captions burned in (style.json "captions": false = off), pace ≥ 4
 //              unless --pace says otherwise. Writes $W/out/short.mp4 + short.srt (../references/shorts-playbook.md)
@@ -118,7 +121,19 @@ const PACE = Math.min(
     )
   )
 )
-const outFile = resolve(flag('--out', join(W, 'out', VERT ? 'short.mp4' : 'video.mp4')))
+// --first [seconds]: a preview of the video's opening (30 s by default), to check the voice, look, pace and
+// animations before the full render. Only those slides are voiced and filmed, and both are cached, so the full
+// render afterwards re-buys nothing for them.
+const FIRST = args.includes('--first')
+  ? (() => {
+      const n = Number(flag('--first', ''))
+      return Number.isFinite(n) && n > 0 ? n : 30
+    })()
+  : 0
+const outFile = resolve(
+  flag('--out', join(W, 'out', FIRST ? `first-${FIRST}s.mp4` : VERT ? 'short.mp4' : 'video.mp4'))
+)
+const outBase = outFile.replace(/\.mp4$/i, '')
 const END_HOLD = 20 // seconds the end slide stays up, so YouTube's end-screen elements have room
 
 // max = longest a slide should stay up; fade = crossfade into the next slide (0 = cut);
@@ -475,6 +490,32 @@ all.forEach((s, i) => {
   )
     s._cont = true
 })
+// --first: keep the slides that start before FIRST seconds (estimated at the voice's rate), cut at a slide
+// boundary so no line is chopped. A chapter card adds no time: its idea's voice starts under it.
+if (FIRST) {
+  const count = (x) => x.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length
+  const takeSecs = (k) =>
+    k.gap +
+    ((count(k.text) / RATE_EST) * 60) /
+      ((k.tone && delivery(k.tone, { scale: EXPRESSIVE, maxPause: MAX_PAUSE })?.speedFactor) || 1)
+  let at = 0
+  let keep = 0
+  for (const s of all) {
+    if (at >= FIRST && keep > 0) break
+    keep++
+    at += s.auto
+      ? 0
+      : s.say.length
+        ? s.takes.reduce((a, k) => a + takeSecs(k), 0) + GAP
+        : (s.hold ?? 2)
+  }
+  // never end on a chapter card: it would show over silence
+  while (keep > 1 && all[keep - 1].auto) keep--
+  console.log(
+    `preview: the first ${keep} of ${all.length} slides (≈ ${Math.round(at)} s estimated; full render: render-video.mjs ${args[0]})`
+  )
+  all.splice(keep)
+}
 const moving = P.fade > 0 || P.push.length > 0 || all.some(animated)
 
 // ---------- browser ----------
@@ -976,11 +1017,11 @@ console.log(
   const last = all[all.length - 1]
   const body = last && last.layout === 'end' ? total - last.dur : total
   // a Short: 30–55 s is the target; YouTube takes up to 3 min, but past 60 s it stops looping and loses reach
-  if (VERT && !preview.size && (body < 20 || body > 58))
+  if (VERT && !preview.size && !FIRST && (body < 20 || body > 58))
     console.warn(
       `warning: the Short runs ${fmt(body)}; aim for 30–55 s (shorts-playbook.md › Length)`
     )
-  if (!VERT && !preview.size && (body < lo * 60 || body > hi * 60))
+  if (!VERT && !preview.size && !FIRST && (body < lo * 60 || body > hi * 60))
     console.warn(
       `warning: ${fmt(body)} before the end slide is outside ${lo}–${hi} min${Number.isFinite(T) ? ` (target ${T} min)` : ''}`
     )
@@ -1326,11 +1367,11 @@ const out = dirname(outFile)
 const srt = timedPieces(sentencesOf).map(
   (c, i) => `${i + 1}\n${ts(c.at)} --> ${ts(c.end)}\n${c.text}\n`
 )
-const srtFile = join(out, VERT ? 'short.srt' : 'video.srt')
+const srtFile = FIRST ? `${outBase}.srt` : join(out, VERT ? 'short.srt' : 'video.srt')
 writeFileSync(srtFile, srt.join('\n'))
 // the timeline as rendered: lets a later step cut a clip (a hook preview) or find a moment by time
 writeFileSync(
-  join(out, VERT ? 'short-timeline.json' : 'timeline.json'),
+  FIRST ? `${outBase}-timeline.json` : join(out, VERT ? 'short-timeline.json' : 'timeline.json'),
   JSON.stringify(
     {
       total: Math.round(total * 1000) / 1000,
@@ -1349,7 +1390,7 @@ writeFileSync(
     2
   ) + '\n'
 )
-if (!VERT) {
+if (!VERT && !FIRST) {
   const chapters = [{ at: 0, title: T.intro }]
   for (const s of all) {
     if (s.auto) chapters.push({ at: s.start, title: s.sec.title })
@@ -1367,7 +1408,9 @@ console.log(
   `wrote ${outFile}  (${VW}×${VH}, ${fmt(total)}, ${mb} MB, MP4 · H.264 + AAC, pace ${PACE}, voice ${VOICE}${capList ? ', captions' : ''})`
 )
 console.log(
-  `wrote ${srtFile}${VERT ? '' : ', chapters.txt (real times)'} and the timeline (${VERT ? 'short-' : ''}timeline.json)`
+  FIRST
+    ? `wrote ${srtFile} and ${outBase}-timeline.json. Happy with it? Full render: render-video.mjs ${args[0]} (this opening's voice and clips are cached)`
+    : `wrote ${srtFile}${VERT ? '' : ', chapters.txt (real times)'} and the timeline (${VERT ? 'short-' : ''}timeline.json)`
 )
 if (endSlide.layout === 'end')
   console.log(
