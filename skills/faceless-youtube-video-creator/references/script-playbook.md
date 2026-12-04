@@ -60,16 +60,16 @@ An audience is **who** the viewer is; the level is **how deep** the AI part goes
 
 The order is fixed. Times are for a 15-minute video; scale the ideas, not the hook or the intro. [`video-ideas.example.csv`](video-ideas.example.csv) has 12 videos outlined in this structure (one row each, a column per section), at different levels and lengths.
 
-| Section      | Heading in `script.md`        | Length        | Job                                                                                                                                                                                                                      |
-| ------------ | ----------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Hook**     | `## [HOOK]`                   | 20–35 s       | Earn the next 30 seconds. Open on the most surprising thing in the video: a result, a failure, a claim. Show it. Match what the thumbnail and title promised in the first sentence. No "hi guys", no name, no subscribe. |
-| **Intro**    | `## [INTRO]`                  | 40–75 s       | Who this is for and what they'll walk away with (name the ideas as a roadmap, without giving away the best one). **Channel reminder** here (one line). Why trust you: what you tested.                                   |
-| **Idea 1**   | `## [IDEA 1] <chapter title>` | 1½–4 min each | The strongest _easy_ idea first, so the viewer gets a win early.                                                                                                                                                         |
-| **Idea 2**   | `## [IDEA 2] <chapter title>` |               |                                                                                                                                                                                                                          |
-| **Mid hook** | `## [MID HOOK]`               | 20–50 s       | Between 40% and 60% of the runtime. Recap in one line what they've got so far, **subscribe ask**, then open a loop: "the next one is the one most people get wrong". Retention dips here; this is the re-hook.           |
-| **Idea 3…5** | `## [IDEA 3] <chapter title>` |               | Put the best idea in the second half (idea 3 or the last one): it's what the mid hook promised.                                                                                                                          |
-| **Summary**  | `## [SUMMARY]`                | 45–120 s      | The ideas as a checklist, one line each, in order. The one thing to do today.                                                                                                                                            |
-| **Outro**    | `## [OUTRO]`                  | 15–40 s       | **Channel reminder** + **subscribe ask** + point at the next video (end screen). Stop talking when you're done: the last 20 s carry the end screen.                                                                      |
+| Section      | Heading in `script.md`        | Length        | Job                                                                                                                                                                                                                                                                                                       |
+| ------------ | ----------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Hook**     | `## [HOOK]`                   | 20–35 s       | Earn the next 30 seconds. Open on the most surprising thing in the video, with one of the openings the config allows (`script.hooks`, below; by default a result, a failure or a claim). Show it. Match what the thumbnail and title promised in the first sentence. No "hi guys", no name, no subscribe. |
+| **Intro**    | `## [INTRO]`                  | 40–75 s       | Who this is for and what they'll walk away with (name the ideas as a roadmap, without giving away the best one). **Channel reminder** here (one line). Why trust you: what you tested.                                                                                                                    |
+| **Idea 1**   | `## [IDEA 1] <chapter title>` | 1½–4 min each | The strongest _easy_ idea first, so the viewer gets a win early.                                                                                                                                                                                                                                          |
+| **Idea 2**   | `## [IDEA 2] <chapter title>` |               |                                                                                                                                                                                                                                                                                                           |
+| **Mid hook** | `## [MID HOOK]`               | 20–50 s       | Between 40% and 60% of the runtime. Recap in one line what they've got so far, **subscribe ask**, then open a loop: "the next one is the one most people get wrong". Retention dips here; this is the re-hook.                                                                                            |
+| **Idea 3…5** | `## [IDEA 3] <chapter title>` |               | Put the best idea in the second half (idea 3 or the last one): it's what the mid hook promised.                                                                                                                                                                                                           |
+| **Summary**  | `## [SUMMARY]`                | 45–120 s      | In the config's form (`script.summary`, below): by default the ideas as a checklist, one line each, in order. Then the one thing to do today.                                                                                                                                                             |
+| **Outro**    | `## [OUTRO]`                  | 15–40 s       | **Channel reminder** + **subscribe ask** + point at the next video (end screen). Stop talking when you're done: the last 20 s carry the end screen.                                                                                                                                                       |
 
 ### Inside every idea
 
@@ -87,6 +87,30 @@ Each idea is a mini video with the same five beats. Give it a chapter title a vi
 - Open loops: tease something early that pays off later, and pay off every loop you open.
 - Specific beats general: "I gave it a 40-page contract" beats "a long document".
 - Say the number of ideas and where we are ("that's two of four").
+
+### Hook openings and summary form (config `script`)
+
+How a video opens and closes is a channel choice, set once in `faceless-youtube.config.json` and overridable per video in `style.json` (`"script": {…}`, merged key by key). Use only the openings `script.hooks` lists; pick the one that fits the video's strongest true moment.
+
+```json
+"script": { "hooks": ["result", "failure", "claim"], "summary": "checklist" }
+```
+
+| `script.hooks` | The hook opens on…                                                                                                                               | Only when                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `result`       | the end result, shown first ("this sheet filled itself in 40 seconds")                                                                           | default                                                                                            |
+| `failure`      | a failure the viewer recognises ("it counted two r's in strawberry")                                                                             | default                                                                                            |
+| `claim`        | a bold, true claim the video proves                                                                                                              | default                                                                                            |
+| `expert`       | what a named expert, team or lab does differently ("the people who build Claude don't make one agent per task")                                  | the source (a talk, a post, a paper) goes on screen and in `brief.md`; no unsourced "insiders say" |
+| `old-way`      | the viewer's current habit, named as the old way, then what changed ("if you still keep a 500-word prompt, that's how we used it two years ago") | the video proves the new way on a real task, and says where the old way still wins                 |
+
+| `script.summary` | The summary…                                                                                                                                                                                                         |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checklist`      | lists the ideas, one line each, in order (default)                                                                                                                                                                   |
+| `questions`      | boils the ideas down to 2–3 questions the viewer asks about their own task ("What's the goal in one sentence? What real material can I give it? Who checks the result?"); `script-stats.mjs` warns with fewer than 2 |
+| `auto`           | either, picked per video: `questions` when the ideas add up to one decision the viewer will face again, `checklist` when they're separate tips                                                                       |
+
+Both forms end on the one thing to do today. These moves come from trend scans (trends playbook): add an opening only when a scan shows it in 3+ viral videos from 2+ channels.
 
 ## Facts, demos and honesty
 

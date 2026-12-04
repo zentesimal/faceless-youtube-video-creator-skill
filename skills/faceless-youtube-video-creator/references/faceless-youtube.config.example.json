@@ -36,6 +36,10 @@
     "illustrations": false,
     "mode": "slides"
   },
+  "script": {
+    "hooks": ["result", "failure", "claim"],
+    "summary": "checklist"
+  },
   "paths": {
     "workspace": "./videos",
     "topics": "./youtube-topics.csv",

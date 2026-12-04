@@ -27,6 +27,9 @@
 //            "illustrations": true unless every picture has a `src`, and every {Name} in a prompt described in
 //            style.json "characters"; prints how many pictures the video needs
 //
+//   moves    the config's `script` (and style.json "script"): unknown hook openings or summary forms warn, and
+//            "summary": "questions" warns when the [SUMMARY] asks fewer than 2 questions
+//
 //   setup    the answers asked before the script (SKILL.md §1a–1b) must be in style.json: level, language,
 //            minutes, the look (preset or style), pace, voice and illustrations (the free-or-OpenAI answer);
 //            only the first three for "format": "presenter"
@@ -50,6 +53,7 @@ import {
   storyChecks,
   unknownCharacters
 } from './storyteller.mjs'
+import { loadConfig, scriptMoves } from './style.mjs'
 import { TONE_NAMES, delivery, parseTone } from './tones.mjs'
 import { voiceWpm } from './voices.mjs'
 
@@ -454,6 +458,24 @@ range('IDEA', MAX <= 10 ? 80 : 100, 270)
 range('MID HOOK', 15, 60)
 range('SUMMARY', 40, 130)
 range('OUTRO', 10, 45)
+
+// ---------- script moves (config `script`, script playbook › Hook openings and summary form) ----------
+// The hook's opening can't be read from the words; the summary's form can: "questions" needs 2–3 of them.
+let moves = null
+try {
+  moves = scriptMoves(loadConfig(dirname(file)), styleJson)
+} catch (e) {
+  warnings.push(`script moves: ${e.message}`)
+}
+if (moves) {
+  warnings.push(...moves.problems)
+  const summary = sections.find((s) => s.tag === 'SUMMARY')
+  const asked = summary ? summary.spoken.filter((l) => /\?/.test(l)).length : 0
+  if (moves.summary === 'questions' && summary && asked < 2)
+    warnings.push(
+      `[SUMMARY] has ${asked} question${asked === 1 ? '' : 's'}, but the config's script.summary is "questions": end on 2–3 questions the viewer asks about their own task`
+    )
+}
 if (midIdx >= 0) {
   const at = sections[midIdx].start / total
   if (at < 0.35 || at > 0.65)

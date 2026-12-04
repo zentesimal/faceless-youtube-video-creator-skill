@@ -11,9 +11,12 @@
 //     "camera": "auto" | "off" | a move name (camera with parallax on scene and illustration slides; render-video.mjs),
 //     "mode": "slides" | "storyteller" (a generated illustration per sentence; storyteller.mjs),
 //     "characters": { "Maya": "…" } (recurring people, places or objects a prompt names as {Maya}),
-//     "imageQuality": "low" | "medium" | "high" (gen-images.mjs; default high, medium in storyteller mode) }
+//     "imageQuality": "low" | "medium" | "high" (gen-images.mjs; default high, medium in storyteller mode),
+//     "script": { "hooks": […], "summary": "…" } (overrides the config's `script` for this video) }
 //   theme "outline": px (the characters' line width; 0 = flat) and theme "texture": "soft" (clean vignette).
 // Merge order: defaults ← preset ← config "video" ← $W/style.json ← CLI flags.
+// The script moves (`script`, script playbook › Hook openings and summary form) merge key by key:
+// defaults ← config "script" ← $W/style.json "script".
 // `brand` = the channel's own palette, fonts, logo and wordmark (from the config). `story` = no branding.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -56,6 +59,9 @@ export const DEFAULTS = {
     illustrations: false,
     mode: 'slides'
   },
+  // how the script opens and closes (script playbook › Hook openings and summary form): the hook openings
+  // the writer may use, and the summary's form (checklist | questions | auto = pick per video)
+  script: { hooks: ['result', 'failure', 'claim'], summary: 'checklist' },
   // product screens (capture-screens.mjs): redactions applied before every picture, e.g.
   // {host: 'app.example.com', selector: '.account-name', text: 'Demo Account'}
   screens: { redact: [] },
@@ -169,6 +175,32 @@ export function listPresets() {
 }
 
 /** The video's look: $W/style.json on top of the project config and its preset (see the header). */
+// ---------- script moves (config `script`, script playbook › Hook openings and summary form) ----------
+// result, failure, claim: open on the most surprising thing in the video (the default three).
+// expert: what a named expert or lab does differently, with a source shown on screen.
+// old-way: the viewer's current habit named as the old way, only when the video proves the new way.
+export const HOOK_OPENINGS = ['result', 'failure', 'claim', 'expert', 'old-way']
+// checklist: the ideas one line each. questions: 2–3 questions the viewer asks about their own task.
+// auto: the writer picks per video.
+export const SUMMARY_FORMS = ['checklist', 'questions', 'auto']
+
+/** The script moves for a video: defaults ← config `script` ← style.json `script`, with what's unknown. */
+export function scriptMoves(config, local = {}) {
+  const merged = { ...DEFAULTS.script, ...(config?.script || {}), ...(local?.script || {}) }
+  const problems = []
+  const hooks = (Array.isArray(merged.hooks) ? merged.hooks : [merged.hooks]).filter((h) => {
+    if (HOOK_OPENINGS.includes(h)) return true
+    problems.push(`script.hooks: unknown opening "${h}" (use ${HOOK_OPENINGS.join(', ')})`)
+    return false
+  })
+  let summary = merged.summary
+  if (!SUMMARY_FORMS.includes(summary)) {
+    problems.push(`script.summary: unknown form "${summary}" (use ${SUMMARY_FORMS.join(', ')})`)
+    summary = DEFAULTS.script.summary
+  }
+  return { hooks: hooks.length ? hooks : [...DEFAULTS.script.hooks], summary, problems }
+}
+
 export function loadStyle(W) {
   const config = loadConfig(W)
   const p = W && join(W, 'style.json')
@@ -211,6 +243,7 @@ export function loadStyle(W) {
   if (!story && logoPath && !logo) console.warn(`config: look.logo not found: ${logoPath}`)
   return {
     ...s,
+    script: scriptMoves(config, local),
     imageStyle: s.imageStyle || L.imageStyle || null,
     imageMode: s.imageMode || L.imageMode || 'dark',
     style: story ? 'story' : 'brand',

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.1 (2026-12-04)
+
+How a video opens and closes is now a channel setting.
+
+- **`script` in the config** (`faceless-youtube.config.json`, overridable per video in `style.json`): `hooks` lists the hook openings the script may use, and `summary` sets how the summary ends. The defaults keep today's behaviour (`["result", "failure", "claim"]`, `checklist`). Two openings from the first trend scans can be turned on: `expert` (what a named expert or lab does differently, with the source on screen) and `old-way` (the viewer's habit named as the old way, only when the video proves the new one). The summary can be `questions` (2–3 questions the viewer asks about their own task) or `auto` (picked per video). Script playbook › Hook openings and summary form.
+- `script-stats.mjs` warns on an unknown opening or summary form, and when `summary` is `questions` but the summary asks fewer than 2.
+- Trend scans: a proposal about a hook opening or summary form goes to the config's `script`, which survives skill updates, instead of an edit to your copy of the playbooks.
+- README: **The whole flow**, a diagram from finding the topic (trend scan, your own sources, the topic sheet) through the long video to the Shorts and their Instagram Reels and TikTok captions, marking where it stops for you.
+
 ## 0.8.0 (2026-12-04)
 
 Find out what is working in your niche before you pick the next video.

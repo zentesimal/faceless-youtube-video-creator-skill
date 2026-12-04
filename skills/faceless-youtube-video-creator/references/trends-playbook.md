@@ -39,14 +39,15 @@ A **pattern** is a move several viral videos share. It needs **3 or more videos 
 
 Each proposed change names the file and section it would edit, shows the text before and after, and links its evidence. Where they go:
 
-| A pattern about…                                     | Goes to                                                                            |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| hooks, intros, re-hooks, retention moves, the ending | `script-playbook.md` › Structure, Retention moves, Emotion and delivery            |
-| titles and descriptions                              | `script-playbook.md` › Title and description                                       |
-| thumbnail words, angles, pictures                    | `thumbnail-playbook.md` › Pick the angles first, Make the claim literal            |
-| Shorts: first line, length, loop, cover              | `shorts-playbook.md` › Picking the moments, Structure, Cover                       |
-| pace, picture changes, on-screen text, layouts       | `video-playbook.md` › Pace, Layouts, Animation                                     |
-| what the channel should cover                        | not a playbook change: an idea for the topic bank (below), or a note for the brief |
+| A pattern about…                               | Goes to                                                                                                                                                                            |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a hook opening or a summary form               | the config's `script` (`hooks`, `summary`) when the playbook already has the move (script playbook › Hook openings and summary form); otherwise a new option there, off by default |
+| intros, re-hooks, retention moves              | `script-playbook.md` › Structure, Retention moves, Emotion and delivery                                                                                                            |
+| titles and descriptions                        | `script-playbook.md` › Title and description                                                                                                                                       |
+| thumbnail words, angles, pictures              | `thumbnail-playbook.md` › Pick the angles first, Make the claim literal                                                                                                            |
+| Shorts: first line, length, loop, cover        | `shorts-playbook.md` › Picking the moments, Structure, Cover                                                                                                                       |
+| pace, picture changes, on-screen text, layouts | `video-playbook.md` › Pace, Layouts, Animation                                                                                                                                     |
+| what the channel should cover                  | not a playbook change: an idea for the topic bank (below), or a note for the brief                                                                                                 |
 
 Don't propose what the playbooks already say (read the section first), what contradicts the honesty rules (no fake screens, no invented numbers, no hype the video can't prove), or what only fits a talking-head channel (a face reaction a faceless channel can't film).
 

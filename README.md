@@ -42,6 +42,60 @@ For each video, in `videos/<date>-<slug>/`:
 
 For each trend scan (when you ask "what's trending in my niche?"), in `videos/.trends/<date>/`: `sheet.md` (the outliers and the fastest Shorts and long videos, and what changed since the last scan), `report.md` (why the top ones work, patterns, ideas, proposed playbook changes), and the raw data.
 
+## The whole flow
+
+From finding the topic to a long video, its Shorts and the captions for Instagram Reels and TikTok. Each box stops for you where you see a ✋ (unless you choose autopilot), and nothing is uploaded for you.
+
+```mermaid
+flowchart TD
+    subgraph research["1 · Find the topic"]
+        direction TB
+        trends["Trend scan of your niche<br/>keywords + competitor channels<br/>YouTube Data API or a YouTube connector"]
+        outliers["Outliers and what's accelerating<br/>sheet.md"]
+        deepread["Deep read of the top videos<br/>hook, title, structure, thumbnail<br/>report.md: patterns and ideas"]
+        inputs["Your own sources<br/>an idea, a search-query CSV,<br/>keyword research, audience notes,<br/>customer questions"]
+        sheet[("Topic sheet<br/>youtube-topics.csv")]
+        trends --> outliers --> deepread
+        deepread -- "✋ ideas you pick" --> sheet
+        inputs --> sheet
+    end
+
+    deepread -. "✋ changes you approve:<br/>playbooks, config script" .-> script
+
+    subgraph long["2 · Make the long video"]
+        direction TB
+        topic["✋ Pick the topic<br/>scored on demand, fit, depth, proof, shelf life"]
+        settings["✋ One settings summary<br/>level, length, language, look,<br/>pace, voice, free or paid"]
+        sources["Research with numbered sources<br/>optional · ✋ approve the findings"]
+        brief["Brief<br/>angle, ideas, proof to show"]
+        script["Script<br/>hook, intro, ideas, mid hook,<br/>summary, outro + slide cues<br/>checked by script-stats"]
+        preview["✋ First 30 seconds<br/>voice, look, pace, animations"]
+        render["Full render<br/>video.mp4 1920×1080,<br/>subtitles, real chapters"]
+        package["Packaging<br/>3 titles, description, tags,<br/>✋ pinned comment, youtube.json"]
+        thumbs["✋ Two A/B thumbnails<br/>reviewed until you approve both"]
+        topic --> settings --> sources --> brief --> script --> preview --> render --> package --> thumbs
+    end
+
+    sheet --> topic
+
+    subgraph shorts["3 · Vertical videos"]
+        direction TB
+        moments["5 moments that stand alone<br/>✋ you pick 3"]
+        shortscript["Short script per moment<br/>hook, payoff, loop · 30–55 s"]
+        vertical["Vertical render<br/>short.mp4 1080×1920,<br/>burned-in captions"]
+        cover["✋ Cover image<br/>two designs, you pick one"]
+        captions["Ready-to-paste captions<br/>YouTube Short title + link to the long video<br/>Instagram Reels caption + AI label<br/>TikTok caption + AI label"]
+        moments --> shortscript --> vertical --> cover --> captions
+    end
+
+    thumbs -- "✋ long video approved" --> moments
+
+    publish(["You publish<br/>YouTube · Instagram · TikTok"])
+    thumbs --> publish
+    captions --> publish
+    publish -. "30-day results back<br/>into the topic sheet" .-> sheet
+```
+
 ## What it does
 
 - **Topics with evidence**: from your idea, a keyword or search-query CSV, audience notes, or a topic sheet it keeps for you (`youtube-topics.csv`: ideas, statuses, links and 30-day results). It starts from three example rows (growing flowers, what Zentesimal does, peeling potatoes) that you replace with your own.
@@ -81,6 +135,7 @@ For each trend scan (when you ask "what's trending in my niche?"), in `videos/.t
 | `look.colors`, `look.fonts`, `look.logo`                     | neutral blue/amber, Fraunces + Inter, `channel/logo.*`                  | your brand on every slide and thumbnail                                                                                              |
 | `look.mascot`                                                | `ghost`                                                                 | the default character in scenes (`ghost`, `person`, `robot`)                                                                         |
 | `video.minutes`, `pace`, `voice`, `animate`, `illustrations` | `15`, `3`, `af_heart`, `auto`, `false`                                  | defaults for each video's settings summary (you confirm or change them per video; length 8–20 min)                                   |
+| `script.hooks`, `script.summary`                             | `["result", "failure", "claim"]`, `checklist`                           | how scripts open and close: add `expert` or `old-way` to the hooks; `questions` or `auto` for the summary (script playbook)          |
 | `profiles`                                                   | —                                                                       | named settings to reuse (`setup.mjs save <name> <video folder>`); one named `default` applies by itself                              |
 | `paths.workspace`, `topics`, `kit`, `channel`                | `./videos`, `./youtube-topics.csv`, `./channel`, `./channel/channel.md` | where things live                                                                                                                    |
 | `models.image`                                               | `gpt-image-2.5-sunburst`                                                | the image model for generated illustrations                                                                                          |
@@ -88,7 +143,7 @@ For each trend scan (when you ask "what's trending in my niche?"), in `videos/.t
 | `credit`                                                     | `true`                                                                  | the one-line credit at the end of generated descriptions (`false` removes it)                                                        |
 | `integrations.zentesimal`                                    | `false`                                                                 | topics from your customers' real questions (below)                                                                                   |
 
-Per video, `videos/<…>/style.json` overrides the length, look, pace, voice and extras.
+Per video, `videos/<…>/style.json` overrides the length, look, pace, voice, extras and the `script` moves.
 
 ## Your channel kit
 
