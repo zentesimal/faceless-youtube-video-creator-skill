@@ -27,6 +27,8 @@ Built and used by [Zentesimal](https://zentesimal.com/?utm_source=github&utm_med
 
    The first time, it asks four questions (channel name, what the channel is about, the look, extras) and saves them in `faceless-youtube.config.json`. Every video then starts with **one settings summary**: the topic, how technical your viewer is (or whether they're developers), the length (8–20 minutes), the language (English or Spanish for now), whether to research it first, free or OpenAI, the look, the pace, the voice and animations, each filled from your request, your config, a saved profile or your last video, with an estimate of the cost and render time. You say "make it", change a few things, or answer every question. You also choose how often it checks in with you: at each checkpoint, only at the end (autopilot), or at every step. It writes the script, renders **the first 30 seconds** for you to approve or change (voice, look, pace, animations, words), then renders the whole video and hands you the files.
 
+   Before picking a topic, you can ask **"what's trending in my niche on YouTube?"**: it scans the keywords and channels you watch, shows what is beating its own channel, adds the ideas you pick to your topic sheet and proposes playbook changes.
+
 ## What you get
 
 For each video, in `videos/<date>-<slug>/`:
@@ -37,6 +39,8 @@ For each video, in `videos/<date>-<slug>/`:
 - `thumbs/thumb-A.png`, `thumbs/thumb-B.png`: two thumbnails that test one hypothesis, for YouTube's Test & compare. You review them before delivery, and the skill re-renders from your feedback until you approve both.
 - `shorts/<n>-<slug>/out/short.mp4` (when you ask, once the video is approved): three vertical Shorts, 30–55 s, in the same look and voice, with burned-in captions, each with its `cover/cover.png` (a 1080×1920 cover image to upload with it) and a caption for Instagram Reels and one for TikTok, hashtags included.
 - `script.md`, `brief.md`: the script (with every slide cue) and the research behind it, with sources.
+
+For each trend scan (when you ask "what's trending in my niche?"), in `videos/.trends/<date>/`: `sheet.md` (the outliers and the fastest Shorts and long videos, and what changed since the last scan), `report.md` (why the top ones work, patterns, ideas, proposed playbook changes), and the raw data.
 
 ## What it does
 
@@ -62,6 +66,7 @@ For each video, in `videos/<date>-<slug>/`:
 - **A channel kit**: one `channel/` folder with your channel brief, logo, avatar and the description, keywords and upload defaults to paste into YouTube Studio.
 - **Upload-ready metadata**: `youtube.json` with the title, description (chapters included), tags, category and disclosure answers to paste into YouTube Studio, checked against YouTube's limits.
 - **Shorts from every video**: it proposes five moments that stand on their own, you pick three, and each is rewritten as a 30–55 s Short (hook, payoff, a line that loops) and rendered vertically with big captions, ready to link to the long video. Each Short also gets a cover image (two designs on different angles, you pick the one that ships) and ready-to-paste captions for Instagram Reels and TikTok, written to each app's habits, with 3–5 topic hashtags.
+- **Trend scan of your niche** (on demand): from a watchlist of keywords and competitor channels, it finds the Shorts and long videos that beat their own channel (views against the channel's median, or its subscribers), what is new or accelerating since the last scan, reads the top ones (hook, title pattern, structure, thumbnail angle), adds the ideas you pick to your topic sheet, and proposes changes to the playbooks (hooks, titles, thumbnails, Shorts, pace) that it applies only when you approve them. Free with a YouTube Data API key, or through any connected YouTube tool.
 - **Never uploads anything.** You review and publish.
 
 ## Configuration
@@ -97,6 +102,7 @@ channel/
 ├── mascot.png           # optional: your mascot's artwork, the reference when a generated thumbnail puts it in
 ├── banner.png           # optional: your channel banner, 2560×1440
 ├── watermark.png        # optional: the video watermark, 150×150
+├── trends.json          # optional: the trend scan's watchlist (keywords and channels to watch, window, budget)
 └── youtube-settings.md  # what to paste in YouTube Studio: description, keywords, links, upload defaults
 ```
 
@@ -113,20 +119,21 @@ mkdir -p channel
 cp $R/channel.example.md channel/channel.md                               # name, promise, pillars, channel lines
 cp $R/youtube-settings.example.md channel/youtube-settings.md             # what to paste in YouTube Studio
 cp $R/youtube-topics.example.csv youtube-topics.csv                       # your topic sheet
-cp $R/env.example .env                                                    # only for the paid voices / images
+cp $R/env.example .env                                                    # only for the paid voices / images / trend scan
+cp $R/trends.example.json channel/trends.json                             # optional: the trend scan's watchlist
 ```
 
 Then drop your `logo.png` and `avatar.png` into `channel/` and edit the copies.
 
-| Ignored                        | What it is                                                         |
-| ------------------------------ | ------------------------------------------------------------------ |
-| `faceless-youtube.config.json` | your channel's config: identity, brand colours and fonts, defaults |
-| `channel/`                     | your channel kit (brief, logo, avatar, banner, YouTube settings)   |
-| `youtube-topics.csv`           | your topic sheet                                                   |
-| `videos/`                      | every video's workspace: scripts, renders, thumbnails              |
-| `.env`, `.env.*`               | your API keys                                                      |
-| `skills/*/styles/my-*/`        | your own looks: name a new preset `my-<name>` and it stays private |
-| `*.local.*`                    | any other personal file, e.g. `notes.local.md`                     |
+| Ignored                        | What it is                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------------- |
+| `faceless-youtube.config.json` | your channel's config: identity, brand colours and fonts, defaults                      |
+| `channel/`                     | your channel kit (brief, logo, avatar, banner, YouTube settings, trend watchlist)       |
+| `youtube-topics.csv`           | your topic sheet                                                                        |
+| `videos/`                      | every video's workspace: scripts, renders, thumbnails; trend scans in `videos/.trends/` |
+| `.env`, `.env.*`               | your API keys                                                                           |
+| `skills/*/styles/my-*/`        | your own looks: name a new preset `my-<name>` and it stays private                      |
+| `*.local.*`                    | any other personal file, e.g. `notes.local.md`                                          |
 
 Never edit the files in `references/` or a shipped look in `styles/` for your channel: copy them first (a look to `styles/my-<name>/`). Edits there are what `git pull` would conflict with.
 
@@ -150,18 +157,19 @@ From top to bottom: `clean`, `paint-explainer`, `sketch-explainer`, `editorial`,
 | Network on the first run          | npm, PyPI and github.com: Playwright, kokoro-onnx, the voice model (~120 MB)                                                 | once; cached in `videos/.tts/`                                                             |
 | Disk                              | ~300 MB for the voice setup; ~150 MB per 15-minute video while rendering (clips are cached); the final MP4 is ~2 MB a minute | —                                                                                          |
 
-No YouTube account, API key or login: the skill never talks to YouTube. No telemetry.
+No YouTube account or login, and it never uploads. The only time it talks to YouTube is the optional trend scan, which reads public video data with your own `YOUTUBE_API_KEY` or through a YouTube connector you've added. No telemetry.
 
 ### Optional
 
-| What                                                                                                                               | Turns on                                                                                   | Notes                                                                                                                                                                                                                                                                                |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `OPENAI_API_KEY` (environment or your project's `.env`) + access to `api.openai.com`                                               | generated illustrations and scene backgrounds                                              | each picture is a billed OpenAI Image API call; `sketch-explainer` looks best with them. Without a key, scenes stay free and offline                                                                                                                                                 |
-| `OPENAI_API_KEY` or `ELEVENLABS_API_KEY` (environment or your project's `.env`) + access to `api.openai.com` / `api.elevenlabs.io` | paid voices: `"voice": "openai:coral"` or `"elevenlabs:<voice id>"`                        | billed per line by the provider, each line bought once (cached). They act the script's tones (suspense, surprise…); Kokoro, the free default, only times them. Put the keys in your project's `.env` (template: `references/env.example`) and test them with `providers.mjs --check` |
-| Web search and page access in Claude Code                                                                                          | the research step: facts with a numbered, checkable source list                            | pages your network blocks can't be cited; those facts are flagged instead                                                                                                                                                                                                            |
-| A transcript or SEO connector (any)                                                                                                | reading a reference video's transcript for a new look; search volumes for your topic sheet | optional; the skill works from your own CSVs without it                                                                                                                                                                                                                              |
-| A signed-in browser session (`capture-screens.mjs --login <name> <url>`, once)                                                     | product screens from apps behind a login                                                   | saved in `<workspace>/.auth/` (a live login: keep the workspace out of git). Public pages need no login                                                                                                                                                                              |
-| Zentesimal connector                                                                                                               | topics from your customers' real questions                                                 | see below                                                                                                                                                                                                                                                                            |
+| What                                                                                                                               | Turns on                                                                                                                                           | Notes                                                                                                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OPENAI_API_KEY` (environment or your project's `.env`) + access to `api.openai.com`                                               | generated illustrations and scene backgrounds                                                                                                      | each picture is a billed OpenAI Image API call; `sketch-explainer` looks best with them. Without a key, scenes stay free and offline                                                                                                                                                 |
+| `OPENAI_API_KEY` or `ELEVENLABS_API_KEY` (environment or your project's `.env`) + access to `api.openai.com` / `api.elevenlabs.io` | paid voices: `"voice": "openai:coral"` or `"elevenlabs:<voice id>"`                                                                                | billed per line by the provider, each line bought once (cached). They act the script's tones (suspense, surprise…); Kokoro, the free default, only times them. Put the keys in your project's `.env` (template: `references/env.example`) and test them with `providers.mjs --check` |
+| Web search and page access in Claude Code                                                                                          | the research step: facts with a numbered, checkable source list                                                                                    | pages your network blocks can't be cited; those facts are flagged instead                                                                                                                                                                                                            |
+| A transcript or SEO connector (any)                                                                                                | reading a reference video's transcript for a new look; search volumes for your topic sheet; the trend scan's search, channel sizes and transcripts | optional; the skill works from your own CSVs without it                                                                                                                                                                                                                              |
+| `YOUTUBE_API_KEY` (environment or your project's `.env`; a Google Cloud key with "YouTube Data API v3" enabled)                    | the trend scan for free: search, views, subscribers, exact dates                                                                                   | free quota of 10,000 units a day; a scan of 8 keywords is about 2,500. A YouTube connector (any) works instead, and adds transcripts                                                                                                                                                 |
+| A signed-in browser session (`capture-screens.mjs --login <name> <url>`, once)                                                     | product screens from apps behind a login                                                                                                           | saved in `<workspace>/.auth/` (a live login: keep the workspace out of git). Public pages need no login                                                                                                                                                                              |
+| Zentesimal connector                                                                                                               | topics from your customers' real questions                                                                                                         | see below                                                                                                                                                                                                                                                                            |
 
 ## Roadmap
 
@@ -171,6 +179,7 @@ Ideas we're considering for upcoming versions. Want one sooner, or have another?
 
 | Idea                                         | What it would do                                                                                                                                                                    | Status             |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| Trend scan                                   | What's viral in your niche (Shorts and long), what changed since the last scan, ideas into the topic sheet, playbook changes on approval                                            | ✅ Shipped (0.8.0) |
 | Settings summary, profiles, autonomy         | One summary of every setting instead of 12 questions; saved profiles and "same as last time"; checkpoints, autopilot or hands-on                                                    | ✅ Shipped (0.7.0) |
 | 30-second preview                            | Render the opening with the real voice and motion, iterate, then render the whole video                                                                                             | ✅ Shipped (0.7.0) |
 | Outline checkpoint                           | Approve the brief's outline (ideas, proof, order) before the script is written, when changes are still cheap                                                                        | 🔜 Next            |

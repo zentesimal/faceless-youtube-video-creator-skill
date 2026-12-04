@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.0 (2026-12-04)
+
+Find out what is working in your niche before you pick the next video.
+
+- **Trend scan** (SKILL.md §10, on demand): a watchlist in your channel kit (`channel/trends.json`, template `references/trends.example.json`: keywords, competitor channels, language and region, window, formats, `minViews`, `exclude`, a credit cap, and `byLanguage` for a second-language channel) drives a scan of Shorts and long videos. `scripts/trends.mjs`:
+  - `fetch` uses the YouTube Data API v3 with `YOUTUBE_API_KEY` (free quota; `--dry-run` prints the requests and the quota without the key): search per keyword and duration, video stats, subscribers, and each watched channel's latest 50 uploads for its median.
+  - `import` takes the JSON a connected YouTube tool returned (video rows, a channel's own uploads with `--listing`, channel records), so the scan also works without a key.
+  - `score` ranks per format by **outlier ×** (views against the channel's own median for that format, else against its subscribers) and by views a day, into `sheet.md` and `candidates.json`, and lists the channels still to size.
+  - `diff` compares with the previous scan: new in the top lists, accelerating (views a day since the last scan at least 1.5× the earlier average), dropped out.
+  - `ideas` appends the ideas you pick (`ideas.json`) to the topic sheet as `idea` rows with the next free ids and the viral videos behind them in `notes`, skipping near-duplicates of existing rows; `latest` prints the newest scan's report.
+- **`references/trends-playbook.md`**: what counts as viral, how to read a viral video (hook, title pattern, structure, thumbnail angle, presentation), the rule that a pattern needs 3+ videos from 2+ channels before it becomes a playbook proposal, "patterns, never content", where each kind of proposal goes, and the `report.md` layout. Proposed playbook changes show before and after with their evidence, and are applied only when you pick them.
+- The brainstorm (§2) can start from the latest scan's idea candidates.
+- `scripts/csv.mjs`: one RFC 4180 reader and writer for the topic sheet, shared by `topics.mjs` and `trends.mjs`.
+- `YOUTUBE_API_KEY` joins `references/env.example` and `env.mjs`.
+- README: the trend scan in Quickstart, What you get and What it does; `YOUTUBE_API_KEY` and connectors under optional requirements; `trends.json` in the channel kit and the clone setup. Requirements now say when the skill talks to YouTube (only the optional trend scan, reading public data).
+
 ## 0.7.0 (2026-12-04)
 
 Fewer questions before a video, and a preview before the long render.

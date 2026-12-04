@@ -23,12 +23,18 @@ description: >-
   the video is approved, makes 3 vertical YouTube Shorts from it (re-rendered
   at 1080×1920 in the same look and voice, with burned-in captions), each with
   a click-driving cover image (two angles, you pick one). Renders the first 30 seconds as a preview to
-  iterate on before the full render. First
+  iterate on before the full render. On demand, scans your niche for what's viral on YouTube
+  (Shorts and long, from a watchlist of keywords and channels: outliers against their own
+  channel, what's new or accelerating since the last scan), reads the top ones, adds the
+  ideas you pick to your topic sheet and proposes playbook changes (hooks, titles,
+  thumbnails, Shorts, pace) to apply when you approve them. First
   run asks a few questions (channel, topic area, look) and saves them in
   faceless-youtube.config.json. Use when someone asks for a YouTube video, a
   faceless or long-form video, a video script, video ideas from a CSV or
   keyword list, YouTube (A/B) thumbnails, Shorts (or a Short's cover) from one of their long
-  videos, or product screenshots and UI walkthrough animations inside such a video, even if they don't say "skill".
+  videos, product screenshots and UI walkthrough animations inside such a video, or what's trending or viral
+  in their niche on YouTube (a trend scan, watching competitors' videos, ideas from what's working), even if
+  they don't say "skill".
 ---
 
 # Faceless YouTube video creator (8–20 min)
@@ -71,6 +77,7 @@ Read before writing:
 - [`references/video-playbook.md`](references/video-playbook.md): how `> SLIDE` cues attach slides to the script, the layouts, pictures, animation, the rules (real artifacts only, ≤ 20 s a slide), the voice, the render.
 - [`references/video-ideas.example.csv`](references/video-ideas.example.csv): 12 example video ideas laid out in the script structure, with titles and thumbnail angles; a model for the brief.
 - [`references/thumbnail-playbook.md`](references/thumbnail-playbook.md): the messaging angles (explain, desire, fear, curiosity…), how A and B differ, readability rules, the spec.
+- [`references/trends-playbook.md`](references/trends-playbook.md) (for a trend scan, §10): what counts as viral, how to read a viral video, patterns into playbook proposals, videos into ideas.
 
 ## Workflow
 
@@ -89,6 +96,8 @@ Read before writing:
 - [ ] 8. Deliver
 - [ ] 9. Shorts (once the long video is approved): 5 candidate moments → the user picks 3 → a mini-script each → script-stats → slides → render → cover (A/B, the user picks 1) → youtube.json + Reels and TikTok captions → check
 ```
+
+A trend scan (§10) is its own run, on demand: watchlist → fetch or import → score → diff → deep read → report → the user picks ideas (→ topic sheet) and playbook changes (→ applied).
 
 ### 0. First run: setup
 
@@ -348,7 +357,7 @@ The renderer warns about weak contrast: fix the theme rather than ignore it. The
 - Production and publishing: `video_folder` (`<workspace>/…`), `drive_folder_url` (where the final MP4 and thumbnails are kept), `published_date`, `published_title`, `youtube_url`, `thumbnail_winner` (`A` / `B` from Test & compare), `related_links` (blog post, docs, social posts, Shorts cut from it; `;`-separated).
 - Results, filled once 30 days after publishing: `views_30d`, `ctr_30d`, `avg_view_pct_30d`, `subs_gained_30d`. Then `notes`.
 
-Statuses: `idea` (not researched or approved yet), `to do` (approved), `draft` (video delivered, not uploaded), `scheduled` (uploaded, not live), `published`, `to ignore`.
+Statuses: `idea` (not researched or approved yet), `to do` (approved), `draft` (video delivered, not uploaded), `scheduled` (uploaded, not live), `published`, `to ignore`. Rows a trend scan added (§10) say so in `notes`, with the viral videos behind them.
 
 "Next topic" = the first `to do` long-format row by volume and proof; "do yt-012" (or "do #12") = that row. Use its title, keywords and proof in the brief. When a video is delivered, set its row to `draft` and fill `slug` and `video_folder`. When the user says it's uploaded or live, set `scheduled` / `published` and ask for whatever is missing from `published_date`, `published_title`, `youtube_url`, `drive_folder_url` and `thumbnail_winner`. New brainstorms add their winners as `idea` rows with the next free `id`. A `short` row that comes from one of the channel's long videos is made with §9 from that video's `$W`. Write the file with a real CSV writer (quoted fields contain commas); don't hand-edit columns.
 
@@ -384,7 +393,7 @@ Then ask with `AskUserQuestion` (the only question after §1b): the top 3 (recom
 
 **`Brainstorm from a CSV` without a file:** don't stop at "send me a CSV". One `AskUserQuestion` with what can stand in for it: `I'll give a file` (a path in "Other"), `Paste notes or questions` (customer questions, comments, a list of ideas: clustered like a queries CSV, with no volumes), `Keyword research` (only when a keyword-data connector such as Manifold is in the session: its search-volume tools on 3–5 seed phrases from the channel's pillars, after a `dry_run` with the credit estimate shown to the user and a `max_credits` cap), and `Ideas from the pillars` (3 topics fitted to the channel's pillars and the viewer level, marked "no search data"; `references/video-ideas.example.csv` shows what a strong idea looks like). Never invent demand numbers.
 
-Competition check (optional, **only if the user asks** to validate): if a YouTube search tool or MCP is connected, search the 2–3 finalists' main phrase to see what already ranks; if it costs credits, say the estimate first.
+Competition check (optional, **only if the user asks** to validate): if a YouTube search tool or MCP is connected, search the 2–3 finalists' main phrase to see what already ranks; if it costs credits, say the estimate first. For the whole niche (what is over-performing, not just what ranks), run a trend scan (§10). When a trend scan exists, its idea candidates (`trends.mjs latest`) are a topic source next to the CSV: offer them with the other brainstorm options.
 
 ### 2b. Research (only if chosen in §1a)
 
@@ -633,11 +642,31 @@ Every long video can give **3 Shorts**: vertical (1080×1920), 30–55 s, each a
 8. **Packaging**: `youtube.md` + `youtube.json` in the Short's folder: title ≤ 70 characters (the hook as a statement or question, not the long video's title), 1–2 lines of description with the long video's URL in it, `#Shorts`, `longVideo` (the URL), `cover` (`cover/cover.png`), tags, language, `containsSyntheticMedia`, and a `pinnedComment` (a `question` or `vote` from the Short's moment: links in Shorts comments aren't clickable, the Related video does that job). No chapters, no A/B thumbnails. Then the same Short's captions for Instagram Reels and TikTok: `instagram.caption` and `tiktok.caption` in `youtube.json`, and an **Instagram Reels** and a **TikTok** section in `youtube.md`, in the Short's language. Hook as line 1, the search phrase in plain words, the full video named by the YouTube channel's handle (no link, no `#Shorts`), 3–5 topic hashtags at the end (at most 5 on Reels), a save-or-send ask on Reels and a question to answer in the comments on TikTok, and `instagram.aiLabel` / `tiktok.aiLabel`: `true` for an AI voiceover, whatever `containsSyntheticMedia` says (Meta requires its label on realistic AI audio; shorts playbook › Instagram Reels and TikTok). `node $SKILL/scripts/youtube-meta.mjs $W/shorts/<n>-<slug>` until it passes.
 9. **Deliver** the paths of each `out/short.mp4` and its `cover/cover.png` (send them in a temporary environment), plus how to publish: upload from YouTube Studio or the app, paste title and description (on Instagram and TikTok, that platform's caption instead), set `cover.png` as the cover where the upload offers it (the YouTube app's cover picker when it lets you add an image, TikTok's and Instagram's "Edit cover › Add from gallery"); otherwise pick the frame closest to it. Where `instagram.aiLabel` / `tiktok.aiLabel` is true, turn on Instagram's "AI info" and TikTok's "AI-generated content" label. **Related video** = the long video (Studio › the Short › Related video: no API sets it), publish a few days apart (after the long video), and add each Short's URL to the topic sheet row's `related_links`.
 
+### 10. Trend scan (on demand)
+
+What is viral in the niche right now, why, and what to take from it: Shorts and long videos from a watchlist of keywords and channels, scored against their own channel, compared with the last scan. It runs when asked ("what's trending in my niche", "scan my competitors", "trend scan", "ideas from what's working"), not on a schedule; each run is a dated folder, and the next run reports what changed. Read [`references/trends-playbook.md`](references/trends-playbook.md) first. `$T` = `<workspace>/.trends/<YYYY-MM-DD>/`.
+
+1. **Watchlist.** `node ${CLAUDE_SKILL_DIR}/scripts/trends.mjs watch` prints the channel kit's `trends.json` (keywords, competitor channels, language and region, window in days, formats, `minViews`, `exclude`, the credit cap `maxCredits` for paid tools; `byLanguage.<xx>` for a second-language channel, used with `--lang <xx>`) and what a fetch costs. Missing: draft it from `channel.md`'s pillars and the topic sheet's `main_keyword`s (5–8 keywords, 3–6 channels from the niche; template `references/trends.example.json`), show it, and confirm once with the user. Change it when they ask ("add @x", "also watch MCP").
+2. **Source.** `trends.mjs fetch --dry-run` tells whether a YouTube API key is there (it stops with "no YouTube API key" without one); the session's tools tell whether a YouTube connector is.
+   - `YOUTUBE_API_KEY` (environment or the project's `.env`): the free YouTube Data API (recommended). `fetch --dry-run` prints the requests and the quota (≈ 300 units a keyword, of 10,000 a day); then `fetch`. It gives subscribers, exact dates and each watched channel's median, so the outliers come out right away. No transcripts.
+   - A connected YouTube tool (an MCP or connector with video search, a channel's videos, channel details and transcripts): search each keyword over the window, most popular first; list each watched channel's latest uploads (its median); then look up the channels the sheet lists under "Channels to size". If the tool bills per call, estimate the plan first and tell the user the total in one line, and stop at the watchlist's `maxCredits` (the score works with what's in). Save each response as JSON in `$T/in/` and import it: `trends.mjs import <file> --query "<keyword>"` (a channel's own uploads: `--listing`; a channel record: no flag). The expected fields are in the script's header.
+   - Both: the API for search and stats, the tool for transcripts. Neither: say what would unlock it (a free key from Google Cloud with "YouTube Data API v3" enabled, or a YouTube connector) and stop.
+3. **Score and compare.** `trends.mjs score` → `$T/sheet.md` (per format: the outliers, the fastest by views a day) and `candidates.json`; `trends.mjs diff` adds what's new, accelerating or gone since the previous scan. Read the sheet; drop off-niche rows (add a word to `exclude` if they keep coming back).
+4. **Deep read** the top 5–8 outliers per format (trends playbook › Reading a viral video): the transcript when a tool gives it (save it to `$T/transcripts/<id>.txt`) and the thumbnail (`$T/thumbs/<id>.jpg`, from `candidates.json` › `thumbnail` or `https://i.ytimg.com/vi/<id>/hqdefault.jpg`; `Read` it).
+5. **Report.** Write `$T/report.md` in the playbook's order: the scan, since the last scan, top outliers with why, deep reads, patterns (3+ videos, 2+ channels each), 8–12 idea candidates scored with §2's criteria, and the proposed skill changes (file › section, before → after, evidence). Post a short summary: the 3 biggest outliers, the strongest pattern, the best 3 ideas.
+6. **Ask once.** One `AskUserQuestion` with two multiSelect questions: "Which ideas go into the topic sheet?" (up to 4 options, recommended first; "Other" takes numbers from the report) and "Which skill changes should I apply?" (the proposals by number and one line each; "Other" takes edits or "none").
+   - Ideas: write the picks to `$T/ideas.json` (format in the playbook), `trends.mjs ideas --dry-run`, then `trends.mjs ideas`. It appends `idea` rows to the topic sheet with the next free ids and the evidence in `notes`, and skips near-duplicates of existing rows (say which). No sheet yet: create it from `references/youtube-topics.example.csv` first (§2), without the example rows.
+   - Skill changes: edit the playbooks in `references/` (or this file) exactly as proposed, nothing more. They are the user's copy of the skill: say that a later update of the skill may overwrite them, and that a look-specific change can go in a preset's `style.md` instead.
+   - **Autopilot** (the user said "just do it"): add the top 3 ideas, apply no skill change; list the proposals in the final message.
+7. **Final message:** the folder, the cost (quota units or credits), the ids added to the topic sheet, the changes applied (files) and the ones left, and when a re-scan is worth it (a week for a fast niche).
+
+Never copy a creator's lines, titles or thumbnails into a script, a row or a playbook: take the move, not the content.
+
 ## Keys and `.env`
 
 Every script reads its variables through `scripts/env.mjs`, always in this order: **the real environment** (shell, CI, the agent's settings) wins, then **`<project>/.env`** (the folder holding `faceless-youtube.config.json`, else the working folder). Nothing else is read, so where a value comes from is never a guess; `providers.mjs` prints it (never the value).
 
-- Variables: `OPENAI_API_KEY` (OpenAI voices and generated illustrations), `ELEVENLABS_API_KEY` (ElevenLabs voices), `CHROMIUM_PATH` (a browser, only if Playwright finds none). The template with comments is [`references/env.example`](references/env.example).
+- Variables: `OPENAI_API_KEY` (OpenAI voices and generated illustrations), `ELEVENLABS_API_KEY` (ElevenLabs voices), `YOUTUBE_API_KEY` (the trend scan, §10, for free), `CHROMIUM_PATH` (a browser, only if Playwright finds none). The template with comments is [`references/env.example`](references/env.example).
 - Syntax: `NAME=value`, `export NAME=value`, quoted values, `#` comments; the last definition wins.
 - Models: the config's `models.speech` (default `gpt-4o-mini-tts`; a video's `voiceModel` wins) and `models.image`. `providers.mjs --check` asks the provider whether the key can use them (free); `--live` also sends one tiny speech request, the only way to confirm credit before a render. The voice and image scripts give the same advice when a real request fails.
 - **Never** ask for a key in the chat, write one into a file yourself, or print one. The `.env` must be in `.gitignore`.
@@ -659,6 +688,9 @@ Every script reads its variables through `scripts/env.mjs`, always in this order
 - `references/channel.example.md` · `references/script-playbook.md` · `references/video-playbook.md` · `references/thumbnail-playbook.md` · `references/shorts-playbook.md` · `references/video-ideas.example.csv`
 - `scripts/style.mjs`: the project config (`faceless-youtube.config.json`, defaults), `style.json`, fonts, theme checks, channel identity, browser (shared by every script).
 - `scripts/csv-profile.mjs`: CSV profile for the brainstorm (no dependencies).
+- `scripts/trends.mjs`: the trend scan (§10): `watch`, `fetch` (YouTube Data API, `YOUTUBE_API_KEY`), `import` (a YouTube tool's saved JSON), `score` (outliers vs the channel's median or subscribers, views a day → `sheet.md`), `diff` (vs the last scan), `ideas` (`ideas.json` → topic sheet rows), `latest`. Watchlist: `trends.json` in the channel kit (template `references/trends.example.json`).
+- `scripts/csv.mjs`: the topic sheet's CSV read and write (RFC 4180), shared by `topics.mjs` and `trends.mjs`.
+- `references/trends-playbook.md`: what counts as viral, the deep read, patterns into proposals, videos into ideas, `report.md`.
 - `scripts/script-stats.mjs`: structure + length checker, emotion checks (tones) and the setup gate; writes `teleprompter.txt` and `chapters.txt` (estimates).
 - `scripts/tones.mjs`: the delivery tones (`> TONE`): pause before, speed, pauses inside, OpenAI instructions, ElevenLabs settings and tags.
 - `scripts/presets.mjs`: lists the looks in `styles/` for the look question.

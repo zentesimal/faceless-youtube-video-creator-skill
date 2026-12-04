@@ -9,6 +9,7 @@
 // example rows in ../references/youtube-topics.example.csv are listed instead. No dependencies.
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { readTable } from './csv.mjs'
 import { loadConfig, skill } from './style.mjs'
 
 const args = process.argv.slice(2)
@@ -27,31 +28,7 @@ if (file === example)
       "sheet's format. Don't offer them as topics: propose topics from the channel's pillars (SKILL.md §1a).\n"
   )
 
-// RFC 4180: quoted fields may hold commas, quotes ("") and newlines
-function parse(text) {
-  const rows = []
-  let row = [],
-    field = '',
-    q = false
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i]
-    if (q) {
-      if (c === '"' && text[i + 1] === '"') ((field += '"'), i++)
-      else if (c === '"') q = false
-      else field += c
-    } else if (c === '"') q = true
-    else if (c === ',') (row.push(field), (field = ''))
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && text[i + 1] === '\n') i++
-      ;(row.push(field), rows.push(row), (row = []), (field = ''))
-    } else field += c
-  }
-  if (field || row.length) (row.push(field), rows.push(row))
-  return rows.filter((r) => r.some((x) => x !== ''))
-}
-
-const [head, ...body] = parse(readFileSync(file, 'utf8'))
-const rows = body.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ''])))
+const { rows } = readTable(readFileSync(file, 'utf8'))
 const num = (v) => Number(String(v).replace(/[^\d.]/g, '')) || 0
 const hasProof = (r) => /^yes/i.test(r.real_proof || '')
 

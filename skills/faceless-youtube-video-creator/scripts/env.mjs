@@ -21,6 +21,8 @@ export const KNOWN = {
   OPENAI_API_KEY: 'OpenAI voices (openai:<voice>) and generated illustrations',
   ELEVENLABS_API_KEY:
     'ElevenLabs voices from your library (elevenlabs:<voice id>, model eleven_v4) that act the script tones',
+  YOUTUBE_API_KEY:
+    'the trend scan for free (trends.mjs fetch): YouTube Data API v3 search, views and subscribers',
   CHROMIUM_PATH: 'a Chrome or Chromium to render with, when Playwright finds none'
 }
 

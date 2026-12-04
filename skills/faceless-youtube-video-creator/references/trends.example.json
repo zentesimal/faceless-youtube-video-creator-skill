@@ -1,0 +1,15 @@
+{
+  "keywords": ["<3–8 phrases your viewers search>"],
+  "channels": ["@<a channel in your niche>"],
+  "exclude": [],
+  "language": "en",
+  "regionCode": "US",
+  "windowDays": 30,
+  "formats": ["short", "long"],
+  "minViews": 5000,
+  "perKeyword": 25,
+  "maxCredits": 25,
+  "byLanguage": {
+    "es": { "keywords": ["<the same searches in Spanish>"], "channels": [], "regionCode": "ES" }
+  }
+}
