@@ -838,8 +838,10 @@ if (cmd === 'ideas') {
     console.log(`\ndry run: ${added.length} rows would be appended to ${file}`)
     process.exit(0)
   }
+  // keep the sheet's own line endings: a CRLF sheet (saved by Excel or Sheets) gets CRLF rows
+  const eol = text.includes('\r\n') ? '\r\n' : '\n'
   const out =
-    (text.endsWith('\n') ? text : text + '\n') + added.map((r) => line(header, r)).join('\n') + '\n'
+    (text.endsWith('\n') ? text : text + eol) + added.map((r) => line(header, r)).join(eol) + eol
   writeFileSync(file, out)
   console.log(`\n${added.length} rows appended to ${file} with status "idea"`)
   process.exit(0)

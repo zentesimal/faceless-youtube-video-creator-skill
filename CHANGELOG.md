@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2 (2026-12-05)
+
+Two fixes.
+
+- **Profiles and "same as last time" no longer carry the topic.** `setup.mjs save` stored the video's `topic` in the profile, and `--last` copied the previous video's topic into the new one, so the next video could start with the old topic filled in. The topic now stays with its video; a profile that already has one ignores it.
+- **The trend scan keeps your topic sheet's line endings.** `trends.mjs ideas` appended rows with LF endings to a sheet saved with CRLF (Excel, Google Sheets), leaving the file with mixed line endings. New rows now use the sheet's own.
+
 ## 0.8.1 (2026-12-04)
 
 How a video opens and closes is now a channel setting.

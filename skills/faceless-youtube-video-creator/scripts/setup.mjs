@@ -123,6 +123,11 @@ function sets() {
   return out
 }
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !DROP.includes(k)))
+// settings reused from another video (a profile, --last) never carry its topic: the new video has its own
+const reusable = (o) => {
+  const { topic, ...rest } = clean(o)
+  return rest
+}
 
 function merge() {
   const settings = {}
@@ -143,18 +148,18 @@ function merge() {
     if (rawConfig.look?.imageMode) layer({ imageMode: rawConfig.look.imageMode }, 'config')
   }
   const profiles = readProfiles()
-  if (profiles.default) layer(clean(profiles.default), 'profile default')
+  if (profiles.default) layer(reusable(profiles.default), 'profile default')
   const name = flag('--profile', null)
   if (name) {
     if (!profiles[name])
       stop(`no profile "${name}" (have: ${Object.keys(profiles).join(', ') || 'none'})`)
-    layer(clean(profiles[name]), `profile ${name}`)
+    layer(reusable(profiles[name]), `profile ${name}`)
   }
   let last = null
   if (args.includes('--last')) {
     last = lastVideo()
     if (!last) stop(`no earlier video with a style.json in ${workspace}`)
-    layer(clean(readJson(last)), `last video (${basename(dirname(last))})`)
+    layer(reusable(readJson(last)), `last video (${basename(dirname(last))})`)
   }
   if (W && existsSync(join(W, 'style.json')))
     layer(clean(readJson(join(W, 'style.json'))), 'this video')
@@ -375,7 +380,7 @@ if (cmd === 'propose' || cmd === 'write') {
   if (!/^[\w-]+$/.test(name)) stop('a profile name is letters, numbers, - and _')
   const sj = join(resolve(dir), 'style.json')
   if (!existsSync(sj)) stop(`no style.json in ${dir}`)
-  const s = clean(readJson(sj))
+  const s = reusable(readJson(sj))
   delete s.research // decided per topic
   if (config) {
     if (!config.file)
