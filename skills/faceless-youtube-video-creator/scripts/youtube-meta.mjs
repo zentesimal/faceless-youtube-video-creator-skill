@@ -7,7 +7,9 @@
 // $W/youtube.json (written in the skill's packaging step):
 //   title (≤ 100, ≤ 60 recommended) · titleOptions · description (≤ 5,000 bytes, chapters from out/chapters.txt) ·
 //   tags (≤ 500 characters together) · categoryId ("28" Science & Technology, "27" Education) · language ("en",
-//   "es") · madeForKids (false) · containsSyntheticMedia (YouTube's altered or synthetic content disclosure) ·
+//   "es") · madeForKids (false) · containsSyntheticMedia (YouTube's altered or synthetic content disclosure: true
+//   whenever the video uses AI, i.e. an AI voiceover (every video but a presenter's) or generated illustrations;
+//   false on such a video fails) ·
 //   thumbnails (["thumbs/thumb-A.png", "thumbs/thumb-B.png"], plus "thumbs/thumb-C.png" when there is one) · captions ("out/video.srt") · pinnedComment (the
 //   first comment to post and pin: ≤ 300 characters recommended, one ask, at most one link) · pinnedCommentType
 //   ("question", "resource", "next" or "vote"; script playbook › Pinned comment)
@@ -42,11 +44,16 @@ try {
     styleJson = JSON.parse(readFileSync(join(W, 'style.json'), 'utf8'))
 } catch {}
 const SHORT = args.includes('--short') || styleJson.format === 'short'
+// made with AI: an AI voiceover (any video but a presenter's) or generated illustrations. Such a video is
+// disclosed on YouTube (containsSyntheticMedia), Instagram and TikTok (aiLabel)
+const aiVoice = Boolean(styleJson.voice && styleJson.format !== 'presenter')
+const aiPictures = styleJson.illustrations === true || styleJson.mode === 'storyteller'
+const aiMade = aiVoice || aiPictures
 const d = {
   categoryId: '28',
   language: 'en',
   madeForKids: false,
-  containsSyntheticMedia: false,
+  containsSyntheticMedia: aiMade,
   // A and B, plus C (the generated one) when §7 made it
   thumbnails: SHORT
     ? []
@@ -119,6 +126,10 @@ if (SHORT) {
 if (typeof d.madeForKids !== 'boolean') problems.push('madeForKids must be true or false')
 if (typeof d.containsSyntheticMedia !== 'boolean')
   problems.push('containsSyntheticMedia must be true or false')
+else if (aiMade && d.containsSyntheticMedia !== true)
+  problems.push(
+    `containsSyntheticMedia is false, but this video uses AI (${[aiVoice && 'an AI voiceover', aiPictures && 'generated illustrations'].filter(Boolean).join(' and ')}): set it to true (YouTube's "altered or synthetic content" disclosure)`
+  )
 for (const t of d.thumbnails) {
   const p = join(W, t)
   if (!existsSync(p)) warnings.push(`no thumbnail at ${t} yet (§7 renders them)`)
@@ -146,10 +157,8 @@ if (SHORT) {
 // the same Short on Instagram Reels and TikTok: a caption each, ready to paste, hashtags at the end
 const social = {}
 if (SHORT) {
-  // AI-made by these apps' rules: an AI voiceover (any Short but a presenter's), or what YouTube's disclosure covers
-  const aiMade =
-    Boolean(styleJson.voice && styleJson.format !== 'presenter') ||
-    d.containsSyntheticMedia === true
+  // AI-made by these apps' rules: the same as YouTube's disclosure (above), or a video disclosed there anyway
+  const aiLabelled = aiMade || d.containsSyntheticMedia === true
   const platforms = [
     // name, key, max characters, max hashtags (a problem above it on Reels, a warning on TikTok),
     // the AI label's name in the app, whether a missing label on AI-made content is a problem (Meta requires it)
@@ -169,7 +178,7 @@ if (SHORT) {
     if (aiLabel !== undefined && typeof aiLabel !== 'boolean')
       problems.push(`${key}.aiLabel must be true or false`)
     else if (aiLabel === true) labels.push(`${name} "${labelName}"`)
-    else if (aiMade)
+    else if (aiLabelled)
       (labelRequired && aiLabel === false ? problems : warnings).push(
         aiLabel === undefined
           ? `no ${key}.aiLabel: this Short has an AI voice, so set it to true (${name}'s "${labelName}")`

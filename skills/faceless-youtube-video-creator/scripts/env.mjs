@@ -23,6 +23,9 @@ export const KNOWN = {
     'ElevenLabs voices from your library (elevenlabs:<voice id>, model eleven_v4) that act the script tones',
   YOUTUBE_API_KEY:
     'the trend scan for free (trends.mjs fetch): YouTube Data API v3 search, views and subscribers',
+  ZERNIO_API_KEY:
+    'optional: schedules the finished video and its Shorts on YouTube, TikTok and Instagram through Zernio (zernio.mjs)',
+  ZERNIO_PROFILE_ID: 'optional: which Zernio profile to post from, when the account has several',
   CHROMIUM_PATH: 'a Chrome or Chromium to render with, when Playwright finds none'
 }
 

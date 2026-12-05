@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.0 (2026-12-05)
+
+Optional scheduling with Zernio: the finished video goes to YouTube, then its Shorts go to YouTube, TikTok and Instagram, after you say yes.
+
+- **Schedule the long video** (SKILL.md §8b): with `"publish": "zernio"` in `style.json` (`--set publish=zernio`, or a profile) and a `ZERNIO_API_KEY`, the skill shows the plan and asks before anything goes out, in every autonomy mode, autopilot included. The plan covers when it goes public (`--at`, the next Zernio queue slot with `--queue`, or `--now`), the channel, the title, the thumbnail and the first comment. **`scripts/zernio.mjs`**:
+  - `status`: the key (never printed), the Zernio profile, the connected YouTube, TikTok and Instagram accounts, and the next queue slot.
+  - `plan <$W>`: writes `$W/publish.json`. It checks the files, `youtube.json` (`youtube-meta.mjs`) and Zernio's limits (15 min on an unverified channel, 3 min for a Short, a platform without a caption, Instagram's 300 MB). It says which platforms each Short skips and why. Posts nothing.
+  - `long <$W> --confirm`: uploads the MP4 and the thumbnail, then creates the scheduled YouTube post. `description`, `title`, `tags`, `categoryId`, `madeForKids` and `containsSyntheticMedia` come from `youtube.json`, and `pinnedComment` becomes the first comment (pinning stays in Studio).
+- **Schedule the Shorts** (§9b): `plan` again once the Shorts exist (the scheduled long video is kept), then `shorts <$W> --confirm`. Each Short goes out at the long video's time plus `shortsSchedule` (`"+2d,+4d,+6d"`, or `"+2d@19:00"`), on the connected platforms that have its caption. It uses `tiktok.caption` with TikTok's AI label from `tiktok.aiLabel`, `instagram.caption` with `isAiGenerated` from `instagram.aiLabel`, and the cover. A long video you uploaded by hand: `plan <$W> --after <its URL>`.
+- **The long video's link in the Shorts**: a Short keeps a placeholder for the long video's URL (`youtube-meta.mjs` reports it, `zernio.mjs` accepts it). The URL is written in as soon as Zernio has it, or `check` adds it to the Shorts' YouTube descriptions later.
+- `check <$W>` refreshes each post's status and URLs, and prints the topic sheet values (`status`, `youtube_url`, `related_links`). `cancel <$W> --confirm` deletes posts that haven't gone out yet. Every post id is kept in `publish.json`, so nothing is posted twice.
+- **YouTube's AI disclosure is required on AI-made videos**: `containsSyntheticMedia` (YouTube's "altered or synthetic content") is now `true` whenever the video uses AI: an AI voiceover (every video but a presenter's) or generated illustrations. `youtube-meta.mjs` fails `false` on such a video (and defaults a missing field to `true`), so Zernio sends the disclosure with every post and `plan` shows it. Only a presenter's own recording with no generated pictures can leave it `false`. The shorts playbook now matches: YouTube, Instagram and TikTok all disclose an AI voiceover.
+- **Subtitles through Zernio** (optional, `uploadSubtitles`, off by default): each video's subtitle file (`out/video.srt`, a Short's `out/short.srt`) goes to YouTube as a caption track in `youtube.json`'s language (`mediaItems[].subtitles`). `plan` checks the file first (≤ 1 MB, timed cues, a language code like `en` or `pt-BR`); `--subtitles` / `--no-subtitles` override the setting for one run.
+- Settings: `publish` (`manual` by default, or `zernio`), `shortsSchedule` and `uploadSubtitles` in the settings summary, carried by profiles and "same as last time". With a Zernio key and `publish` still `manual`, the summary mentions the option once.
+- Keys: `ZERNIO_API_KEY`, plus `ZERNIO_PROFILE_ID` or the config's `integrations.zernio.profileId` when the account has several profiles. Both are in `references/env.example` and `env.mjs`. `providers.mjs --check` tests the Zernio key for free. Setup, field mapping, limits and what stays manual: `references/zernio.md`.
+- README: Zernio in What it does, the flow diagram, Requirements › Optional and the "never uploads" line; the roadmap marks it shipped.
+
 ## 0.10.0 (2026-12-05)
 
 Make a video from something you already have.

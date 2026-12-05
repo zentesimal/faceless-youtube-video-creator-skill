@@ -96,7 +96,7 @@ flowchart TD
 
     thumbs -- "✋ long video approved" --> moments
 
-    publish(["You publish<br/>YouTube · Instagram · TikTok"])
+    publish(["You publish, or ✋ Zernio schedules it<br/>YouTube · Instagram · TikTok"])
     thumbs --> publish
     captions --> publish
     publish -. "30-day results back<br/>into the topic sheet" .-> sheet
@@ -129,7 +129,8 @@ flowchart TD
 - **Upload-ready metadata**: `youtube.json` with the title, description (chapters included), tags, category and disclosure answers to paste into YouTube Studio, checked against YouTube's limits.
 - **Shorts from every video**: it proposes five moments that stand on their own, you pick three, and each is rewritten as a 30–55 s Short (hook, payoff, a line that loops) and rendered vertically with big captions, ready to link to the long video. Each Short also gets a cover image (two designs on different angles, you pick the one that ships) and ready-to-paste captions for Instagram Reels and TikTok, written to each app's habits, with 3–5 topic hashtags.
 - **Trend scan of your niche** (on demand): from a watchlist of keywords and competitor channels, it finds the Shorts and long videos that beat their own channel (views against the channel's median, or its subscribers), what is new or accelerating since the last scan, reads the top ones (hook, title pattern, structure, thumbnail angle), adds the ideas you pick to your topic sheet, and proposes changes to the playbooks (hooks, titles, thumbnails, Shorts, pace) that it applies only when you approve them. Free with a YouTube Data API key, or through any connected YouTube tool.
-- **Never uploads anything.** You review and publish.
+- **Optional scheduling with Zernio**: with a [Zernio](https://zernio.com) key and `"publish": "zernio"`, it shows you the plan (when the video goes public, its thumbnail and first comment, and each Short's day and platforms), and only after you say yes it uploads the video to YouTube and schedules the Shorts on YouTube Shorts, TikTok and Instagram Reels a few days after it, with their captions, covers and AI labels. It also checks later whether they went out, and links the long video from the Shorts. It asks every time, even in autopilot.
+- **Never uploads anything on its own.** You review and publish, or say yes to Zernio's schedule.
 
 ## Configuration
 
@@ -220,7 +221,7 @@ From top to bottom: `clean`, `paint-explainer`, `sketch-explainer`, `editorial`,
 | Network on the first run          | npm, PyPI and github.com: Playwright, kokoro-onnx, the voice model (~120 MB)                                                 | once; cached in `videos/.tts/`                                                             |
 | Disk                              | ~300 MB for the voice setup; ~150 MB per 15-minute video while rendering (clips are cached); the final MP4 is ~2 MB a minute | —                                                                                          |
 
-No YouTube account or login, and it never uploads. The only time it talks to YouTube is the optional trend scan, which reads public video data with your own `YOUTUBE_API_KEY` or through a YouTube connector you've added. No telemetry.
+No YouTube account or login, and it never uploads unless you turn on Zernio scheduling (optional) and say yes to that video's plan. Apart from that, the only time it talks to YouTube is the optional trend scan, which reads public video data with your own `YOUTUBE_API_KEY` or through a YouTube connector you've added. No telemetry.
 
 ### Optional
 
@@ -231,6 +232,7 @@ No YouTube account or login, and it never uploads. The only time it talks to You
 | Web search and page access in Claude Code                                                                                          | the research step: facts with a numbered, checkable source list                                                                                    | pages your network blocks can't be cited; those facts are flagged instead                                                                                                                                                                                                            |
 | A transcript or SEO connector (any)                                                                                                | reading a reference video's transcript for a new look; search volumes for your topic sheet; the trend scan's search, channel sizes and transcripts | optional; the skill works from your own CSVs without it                                                                                                                                                                                                                              |
 | `YOUTUBE_API_KEY` (environment or your project's `.env`; a Google Cloud key with "YouTube Data API v3" enabled)                    | the trend scan for free: search, views, subscribers, exact dates                                                                                   | free quota of 10,000 units a day; a scan of 8 keywords is about 2,500. A YouTube connector (any) works instead, and adds transcripts                                                                                                                                                 |
+| `ZERNIO_API_KEY` (environment or your project's `.env`) and your channels connected in [Zernio](https://zernio.com)                | scheduling the finished video and its Shorts on YouTube, TikTok and Instagram (`"publish": "zernio"`, `scripts/zernio.mjs`)                        | Zernio bills per connected account, not per post. Nothing is posted until you say yes to the plan. The subtitles can go too (`uploadSubtitles`); the end screen, Test & compare and pinning the comment stay in Studio. See `references/zernio.md`                                   |
 | A signed-in browser session (`capture-screens.mjs --login <name> <url>`, once)                                                     | product screens from apps behind a login                                                                                                           | saved in `<workspace>/.auth/` (a live login: keep the workspace out of git). Public pages need no login                                                                                                                                                                              |
 | `pdftotext` (poppler: `brew install poppler` · `sudo apt install poppler-utils`)                                                   | making a video from a PDF (without it, Claude reads the PDF and saves its text)                                                                    |
 | `pandoc` (`brew install pandoc` · `sudo apt install pandoc`)                                                                       | making a video from a `.docx` (or export the doc as PDF, Markdown or text)                                                                         |
@@ -244,6 +246,7 @@ Ideas we're considering for upcoming versions. Want one sooner, or have another?
 
 | Idea                                         | What it would do                                                                                                                                                                    | Status              |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Schedule with Zernio                         | Once you approve the plan, the video goes to YouTube and its Shorts to YouTube, TikTok and Instagram, a few days apart                                                              | ✅ Shipped (0.11.0) |
 | Turn a post, page or transcript into a video | Start from a blog post, URL, doc, PDF or podcast transcript instead of a topic                                                                                                      | ✅ Shipped (0.10.0) |
 | Outline checkpoint                           | Approve the brief's outline (ideas, proof, order) before the script is written, when changes are still cheap                                                                        | ✅ Shipped (0.9.0)  |
 | Trend scan                                   | What's viral in your niche (Shorts and long), what changed since the last scan, ideas into the topic sheet, playbook changes on approval                                            | ✅ Shipped (0.8.0)  |

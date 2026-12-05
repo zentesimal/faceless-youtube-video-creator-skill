@@ -1,0 +1,1141 @@
+#!/usr/bin/env node
+// Schedules the finished long video and its Shorts with Zernio (zernio.com, a social scheduling API), optional:
+// only when style.json says "publish": "zernio" and ZERNIO_API_KEY is set (SKILL.md §8b, §9b). Nothing is posted
+// without --confirm, which the agent passes only after the user said yes to that exact plan.
+//
+//   node zernio.mjs status [<$W>] [--json]
+//        the key (found or not, never printed), the Zernio profile, the connected YouTube / TikTok / Instagram
+//        accounts and the next queue slot. Read-only.
+//   node zernio.mjs plan <$W> (--at "YYYY-MM-DD HH:mm" | --queue | --now) [--tz <IANA>] [--shorts "+2d,+4d,+6d"]
+//        [--shorts-time HH:mm] [--thumb A|B|C] [--visibility public|private|unlisted] [--playlist <id>]
+//        [--no-first-comment] [--subtitles | --no-subtitles] [--account youtube=<id> …] [--json]
+//        writes $W/publish.json: the long-video post and one post per Short (times, platforms, what is skipped
+//        and why), after checking the files, youtube.json (youtube-meta.mjs) and Zernio's limits. Reads the
+//        accounts; posts nothing. With style.json "uploadSubtitles": true (or --subtitles), each video's subtitle file
+//        (out/video.srt, a Short's out/short.srt) goes with it as a caption track in youtube.json's language.
+//   node zernio.mjs long <$W> --confirm [--dry-run] [--force] [--wait 90]
+//        uploads out/video.mp4 + the thumbnail and creates the scheduled YouTube post; waits up to --wait seconds
+//        for YouTube's URL (Zernio uploads a scheduled video early, as private until its time).
+//   node zernio.mjs shorts <$W> --confirm [--after <youtube url>] [--dry-run] [--force]
+//        uploads each Short + its cover and creates one post per Short (YouTube Shorts, TikTok, Instagram Reels:
+//        the connected ones) at the long video's time + each offset. --after = the long video went up by hand
+//        (it's live at that URL): the offsets count from now. Writes the long video's URL into each Short's
+//        youtube.json when it's known; when it isn't yet, `check` adds it to the Shorts' YouTube descriptions later.
+//   node zernio.mjs check <$W> [--json]
+//        refreshes every post's status and URLs in publish.json; once the long video's URL exists, links it from
+//        the Shorts (youtube.json, and the YouTube description of a Short already published). Prints the topic
+//        bank values (status, youtube_url, related_links).
+//   node zernio.mjs cancel <$W> --confirm [--long | --short <n>]
+//        deletes posts that haven't gone out yet (all of them by default) and clears them from publish.json.
+//
+// Key: ZERNIO_API_KEY (the environment, then the project's / repo's .env; never printed). Profile: --profile,
+// ZERNIO_PROFILE_ID, the config's integrations.zernio.profileId (open-source copy), else the only (or default)
+// profile. Exit code 2 = a problem the agent must fix or tell the user about (PROBLEM: lines say what).
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import * as S from './style.mjs'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const args = process.argv.slice(2)
+const cmd = args[0]
+const has = (f) => args.includes(f)
+const flag = (name, d) => {
+  const i = args.indexOf(name)
+  return i < 0 ? d : (args[i + 1] ?? d)
+}
+const flags = (name) => args.flatMap((a, i) => (a === name && args[i + 1] ? [args[i + 1]] : []))
+const VALUE_FLAGS = [
+  '--at',
+  '--tz',
+  '--shorts',
+  '--shorts-time',
+  '--thumb',
+  '--visibility',
+  '--playlist',
+  '--account',
+  '--wait',
+  '--after',
+  '--short',
+  '--profile'
+]
+const positional = args
+  .slice(1)
+  .filter((a, i, all) => !a.startsWith('--') && !VALUE_FLAGS.includes(all[i - 1]))
+const W = positional[0] ? resolve(positional[0]) : null
+const JSON_OUT = has('--json')
+const DRY = has('--dry-run')
+
+const stop = (m) => {
+  console.error('PROBLEM: ' + m)
+  process.exit(2)
+}
+const warnings = []
+const warn = (m) => warnings.push(m)
+const readJson = (p, d) => {
+  if (!existsSync(p)) return d
+  try {
+    return JSON.parse(readFileSync(p, 'utf8'))
+  } catch (e) {
+    stop(`${p} is not valid JSON (${e.message})`)
+  }
+}
+const writeJson = (p, o) => writeFileSync(p, JSON.stringify(o, null, 2) + '\n')
+
+// ---------- the key and the profile (open-source copy: env.mjs + the config; internal copy: tts-setup.mjs) ----------
+let envGet = (n) => process.env[n] || null
+let envHint = 'the environment or the .env file'
+try {
+  const E = await import('./env.mjs')
+  envGet = (n) => E.env(n, W || undefined) || null
+  envHint = "the environment or the project's .env (next to faceless-youtube.config.json)"
+} catch {
+  try {
+    const T = await import('./tts-setup.mjs')
+    envGet = (n) => T.envKey(n)
+    envHint = "the environment or the repo's .env"
+  } catch {}
+}
+const config = S.loadConfig ? S.loadConfig(W || undefined) : null
+const API = (envGet('ZERNIO_API_URL') || 'https://zernio.com/api/v1').replace(/\/$/, '')
+const KEY = envGet('ZERNIO_API_KEY')
+const needKey = () => {
+  if (!KEY)
+    stop(
+      `no ZERNIO_API_KEY: create one in Zernio (zernio.com › Settings › API keys) and set it in ${envHint}. Without it, publish by hand (SKILL.md §8).`
+    )
+}
+
+// ---------- HTTP ----------
+const HINTS = {
+  401: 'the key was rejected (wrong, revoked or expired): create a new one in Zernio and replace ZERNIO_API_KEY',
+  402: 'the Zernio account has no balance left: add funds in Zernio › Billing',
+  403: "this key isn't allowed to do that (or the account's plan doesn't include it)",
+  404: 'not found: the post, profile or account id is wrong or was deleted',
+  429: 'rate-limited or the account is in a publishing cooldown: wait a few minutes and try again'
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+/** One Zernio call. GETs and DELETEs retry once on a 5xx or a network blip; creating a post never retries. */
+async function api(method, path, body, { retry = method === 'GET' || method === 'DELETE' } = {}) {
+  needKey()
+  for (let attempt = 0; ; attempt++) {
+    let r
+    try {
+      r = await fetch(API + path, {
+        method,
+        headers: {
+          Authorization: `Bearer ${KEY}`,
+          ...(body ? { 'Content-Type': 'application/json' } : {})
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(120000)
+      })
+    } catch (e) {
+      if (retry && attempt === 0) {
+        await sleep(2000)
+        continue
+      }
+      stop(
+        `can't reach ${new URL(API).host} (${e.cause?.code || e.message}): offline, or blocked by a firewall`
+      )
+    }
+    const text = await r.text()
+    let data = {}
+    try {
+      data = text ? JSON.parse(text) : {}
+    } catch {}
+    if (r.status >= 500 && retry && attempt === 0) {
+      await sleep(2000)
+      continue
+    }
+    return { status: r.status, ok: r.ok, data }
+  }
+}
+const fail = (what, res) =>
+  stop(
+    `Zernio ${what}: HTTP ${res.status}${res.data.code ? ` (${res.data.code})` : ''}. ${
+      HINTS[res.status] || res.data.error || res.data.message || ''
+    }${res.data.funding_url ? ` ${res.data.funding_url}` : ''}`
+  )
+async function get(path, what) {
+  const res = await api('GET', path)
+  if (!res.ok) fail(what, res)
+  return res.data
+}
+
+// ---------- profile and accounts ----------
+const PLATFORMS = ['youtube', 'tiktok', 'instagram']
+async function profile(saved) {
+  const want =
+    flag('--profile', null) ||
+    saved ||
+    envGet('ZERNIO_PROFILE_ID') ||
+    config?.integrations?.zernio?.profileId ||
+    null
+  const { profiles = [] } = await get('/profiles', 'list profiles')
+  if (want) {
+    const p = profiles.find((x) => x._id === want || x.name === want)
+    if (!p)
+      stop(
+        `no Zernio profile "${want}" (have: ${profiles.map((x) => `${x.name} ${x._id}`).join(', ') || 'none'})`
+      )
+    return p
+  }
+  if (profiles.length === 1) return profiles[0]
+  const def = profiles.find((x) => x.isDefault)
+  if (def) {
+    warn(
+      `several Zernio profiles: using the default one, "${def.name}" (--profile or ZERNIO_PROFILE_ID picks another)`
+    )
+    return def
+  }
+  stop(
+    profiles.length
+      ? `several Zernio profiles and none is the default: pass --profile <id> or set ZERNIO_PROFILE_ID (${profiles.map((x) => `${x.name} ${x._id}`).join(', ')})`
+      : 'no Zernio profile yet: create one and connect the YouTube channel in Zernio first'
+  )
+}
+async function accounts(profileId) {
+  const { accounts: list = [] } = await get(
+    `/accounts?profileId=${encodeURIComponent(profileId)}`,
+    'list accounts'
+  )
+  const pid = (a) => (typeof a.profileId === 'object' ? a.profileId?._id : a.profileId)
+  return list.filter(
+    (a) => PLATFORMS.includes(a.platform) && (!a.profileId || pid(a) === profileId)
+  )
+}
+/** {youtube: account, tiktok: account, …}: the one connected account per platform, or the --account pick. */
+function pickAccounts(list) {
+  const chosen = Object.fromEntries(
+    flags('--account').map((kv) => {
+      const [p, id] = kv.split('=')
+      if (!PLATFORMS.includes(p) || !id) stop(`--account wants platform=<accountId>, got "${kv}"`)
+      return [p, id]
+    })
+  )
+  const out = {}
+  for (const p of PLATFORMS) {
+    const ofP = list.filter((a) => a.platform === p)
+    const live = ofP.filter((a) => a.isActive !== false && !a.needsReconnection)
+    if (chosen[p]) {
+      const a = ofP.find((x) => x._id === chosen[p])
+      if (!a) stop(`--account ${p}=${chosen[p]} isn't one of this profile's ${p} accounts`)
+      out[p] = a
+    } else if (live.length === 1) out[p] = live[0]
+    else if (live.length > 1)
+      stop(
+        `${live.length} ${p} accounts in this profile: pick one with --account ${p}=<id> (${live.map((a) => `${a.username || a.displayName} ${a._id}`).join(', ')})`
+      )
+    else if (ofP.length) warn(`the ${p} account needs reconnecting in Zernio: skipped until then`)
+  }
+  return out
+}
+const who = (a) => (a ? `${a.displayName || a.username || a._id}` : '—')
+
+// ---------- time (wall-clock times in the channel's timezone) ----------
+const pad = (n) => String(n).padStart(2, '0')
+function partsIn(ms, tz) {
+  const f = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  })
+  const o = Object.fromEntries(f.formatToParts(new Date(ms)).map((p) => [p.type, p.value]))
+  return { date: `${o.year}-${o.month}-${o.day}`, time: `${o.hour}:${o.minute}` }
+}
+function utcMs(date, time, tz) {
+  const [y, mo, d] = date.split('-').map(Number)
+  const [h, mi] = time.split(':').map(Number)
+  const want = Date.UTC(y, mo - 1, d, h, mi)
+  let ms = want
+  for (let i = 0; i < 3; i++) {
+    const p = partsIn(ms, tz)
+    const [py, pmo, pd] = p.date.split('-').map(Number)
+    const [ph, pmi] = p.time.split(':').map(Number)
+    ms += want - Date.UTC(py, pmo - 1, pd, ph, pmi)
+  }
+  return ms
+}
+const addDays = (date, n) => {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
+}
+const validTz = (tz) => {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz })
+    return true
+  } catch {
+    return false
+  }
+}
+const parseOffsets = (s) =>
+  String(s)
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => {
+      const m = x.match(/^\+(\d{1,2})d(?:@(\d{2}:\d{2}))?$/)
+      if (!m) stop(`a Shorts offset is "+<days>d" or "+<days>d@HH:mm", got "${x}"`)
+      return { days: Number(m[1]), time: m[2] || null, label: x }
+    })
+const human = (date, time, tz) => `${date} ${time} (${tz})`
+
+// ---------- files ----------
+const ytUrl = (u) => /^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(String(u || ''))
+const MIME = {
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.srt': 'application/x-subrip',
+  '.vtt': 'text/vtt'
+}
+/**
+ * The subtitle track to send with a video ({file, language}), or a problem: Zernio takes SRT or WebVTT, ≤ 1 MB, with
+ * a BCP-47 language (en, es, pt-BR), and passes every track to YouTube (TikTok and Instagram ignore it).
+ */
+function subtitleTrack(dir, file, language, label, problems) {
+  const p = join(dir, file)
+  if (!existsSync(p)) {
+    problems.push(
+      `${label}: no ${file} to upload as subtitles (render it first, or --no-subtitles)`
+    )
+    return null
+  }
+  if (!/\.(srt|vtt)$/i.test(file)) {
+    problems.push(`${label}: ${file} isn't an .srt or .vtt file`)
+    return null
+  }
+  if (statSync(p).size > 1048576) {
+    problems.push(`${label}: ${file} is over Zernio's 1 MB subtitle limit`)
+    return null
+  }
+  if (!readFileSync(p, 'utf8').includes('-->')) {
+    problems.push(`${label}: ${file} has no timed cues (not valid SRT or WebVTT)`)
+    return null
+  }
+  if (!/^[a-z]{2}(-[A-Za-z]{2,4})?$/.test(String(language || ''))) {
+    problems.push(
+      `${label}: the subtitle language "${language}" isn't a code like en, es or pt-BR (youtube.json › language)`
+    )
+    return null
+  }
+  return { file, language }
+}
+/**
+ * YouTube's AI disclosure (containsSyntheticMedia) for the video in `dir`: youtube.json's answer, else true when it
+ * uses AI (an AI voiceover, i.e. any video but a presenter's, or generated illustrations), as youtube-meta.mjs reads it.
+ */
+function aiDisclosure(dir, yt) {
+  if (typeof yt.containsSyntheticMedia === 'boolean') return yt.containsSyntheticMedia
+  const st = readJson(join(dir, 'style.json'), {})
+  return (
+    Boolean(st.voice && st.format !== 'presenter') ||
+    st.illustrations === true ||
+    st.mode === 'storyteller'
+  )
+}
+const withSubs = (item, url) =>
+  url ? { subtitles: [{ url, language: item.subtitles.language }] } : {}
+function duration(file) {
+  try {
+    return Number(
+      execFileSync(
+        'ffprobe',
+        ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file],
+        {
+          encoding: 'utf8'
+        }
+      ).trim()
+    )
+  } catch {
+    return null
+  }
+}
+const mb = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`
+const shortDirs = (w) => {
+  const root = join(w, 'shorts')
+  if (!existsSync(root)) return []
+  return readdirSync(root, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(root, d.name, 'youtube.json')))
+    .map((d) => join(root, d.name))
+    .sort()
+}
+/** youtube-meta.mjs's verdict on a folder; for a Short whose long video isn't public yet, the placeholder link passes. */
+function metaProblems(dir, longPending) {
+  try {
+    execFileSync(process.execPath, [join(here, 'youtube-meta.mjs'), dir], { stdio: 'pipe' })
+    return []
+  } catch (e) {
+    const lines = String(e.stderr || '')
+      .split('\n')
+      .filter((l) => l.startsWith('PROBLEM: '))
+      .map((l) => l.slice(9))
+    return lines.filter((l) => !(longPending && /longVideo|does not link the long video/.test(l)))
+  }
+}
+
+// ---------- publish.json ----------
+const PUB = () => join(W, 'publish.json')
+const loadPub = () => readJson(PUB(), null)
+const savePub = (p) => {
+  p.updatedAt = new Date().toISOString()
+  writeJson(PUB(), p)
+}
+const needW = () => {
+  if (!W || !existsSync(W)) stop(`${cmd} needs the video folder: zernio.mjs ${cmd} <$W> …`)
+}
+const needConfirm = () => {
+  if (!has('--confirm') && !DRY)
+    stop(
+      `${cmd} posts to the user's channels: show them the plan (zernio.mjs plan) and pass --confirm only after they said yes to it (--dry-run prints what would be sent)`
+    )
+}
+
+// ---------- uploads (reused for 6 days: Zernio drops unused uploads after 7) ----------
+async function upload(pub, file) {
+  const st = statSync(file)
+  const keyOf = `${relative(W, file)}:${st.size}:${Math.round(st.mtimeMs)}`
+  pub.uploads ||= {}
+  const prev = pub.uploads[keyOf]
+  if (prev && Date.now() - Date.parse(prev.at) < 6 * 86400000) return prev.url
+  const contentType = MIME[extname(file).toLowerCase()]
+  if (!contentType) stop(`can't upload ${file}: Zernio takes MP4/MOV videos and PNG/JPEG pictures`)
+  if (st.size > 5 * 1073741824) stop(`${file} is over Zernio's 5 GB upload limit`)
+  if (DRY) return `<upload ${basename(file)}>`
+  // shorts/1-x/out/short.mp4 → shorts-1-x-out-short.mp4: every Short's file has its own name
+  const res = await api('POST', '/media/presign', {
+    filename: relative(W, file).replace(/[\\/]+/g, '-'),
+    contentType,
+    size: st.size
+  })
+  if (!res.ok) fail(`upload ${basename(file)}`, res)
+  process.stdout.write(`uploading ${relative(W, file)} (${mb(st.size)})… `)
+  const put = await fetch(res.data.uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': contentType },
+    body: readFileSync(file)
+  }).catch((e) => stop(`upload of ${basename(file)} failed: ${e.cause?.code || e.message}`))
+  if (!put.ok) stop(`upload of ${basename(file)} failed: HTTP ${put.status} from the storage`)
+  console.log('done')
+  pub.uploads[keyOf] = { url: res.data.publicUrl, at: new Date().toISOString() }
+  savePub(pub)
+  return res.data.publicUrl
+}
+
+// ---------- post bodies ----------
+function longBody(pub, yt, videoUrl, thumbUrl, subsUrl) {
+  const L = pub.long
+  const psd = {
+    title: yt.title,
+    visibility: L.visibility,
+    categoryId: String(yt.categoryId || '28'),
+    madeForKids: !!yt.madeForKids,
+    containsSyntheticMedia: aiDisclosure(W, yt)
+  }
+  if (L.playlistId) psd.playlistId = L.playlistId
+  if (L.firstComment && yt.pinnedComment) psd.firstComment = yt.pinnedComment
+  return {
+    content: yt.description,
+    mediaItems: [
+      {
+        type: 'video',
+        url: videoUrl,
+        ...(thumbUrl ? { thumbnail: thumbUrl } : {}),
+        ...withSubs(L, subsUrl)
+      }
+    ],
+    platforms: [{ platform: 'youtube', accountId: L.accounts.youtube, platformSpecificData: psd }],
+    tags: yt.tags || [],
+    ...when(pub, L)
+  }
+}
+function when(pub, item) {
+  if (item.mode === 'now') return { publishNow: true }
+  if (item.mode === 'queue') return { queuedFromProfile: pub.profileId }
+  return { scheduledFor: `${item.date}T${item.time}:00`, timezone: pub.timezone }
+}
+/** A Short's YouTube description with the long video's link, or with the placeholder line taken out for now. */
+function shortDescription(yt, url) {
+  const ph = String(yt.longVideo || '').trim()
+  let d = String(yt.description || '')
+  if (url) {
+    if (ph && !ytUrl(ph)) d = d.split(ph).join(url)
+    if (!d.includes(url)) d += `\n${url}`
+    return d
+  }
+  if (ytUrl(ph)) return d
+  return ph
+    ? d
+        .split('\n')
+        .filter((l) => !l.includes(ph))
+        .join('\n')
+    : d
+}
+function shortBody(pub, s, yt, videoUrl, coverUrl, url, subsUrl) {
+  const vis = pub.long.visibility
+  const platforms = []
+  const A = s.accounts
+  if (A.youtube)
+    platforms.push({
+      platform: 'youtube',
+      accountId: A.youtube,
+      platformSpecificData: {
+        title: yt.title,
+        visibility: vis,
+        categoryId: String(yt.categoryId || '28'),
+        madeForKids: !!yt.madeForKids,
+        containsSyntheticMedia: aiDisclosure(join(W, s.folder), yt)
+      }
+    })
+  if (A.tiktok && String(yt.tiktok?.caption || '').trim())
+    platforms.push({
+      platform: 'tiktok',
+      accountId: A.tiktok,
+      customContent: yt.tiktok.caption,
+      platformSpecificData: {
+        tiktokSettings: {
+          privacy_level: vis === 'public' ? 'PUBLIC_TO_EVERYONE' : 'SELF_ONLY',
+          allow_comment: true,
+          allow_duet: true,
+          allow_stitch: true,
+          // the user saw this post in the plan and said yes (SKILL.md §9b): TikTok's consent flags
+          content_preview_confirmed: true,
+          express_consent_given: true,
+          video_made_with_ai: yt.tiktok.aiLabel === true,
+          ...(coverUrl ? { video_cover_image_url: coverUrl } : {})
+        }
+      }
+    })
+  if (A.instagram && String(yt.instagram?.caption || '').trim())
+    platforms.push({
+      platform: 'instagram',
+      accountId: A.instagram,
+      customContent: yt.instagram.caption,
+      platformSpecificData: {
+        shareToFeed: true,
+        isAiGenerated: yt.instagram.aiLabel === true,
+        ...(coverUrl ? { instagramThumbnail: coverUrl } : {})
+      }
+    })
+  return {
+    content: shortDescription(yt, url),
+    mediaItems: [
+      {
+        type: 'video',
+        url: videoUrl,
+        ...(coverUrl ? { thumbnail: coverUrl } : {}),
+        ...withSubs(s, subsUrl)
+      }
+    ],
+    platforms,
+    tags: yt.tags || [],
+    ...when(pub, s)
+  }
+}
+/** Records a create-post answer: the id, the overall and per-platform status, YouTube's URL when there is one. */
+function record(item, res) {
+  const post = res.data.post || {}
+  item.postId = post._id || res.data.existingPostId || item.postId
+  if (res.data.warnings?.length)
+    item.zernioWarnings = res.data.warnings.map((w) =>
+      typeof w === 'string' ? w : w.message || JSON.stringify(w)
+    )
+  item.status = post.status || (res.status === 409 ? 'duplicate' : null)
+  item.platformStatus = Object.fromEntries(
+    (post.platforms || []).map((p) => [p.platform, p.status || null])
+  )
+  for (const p of res.data.platformResults || [])
+    if (p.status) item.platformStatus[p.platform] = p.status + (p.error ? `: ${p.error}` : '')
+  item.urls = {
+    ...(item.urls || {}),
+    ...Object.fromEntries(
+      (post.platforms || [])
+        .filter((p) => p.platformPostUrl || (p.platform === 'youtube' && p.platformPostId))
+        .map((p) => [
+          p.platform,
+          p.platformPostUrl || `https://www.youtube.com/watch?v=${p.platformPostId}`
+        ])
+    )
+  }
+  if (post.scheduledFor && item.tz && !Number.isNaN(Date.parse(post.scheduledFor))) {
+    const at = partsIn(Date.parse(post.scheduledFor), item.tz)
+    item.date = at.date
+    item.time = at.time
+  }
+  item.at = new Date().toISOString()
+}
+const errorsOf = (post) =>
+  (post.platforms || [])
+    .filter((p) => p.status === 'failed' && p.errorMessage)
+    .map((p) => `${p.platform}: ${p.errorMessage}`)
+
+// =============================================================================================================
+if (cmd === 'status') {
+  needKey()
+  const p = await profile(null)
+  const list = await accounts(p._id)
+  let slot = null
+  const r = await api('GET', `/queue/next-slot?profileId=${encodeURIComponent(p._id)}`)
+  if (r.ok) slot = r.data
+  const out = {
+    key: 'found',
+    profile: { id: p._id, name: p.name, timezone: p.timezone || null },
+    accounts: list.map((a) => ({
+      platform: a.platform,
+      id: a._id,
+      name: who(a),
+      active: a.isActive !== false && !a.needsReconnection
+    })),
+    nextSlot: slot?.nextSlot || null,
+    warnings
+  }
+  if (JSON_OUT) console.log(JSON.stringify(out, null, 2))
+  else {
+    console.log(`key       found (ZERNIO_API_KEY)`)
+    console.log(`profile   ${p.name} (${p._id})${p.timezone ? ` · ${p.timezone}` : ''}`)
+    for (const pf of PLATFORMS) {
+      const ofP = out.accounts.filter((a) => a.platform === pf)
+      console.log(
+        `${pf.padEnd(10)}${ofP.length ? ofP.map((a) => `${a.name} (${a.id})${a.active ? '' : ' needs reconnecting'}`).join(', ') : 'not connected'}`
+      )
+    }
+    console.log(
+      `queue     ${slot?.nextSlot ? `next free slot ${slot.nextSlot} (${slot.timezone})` : 'no queue slots (plan --queue needs them; use --at instead)'}`
+    )
+    warnings.forEach((w) => console.warn('warning: ' + w))
+  }
+} else if (cmd === 'plan') {
+  needW()
+  needKey()
+  const style = readJson(join(W, 'style.json'), {})
+  const yt = readJson(join(W, 'youtube.json'), null)
+  if (!yt) stop(`no youtube.json in ${W}: package the video first (SKILL.md §6)`)
+  const prev = loadPub()
+  // the long video already with Zernio (or uploaded by hand: --after <url>): keep it as it is and (re-)plan only
+  // the Shorts (\`cancel --long\` to redo a Zernio one)
+  const after = flag('--after', null)
+  if (after && !ytUrl(after)) stop(`--after wants the long video's YouTube URL, got ${after}`)
+  let kept = prev?.long?.postId || prev?.long?.manual ? prev.long : null
+  if (after && prev?.long?.postId)
+    stop(
+      `the long video is already with Zernio (post ${prev.long.postId}): --after is for one uploaded by hand`
+    )
+  const p = await profile(prev?.profileId)
+  const accts = pickAccounts(await accounts(p._id))
+  if (!accts.youtube)
+    stop('no YouTube channel connected to this Zernio profile: connect it in Zernio first')
+  const tz =
+    (kept && prev.timezone) ||
+    flag('--tz', null) ||
+    p.timezone ||
+    envGet('ZERNIO_TIMEZONE') ||
+    Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (!validTz(tz)) stop(`"${tz}" isn't a timezone (use an IANA name such as Europe/Madrid)`)
+  if (after) {
+    const at = partsIn(Date.now(), tz)
+    kept = {
+      folder: '.',
+      mode: 'manual',
+      manual: true,
+      date: at.date,
+      time: at.time,
+      tz,
+      visibility: 'public',
+      title: yt.title,
+      accounts: { youtube: accts.youtube._id },
+      channel: who(accts.youtube),
+      postId: null,
+      status: 'published',
+      urls: { youtube: after }
+    }
+  }
+  const keepLong = !!kept
+  const mode = keepLong ? kept.mode : has('--now') ? 'now' : has('--queue') ? 'queue' : 'at'
+  const now = Date.now()
+  let date = null
+  let time = null
+  if (keepLong) {
+    date = kept.date
+    time = kept.time
+  } else if (mode === 'at') {
+    const m = String(flag('--at', '')).match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})$/)
+    if (!m)
+      stop('when does the long video go public? --at "YYYY-MM-DD HH:mm" (or --queue, or --now)')
+    ;[, date, time] = m
+    if (utcMs(date, time, tz) < now + 20 * 60000)
+      stop(`${human(date, time, tz)} is in the past or under 20 minutes away: pick a later time`)
+  } else if (mode === 'queue') {
+    const r = await api('GET', `/queue/next-slot?profileId=${encodeURIComponent(p._id)}`)
+    if (!r.ok) stop('the Zernio profile has no free queue slot: set slots in Zernio, or use --at')
+    const at = partsIn(Date.parse(r.data.nextSlot), tz)
+    date = at.date
+    time = at.time
+    warn(
+      `the queue's next slot is ${human(date, time, tz)} now; Zernio assigns the real one when the post is created`
+    )
+  } else {
+    const at = partsIn(now, tz)
+    date = at.date
+    time = at.time
+  }
+  const visibility = keepLong ? kept.visibility : flag('--visibility', 'public')
+  if (!['public', 'private', 'unlisted'].includes(visibility))
+    stop(`--visibility is public, private or unlisted, got ${visibility}`)
+
+  // the long video: files, metadata, Zernio's limits
+  const problems = []
+  const video = join(W, 'out', 'video.mp4')
+  if (!keepLong && !existsSync(video))
+    problems.push('no out/video.mp4: render the video first (SKILL.md §5)')
+  const thumbs = yt.thumbnails || []
+  const letter = flag('--thumb', null)
+  const thumb = letter ? thumbs.find((t) => t.includes(`thumb-${letter}.`)) : thumbs[0]
+  if (letter && !thumb) problems.push(`no thumbnail ${letter} in youtube.json's thumbnails`)
+  if (!keepLong) {
+    if (thumb && !existsSync(join(W, thumb))) problems.push(`${thumb} doesn't exist`)
+    problems.push(...metaProblems(W, false).map((x) => `youtube.json: ${x}`))
+    if (String(yt.title || '').length > 100) problems.push('the title is over 100 characters')
+  }
+  const secs = !keepLong && existsSync(video) ? duration(video) : null
+  if (secs && secs > 15 * 60)
+    warn(
+      `the video is ${Math.round(secs / 60)} min: YouTube only takes videos over 15 min from a verified channel (youtube.com/verify, once)`
+    )
+  if (!keepLong && thumbs.length > 1)
+    warn(
+      `Zernio sets one thumbnail (${thumb || thumbs[0]}); Test & compare with ${thumbs.map((t) => basename(t, '.png').replace('thumb-', '')).join('/')} is still done in Studio`
+    )
+
+  // the Shorts
+  // subtitles: their own setting (off by default), for the long video and the Shorts alike
+  const wantSubs = has('--subtitles')
+    ? true
+    : has('--no-subtitles')
+      ? false
+      : style.uploadSubtitles === true
+  const longSubs =
+    !keepLong && wantSubs
+      ? subtitleTrack(
+          W,
+          yt.captions || 'out/video.srt',
+          yt.language || style.language,
+          'long video',
+          problems
+        )
+      : null
+  const offsets = parseOffsets(flag('--shorts', style.shortsSchedule || '+2d,+4d,+6d'))
+  const shortsTime = flag('--shorts-time', null)
+  if (shortsTime && !/^\d{2}:\d{2}$/.test(shortsTime)) stop('--shorts-time is HH:mm')
+  const dirs = shortDirs(W)
+  const shorts = []
+  dirs.forEach((dir, i) => {
+    const sy = readJson(join(dir, 'youtube.json'), {})
+    const rel = relative(W, dir)
+    const done = prev?.shorts?.find((x) => x.folder === rel && x.postId)
+    if (done) {
+      shorts.push(done)
+      return
+    }
+    const mp4 = join(dir, 'out', 'short.mp4')
+    const skip = []
+    const accountsFor = {}
+    if (!existsSync(mp4)) {
+      warn(`${rel}: no out/short.mp4 yet, left out`)
+      return
+    }
+    const off = offsets[i] || offsets[offsets.length - 1]
+    if (!offsets[i]) warn(`${rel}: more Shorts than offsets; it reuses ${off.label}`)
+    const sp = metaProblems(dir, !ytUrl(sy.longVideo))
+    problems.push(...sp.map((x) => `${rel}/youtube.json: ${x}`))
+    const cover = sy.cover || 'cover/cover.png'
+    const coverOk = existsSync(join(dir, cover))
+    if (!coverOk) warn(`${rel}: no ${cover}: the platforms pick a frame`)
+    const secsS = duration(mp4)
+    const size = statSync(mp4).size
+    for (const pf of PLATFORMS) {
+      const a = accts[pf]
+      if (!a) {
+        skip.push(`${pf}: not connected`)
+        continue
+      }
+      if (pf !== 'youtube' && !String(sy[pf]?.caption || '').trim()) {
+        skip.push(`${pf}: no ${pf}.caption in youtube.json`)
+        continue
+      }
+      if (pf === 'youtube' && secsS && secsS > 180) {
+        skip.push('youtube: over 3 min, so not a Short')
+        continue
+      }
+      if (pf === 'instagram' && visibility !== 'public') {
+        skip.push('instagram: no private Reels')
+        continue
+      }
+      if (pf === 'instagram' && size > 300 * 1048576) {
+        skip.push('instagram: over 300 MB')
+        continue
+      }
+      if (pf === 'tiktok' && secsS && secsS > 600) {
+        skip.push('tiktok: over 10 min')
+        continue
+      }
+      accountsFor[pf] = a._id
+    }
+    if (!Object.keys(accountsFor).length)
+      warn(`${rel}: no platform to post to (${skip.join('; ')})`)
+    shorts.push({
+      n: i + 1,
+      folder: rel,
+      title: sy.title,
+      offset: off.label,
+      days: off.days,
+      time: off.time || shortsTime,
+      cover: coverOk ? cover : null,
+      subtitles:
+        wantSubs && accountsFor.youtube
+          ? subtitleTrack(
+              dir,
+              sy.captions || 'out/short.srt',
+              sy.language || style.language,
+              rel,
+              problems
+            )
+          : null,
+      accounts: accountsFor,
+      skipped: skip,
+      postId: null
+    })
+  })
+  if (!dirs.length)
+    warn('no Shorts yet (§9): `zernio.mjs plan` again once they are made, then `shorts`')
+
+  if (problems.length) {
+    warnings.forEach((w) => console.warn('warning: ' + w))
+    problems.forEach((x) => console.error('PROBLEM: ' + x))
+    process.exit(2)
+  }
+  const pub = {
+    version: 1,
+    via: 'zernio',
+    profileId: p._id,
+    profileName: p.name,
+    timezone: tz,
+    long: keepLong
+      ? kept
+      : {
+          folder: '.',
+          mode,
+          date,
+          time,
+          tz,
+          visibility,
+          title: yt.title,
+          thumbnail: thumb || null,
+          subtitles: longSubs,
+          playlistId: flag('--playlist', null),
+          firstComment: !has('--no-first-comment'),
+          accounts: { youtube: accts.youtube._id },
+          channel: who(accts.youtube),
+          postId: null,
+          status: null,
+          urls: {}
+        },
+    shorts,
+    uploads: prev?.uploads || {},
+    plannedAt: new Date().toISOString()
+  }
+  savePub(pub)
+  if (JSON_OUT) {
+    console.log(JSON.stringify({ ...pub, uploads: undefined, warnings }, null, 2))
+    process.exit(0)
+  }
+  const L = pub.long
+  console.log(
+    `wrote ${relative(process.cwd(), PUB()).startsWith('..') ? PUB() : relative(process.cwd(), PUB())}\n`
+  )
+  console.log(`Zernio profile  ${p.name} · timezone ${tz}`)
+  if (keepLong)
+    console.log(
+      L.manual
+        ? `long video      uploaded by hand: ${L.urls.youtube} (the Shorts count from ${human(date, time, tz)})`
+        : `long video      already with Zernio (post ${L.postId}, ${L.status}) · ${human(date, time, tz)}`
+    )
+  else
+    console.log(
+      `long video      ${mode === 'now' ? 'now' : mode === 'queue' ? `next queue slot (≈ ${human(date, time, tz)})` : human(date, time, tz)} · ${visibility} · YouTube ${L.channel}`
+    )
+  console.log(`                "${yt.title}"`)
+  if (!L.manual)
+    console.log(
+      `                thumbnail ${thumb || '—'} · ${secs ? `${Math.round(secs / 60)} min · ` : ''}${existsSync(video) ? mb(statSync(video).size) : ''}${L.playlistId ? ` · playlist ${L.playlistId}` : ''}`
+    )
+  if (!L.manual)
+    console.log(
+      `                first comment: ${L.firstComment && yt.pinnedComment ? `"${yt.pinnedComment}" (posted, not pinned: pin it in Studio)` : 'none'}`
+    )
+  if (!keepLong)
+    console.log(
+      `                subtitles: ${L.subtitles ? `${L.subtitles.file} (${L.subtitles.language})` : wantSubs ? '—' : 'not uploaded (uploadSubtitles is off; --subtitles turns it on)'}`
+    )
+  if (!keepLong)
+    console.log(
+      `                AI disclosure (altered or synthetic content): ${aiDisclosure(W, yt) ? 'yes' : 'no'}`
+    )
+  for (const s of shorts) {
+    const at = `+${s.days}d after the long video${s.time ? ` at ${s.time}` : ''}`
+    const to = Object.keys(s.accounts)
+    console.log(
+      `Short ${s.n}         ${at} → ${to.length ? to.join(' + ') : 'nowhere'} · "${s.title}"${s.subtitles ? ` · subtitles ${s.subtitles.language} (YouTube)` : ''}${s.skipped.length ? `\n                skipped: ${s.skipped.join('; ')}` : ''}`
+    )
+  }
+  console.log(
+    `\nNot done by Zernio (still in Studio): ${L.subtitles || L.manual ? '' : 'subtitles (out/video.srt), '}the end screen, Test & compare, pinning the comment, the Shorts' Related video.`
+  )
+  warnings.forEach((w) => console.warn('warning: ' + w))
+  console.log(
+    '\nNext: show this to the user and ask; on yes: zernio.mjs long $W --confirm (then shorts $W --confirm).'
+  )
+} else if (cmd === 'long') {
+  needW()
+  needConfirm()
+  const pub = loadPub()
+  if (!pub) stop('no publish.json: run `zernio.mjs plan` first')
+  const L = pub.long
+  if (L.postId && !has('--force'))
+    stop(
+      `the long video is already with Zernio (post ${L.postId}, ${L.status}): \`check\` shows where it is`
+    )
+  if (L.mode === 'at' && utcMs(L.date, L.time, pub.timezone) < Date.now() + 10 * 60000)
+    stop(
+      `the planned time ${human(L.date, L.time, pub.timezone)} has passed: plan again with a new --at`
+    )
+  const yt = readJson(join(W, 'youtube.json'), null)
+  const videoUrl = await upload(pub, join(W, 'out', 'video.mp4'))
+  const thumbUrl = L.thumbnail ? await upload(pub, join(W, L.thumbnail)) : null
+  const subsUrl = L.subtitles ? await upload(pub, join(W, L.subtitles.file)) : null
+  const body = longBody(pub, yt, videoUrl, thumbUrl, subsUrl)
+  if (DRY) {
+    console.log(JSON.stringify(body, null, 2))
+    process.exit(0)
+  }
+  const res = await api('POST', '/posts', body, { retry: false })
+  if (!res.ok && res.status !== 207 && res.status !== 409) fail('create the long-video post', res)
+  record(L, res)
+  if (res.status === 409)
+    warn(`Zernio already had this exact post (${L.postId}): recorded it instead of posting twice`)
+  savePub(pub)
+  console.log(
+    `long video: post ${L.postId} · ${L.status}${L.mode !== 'now' ? ` · goes public ${human(L.date, L.time, pub.timezone)}` : ''}`
+  )
+  // YouTube's URL exists once Zernio has uploaded the video (early, as private, for a scheduled one)
+  const wait = Number(flag('--wait', 90))
+  for (let t = 0; !L.urls.youtube && L.postId && t < wait; t += 10) {
+    await sleep(10000)
+    const g = await api('GET', `/posts/${L.postId}`)
+    if (g.ok) record(L, { status: 200, data: g.data })
+    const errs = g.ok ? errorsOf(g.data.post || {}) : []
+    if (errs.length)
+      stop(
+        `Zernio couldn't post the long video: ${errs.join('; ')} (fix it, then: retry in Zernio or cancel and plan again)`
+      )
+  }
+  savePub(pub)
+  console.log(
+    L.urls.youtube
+      ? `YouTube URL: ${L.urls.youtube}`
+      : `YouTube's URL isn't there yet (Zernio uploads it before the release time): the Shorts can still be scheduled; \`check\` links it later`
+  )
+  for (const w of L.zernioWarnings || []) warn(`Zernio: ${w}`)
+  for (const [pf, st] of Object.entries(L.platformStatus || {}))
+    if (/fail/.test(String(st))) console.error(`PROBLEM: ${pf}: ${st}`)
+  warnings.forEach((w) => console.warn('warning: ' + w))
+} else if (cmd === 'shorts') {
+  needW()
+  needConfirm()
+  const pub = loadPub()
+  if (!pub) stop('no publish.json: run `zernio.mjs plan` first')
+  const L = pub.long
+  const after = flag('--after', null)
+  if (after && !ytUrl(after)) stop(`--after wants the long video's YouTube URL, got ${after}`)
+  if (!L.postId && !after && !L.manual)
+    stop(
+      "the long video isn't with Zernio: schedule it first (`long`), or pass --after <its YouTube URL> if it went up by hand"
+    )
+  if (L.postId && !L.urls.youtube) {
+    const g = await api('GET', `/posts/${L.postId}`)
+    if (g.ok) record(L, { status: 200, data: g.data })
+  }
+  const url = after || L.urls.youtube || null
+  // the base: the long video's release time, or (uploaded by hand, live now) today
+  const base = after ? partsIn(Date.now(), pub.timezone) : { date: L.date, time: L.time }
+  if (!base.date)
+    stop("the long video's release time isn't known yet: run `check`, then `shorts` again")
+  if (!pub.shorts.length) stop('no Shorts in publish.json: make them (§9), then `plan` again')
+  const created = []
+  for (const s of pub.shorts) {
+    if (s.postId && !has('--force')) {
+      console.log(`Short ${s.n}: already with Zernio (post ${s.postId}, ${s.status}), skipped`)
+      continue
+    }
+    if (!Object.keys(s.accounts).length) continue
+    s.date = addDays(base.date, s.days)
+    s.time = s.time || base.time
+    s.mode = 'at'
+    s.tz = pub.timezone
+    if (utcMs(s.date, s.time, pub.timezone) < Date.now() + 10 * 60000)
+      stop(
+        `Short ${s.n} would go out at ${human(s.date, s.time, pub.timezone)}, which has passed: plan again with later --shorts offsets`
+      )
+    const dir = join(W, s.folder)
+    const yt = readJson(join(dir, 'youtube.json'), {})
+    if (url) linkShort(dir, yt, url)
+    const videoUrl = await upload(pub, join(dir, 'out', 'short.mp4'))
+    const coverUrl = s.cover ? await upload(pub, join(dir, s.cover)) : null
+    const subsUrl = s.subtitles ? await upload(pub, join(dir, s.subtitles.file)) : null
+    const body = shortBody(pub, s, yt, videoUrl, coverUrl, url, subsUrl)
+    if (DRY) {
+      console.log(`Short ${s.n}:\n` + JSON.stringify(body, null, 2))
+      continue
+    }
+    const res = await api('POST', '/posts', body, { retry: false })
+    if (!res.ok && res.status !== 207 && res.status !== 409) fail(`create Short ${s.n}'s post`, res)
+    record(s, res)
+    s.linked = !!url
+    savePub(pub)
+    created.push(s)
+    console.log(
+      `Short ${s.n}: post ${s.postId} · ${s.status} · ${human(s.date, s.time, pub.timezone)} → ${Object.keys(s.accounts).join(' + ')}`
+    )
+    for (const w of s.zernioWarnings || []) warn(`Short ${s.n}, Zernio: ${w}`)
+    for (const [pf, st] of Object.entries(s.platformStatus || {}))
+      if (/fail/.test(String(st))) console.error(`PROBLEM: Short ${s.n} ${pf}: ${st}`)
+  }
+  if (after) {
+    L.urls.youtube ||= after
+    L.manual = true
+  }
+  savePub(pub)
+  if (!DRY && created.length && !url)
+    console.log(
+      "The long video's URL isn't known yet: the Shorts' YouTube descriptions get it from `check` once it is."
+    )
+  warnings.forEach((w) => console.warn('warning: ' + w))
+} else if (cmd === 'check') {
+  needW()
+  const pub = loadPub()
+  if (!pub) stop('no publish.json here: nothing was planned with Zernio')
+  const items = [pub.long, ...pub.shorts]
+  for (const it of items) {
+    if (!it.postId) continue
+    const g = await api('GET', `/posts/${it.postId}`)
+    if (g.status === 404) {
+      it.status = 'deleted'
+      continue
+    }
+    if (!g.ok) fail(`read post ${it.postId}`, g)
+    record(it, { status: 200, data: g.data })
+    it.errors = errorsOf(g.data.post || {})
+  }
+  const url = pub.long.urls?.youtube || null
+  // link the long video from the Shorts once it exists
+  if (url)
+    for (const s of pub.shorts) {
+      const dir = join(W, s.folder)
+      const yt = readJson(join(dir, 'youtube.json'), {})
+      linkShort(dir, yt, url)
+      if (s.postId && !s.linked && s.platformStatus?.youtube === 'published') {
+        const desc = shortDescription(readJson(join(dir, 'youtube.json'), {}), url)
+        const r = await api(
+          'POST',
+          `/posts/${s.postId}/edit`,
+          { platform: 'youtube', content: desc },
+          { retry: false }
+        )
+        if (r.ok) s.linked = true
+        else
+          warn(
+            `Short ${s.n}: couldn't add the long video's link to its YouTube description (HTTP ${r.status}): add it in Studio`
+          )
+      }
+    }
+  savePub(pub)
+  const row = (label, it) => ({
+    label,
+    when: it.date ? human(it.date, it.time, pub.timezone) : '—',
+    status: it.status || 'not posted',
+    urls: it.urls || {},
+    errors: it.errors || []
+  })
+  const rows = [row('long video', pub.long), ...pub.shorts.map((s) => row(`Short ${s.n}`, s))]
+  const live = pub.long.status === 'published' || pub.long.manual
+  const topic = {
+    status: live ? 'published' : pub.long.postId ? 'scheduled' : null,
+    youtube_url: url,
+    related_links: pub.shorts.flatMap((s) => Object.values(s.urls || {})).join(';')
+  }
+  if (JSON_OUT) console.log(JSON.stringify({ rows, topic, warnings }, null, 2))
+  else {
+    for (const r of rows) {
+      console.log(`${r.label.padEnd(11)} ${r.status.padEnd(10)} ${r.when}`)
+      for (const [pf, u] of Object.entries(r.urls)) console.log(`${''.padEnd(12)}${pf}: ${u}`)
+      for (const e of r.errors) console.error(`PROBLEM: ${r.label} ${e}`)
+    }
+    if (topic.status)
+      console.log(
+        `\ntopic bank: status ${topic.status}${url ? ` · youtube_url ${url}` : ''}${topic.related_links ? ` · related_links ${topic.related_links}` : ''}`
+      )
+    warnings.forEach((w) => console.warn('warning: ' + w))
+  }
+  if (rows.some((r) => r.errors.length)) process.exit(2)
+} else if (cmd === 'cancel') {
+  needW()
+  needConfirm()
+  const pub = loadPub()
+  if (!pub) stop('no publish.json here')
+  const n = flag('--short', null)
+  const items = has('--long')
+    ? [pub.long]
+    : n
+      ? pub.shorts.filter((s) => String(s.n) === n)
+      : [pub.long, ...pub.shorts]
+  for (const it of items) {
+    if (!it.postId) continue
+    if (it.status === 'published' || it.status === 'partial') {
+      warn(
+        `${it === pub.long ? 'the long video' : `Short ${it.n}`} is already out: delete it on the platform instead`
+      )
+      continue
+    }
+    if (DRY) {
+      console.log(`would delete post ${it.postId}`)
+      continue
+    }
+    const r = await api('DELETE', `/posts/${it.postId}`)
+    if (!r.ok && r.status !== 404) fail(`delete post ${it.postId}`, r)
+    console.log(`deleted post ${it.postId} (${it === pub.long ? 'long video' : `Short ${it.n}`})`)
+    Object.assign(it, { postId: null, status: null, platformStatus: {}, urls: {}, linked: false })
+  }
+  savePub(pub)
+  warnings.forEach((w) => console.warn('warning: ' + w))
+} else {
+  console.error(
+    'usage: zernio.mjs status | plan <$W> (--at "YYYY-MM-DD HH:mm" | --queue | --now) | long <$W> --confirm |\n' +
+      '       shorts <$W> --confirm [--after <url>] | check <$W> | cancel <$W> --confirm  (header comment: every flag)'
+  )
+  process.exit(1)
+}
+
+/** Writes the long video's URL into a Short's youtube.json (longVideo and the description's placeholder). */
+function linkShort(dir, yt, url) {
+  if (yt.longVideo === url) return
+  const next = { ...yt, description: shortDescription(yt, url), longVideo: url }
+  writeJson(join(dir, 'youtube.json'), next)
+  Object.assign(yt, next)
+}

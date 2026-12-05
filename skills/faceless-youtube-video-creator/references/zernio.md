@@ -1,0 +1,73 @@
+# Publishing with Zernio (optional)
+
+[Zernio](https://zernio.com) (formerly Late) is a scheduling API for social networks. With `"publish": "zernio"` in `style.json` and a `ZERNIO_API_KEY`, the skill schedules the finished long video on YouTube, then its Shorts on YouTube Shorts, TikTok and Instagram Reels, a few days apart. Without them, nothing changes: the skill tells the user how to publish by hand (SKILL.md §8, §9).
+
+Nothing is ever posted without the user's yes to that exact plan, **in every autonomy mode, autopilot included**. `zernio.mjs long` and `shorts` refuse to run without `--confirm`.
+
+## Setup (once)
+
+1. Create a Zernio account, then a profile, and connect the channels in Zernio's dashboard: the YouTube channel (required), plus TikTok and Instagram (optional; a Short goes only to the accounts that are connected). One profile holds one YouTube channel. A second channel (another language) needs a second profile.
+2. Zernio › Settings › API keys: create a key. Put it in `ZERNIO_API_KEY`: the environment, or the project's `.env` (next to `faceless-youtube.config.json`). Never print it or commit it.
+3. Several profiles: set `ZERNIO_PROFILE_ID`, or `integrations.zernio.profileId` in `faceless-youtube.config.json` when there is one, or pass `--profile`. With a single profile (or a default one), it's picked by itself.
+4. Optional: queue slots in Zernio (days and times the channel publishes). `plan --queue` then takes the next free slot.
+5. Check: `node scripts/zernio.mjs status` (the profile, the connected accounts, the next queue slot).
+6. In the settings summary, `--set publish=zernio` (and `--set uploadSubtitles=true` to send the subtitles too). A profile or "same as last time" carries them, along with `shortsSchedule`.
+
+Cost: Zernio bills per connected account, not per post. The first accounts are free; see zernio.com/pricing. Uploading and scheduling cost nothing extra.
+
+## The flow
+
+```
+§8b  plan $W --at "…" ──▶ show it, ask ──▶ long $W --confirm      (long video scheduled, URL when Zernio uploads it)
+§9b  plan $W (again, Shorts made) ──▶ show, ask ──▶ shorts $W --confirm   (each at the long video's time + offset)
+later  check $W  (statuses, URLs; links the long video from the Shorts; topic bank values)
+```
+
+- **When:** `--at "YYYY-MM-DD HH:mm"` in the profile's timezone (or `--tz`), `--queue` (the next free slot) or `--now`. Public by default; Zernio uploads a scheduled video early, as private, and YouTube releases it at that time.
+- **The Shorts:** `shortsSchedule` (`"+2d,+4d,+6d"`, or `"+2d@19:00"` for another clock time) counts from the long video's release. A long video uploaded by hand: `plan $W --after <its URL>`, then `shorts $W --confirm`. The offsets then count from now.
+- **The long video's link in the Shorts:** a Short's `youtube.json` keeps its placeholder (`"longVideo": "[URL of the long video]"`, the same text in the description) until the URL exists. `shorts` writes the URL in when it already exists (Zernio has uploaded the long video). Otherwise the Short goes out without that line, and `check` adds the link to its YouTube description once both are up.
+- **Subtitles (optional, `uploadSubtitles`, off by default):** each video's subtitle file (`youtube.json` › `captions`: `out/video.srt`, a Short's `out/short.srt`) is uploaded and attached as `mediaItems[0].subtitles: [{url, language}]`, in `youtube.json`'s `language`. YouTube gets the track; TikTok and Instagram ignore it (Zernio warns, and the Shorts have their captions burned in anyway). `--subtitles` / `--no-subtitles` override the setting for one `plan`. Zernio rejects a file over 1 MB or with no timed cues (`INVALID_SUBTITLES`); `plan` checks both first. If YouTube refuses the track at publish time, the video still goes out, without it.
+- **Safe to re-run:** `publish.json` keeps every post id. A post already with Zernio is never created twice. `plan` after the long video is scheduled re-plans only the Shorts. `cancel` deletes posts that haven't gone out yet.
+
+## What each field becomes
+
+| Zernio                                             | Long video                                                                                                             | Short                                                                                       |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `content` (YouTube description)                    | `youtube.json` › `description`                                                                                         | `description` with the long video's URL                                                     |
+| YouTube `title`                                    | `title` (≤ 100)                                                                                                        | `title` (≤ 70, `#Shorts` in title or description)                                           |
+| YouTube `visibility`                               | `public` (or `--visibility`)                                                                                           | same as the long video                                                                      |
+| `categoryId`, `madeForKids`                        | the same fields                                                                                                        | the same fields                                                                             |
+| `containsSyntheticMedia` (YouTube's AI disclosure) | `true` whenever the video uses AI (an AI voiceover or generated illustrations); `plan` refuses `false` on such a video | the same rule                                                                               |
+| `tags`                                             | `tags` (≤ 500 characters together)                                                                                     | `tags`                                                                                      |
+| `mediaItems[0].thumbnail`                          | the first of `thumbnails` (`--thumb B` for another)                                                                    | `cover` (also TikTok's and Instagram's cover)                                               |
+| YouTube `firstComment`                             | `pinnedComment` (posted, **not pinned**)                                                                               | none                                                                                        |
+| YouTube `playlistId`                               | `--playlist <id>`                                                                                                      | none                                                                                        |
+| `mediaItems[0].subtitles` (with `uploadSubtitles`) | `captions` (`out/video.srt`) in `language`                                                                             | `captions` (`out/short.srt`), YouTube only                                                  |
+| TikTok caption · AI label                          | none                                                                                                                   | `tiktok.caption` · `tiktok.aiLabel` (`video_made_with_ai`), public, comments/duet/stitch on |
+| Instagram caption · AI label                       | none                                                                                                                   | `instagram.caption` · `instagram.aiLabel` (`isAiGenerated`), shared to the feed             |
+
+A platform is skipped (and `plan` says why) when its account isn't connected, the Short has no caption for it, the file breaks its limits, or the post is private (Instagram has no private Reels).
+
+## Limits `plan` checks
+
+- YouTube: unverified channels take videos up to 15 min (`plan` warns; verify once at youtube.com/verify). Titles ≤ 100, tags ≤ 500 characters, thumbnail ≤ 2 MB (YouTube's limit, checked by `youtube-meta.mjs`), uploads ≤ 5 GB. A Short is a vertical video of 3 min or less; there's no flag.
+- TikTok: 3 s to 10 min, 9:16, ≤ 4 GB. Instagram Reels: 3 s to 15 min, ≤ 300 MB.
+
+## Still done by hand (Zernio can't)
+
+- Upload `out/video.srt` as subtitles (Studio › Subtitles), unless `uploadSubtitles` is on.
+- Turn on the end screen (Studio › Editor › End screen).
+- Test & compare with A/B(/C). Zernio sets one thumbnail; add the others in Studio once the video is uploaded.
+- Pin the first comment (the comment's ⋮ › Pin).
+- Set each Short's Related video to the long video. No API sets it.
+
+## Errors
+
+`PROBLEM:` lines say what to do. The common ones:
+
+- 401: the key was rejected; replace it.
+- 402: no balance in Zernio.
+- 429: rate-limited or in a publishing cooldown; wait a few minutes.
+- A platform `failed` in `check`: Zernio's error message for that platform (an expired connection, a rejected video). Fix it, then retry the post in Zernio's dashboard, or `cancel` and plan again.
+
+If the Zernio MCP is connected in the session, it's fine for looking things up (a post's status, rescheduling, a cancelled post). Posts are always created with `zernio.mjs`, so the payload comes from `youtube.json` and the ids land in `publish.json`.

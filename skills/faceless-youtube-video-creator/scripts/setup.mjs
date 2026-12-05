@@ -59,14 +59,19 @@ const readProfiles = () =>
   config ? rawConfig.profiles || {} : existsSync(profilesFile) ? readJson(profilesFile) : {}
 
 // API keys, never printed: the open-source copy reads them with env.mjs, the internal one with tts-setup.mjs
+const KEY_NAMES = {
+  openai: 'OPENAI_API_KEY',
+  elevenlabs: 'ELEVENLABS_API_KEY',
+  zernio: 'ZERNIO_API_KEY'
+}
 let hasKey = () => false
 try {
   const E = await import('./env.mjs')
-  hasKey = (p) => !!E.env(p === 'openai' ? 'OPENAI_API_KEY' : 'ELEVENLABS_API_KEY', W || undefined)
+  hasKey = (p) => !!E.env(KEY_NAMES[p], W || undefined)
 } catch {
   try {
     const T = await import('./tts-setup.mjs')
-    hasKey = (p) => !!T.apiKey(p)
+    hasKey = (p) => !!T.envKey(KEY_NAMES[p])
   } catch {}
 }
 
@@ -84,7 +89,10 @@ const BASE = {
   animate: 'auto',
   imageMode: 'day',
   generatedThumbs: null, // on when an OpenAI key is found: a generated variant C (long video) and cover C (Shorts)
-  autonomy: 'checkpoints'
+  autonomy: 'checkpoints',
+  publish: 'manual', // or zernio: schedules the video and its Shorts through Zernio after the user confirms (§8b)
+  shortsSchedule: '+2d,+4d,+6d', // with zernio: each Short goes out this long after the long video
+  uploadSubtitles: false // with zernio: the subtitle file goes to YouTube as a caption track (long video and Shorts)
 }
 // what a profile or "same as last time" carries over; the rest (characters, setup, a one-off format) is per video
 const DROP = ['characters', 'setup', 'format', 'presetDir']
@@ -92,6 +100,7 @@ const MINUTES_BY_LEVEL = { 0: 8, 1: 8, 2: 10, 3: 15, 4: 15, 5: 20 }
 const VOICE_BY_LANG = { en: 'af_heart', es: 'ef_dora' }
 const AUTONOMY = ['checkpoints', 'autopilot', 'hands-on']
 const OWNERS = ['own', 'third-party']
+const PUBLISH = ['manual', 'zernio']
 
 function lastVideo() {
   if (!workspace || !existsSync(workspace)) return null
@@ -273,6 +282,30 @@ function merge() {
     stop(`imageMode must be day or dark, got ${settings.imageMode}`)
   if (!AUTONOMY.includes(settings.autonomy))
     stop(`autonomy must be ${AUTONOMY.join(', ')}, got ${settings.autonomy}`)
+  if (!PUBLISH.includes(settings.publish))
+    stop(`publish must be ${PUBLISH.join(' or ')}, got ${settings.publish}`)
+  if (
+    !/^\+\d{1,2}d(@\d{2}:\d{2})?(,\s*\+\d{1,2}d(@\d{2}:\d{2})?)*$/.test(
+      String(settings.shortsSchedule)
+    )
+  )
+    stop(
+      `shortsSchedule is offsets after the long video like "+2d,+4d,+6d" (or "+2d@19:00"), got ${settings.shortsSchedule}`
+    )
+  if (typeof settings.uploadSubtitles !== 'boolean')
+    stop(`uploadSubtitles must be true or false, got ${settings.uploadSubtitles}`)
+  if (settings.uploadSubtitles && settings.publish !== 'zernio')
+    notes.push(
+      'uploadSubtitles only applies with publish: zernio; publishing by hand, upload out/video.srt in Studio'
+    )
+  if (settings.publish === 'zernio' && !hasKey('zernio'))
+    notes.push(
+      'publish: zernio needs a ZERNIO_API_KEY, and none was found: add it, or publish by hand (publish=manual)'
+    )
+  else if (settings.publish === 'manual' && source.publish === 'default' && hasKey('zernio'))
+    notes.push(
+      'a Zernio key is there: --set publish=zernio schedules the video and its Shorts (YouTube, TikTok, Instagram) once you approve them'
+    )
   if (settings.sourceOwner !== undefined && !OWNERS.includes(settings.sourceOwner))
     stop(`sourceOwner must be ${OWNERS.join(' or ')}, got ${settings.sourceOwner}`)
   if (settings.source && !settings.sourceOwner) {
@@ -357,6 +390,10 @@ function estimate(s) {
     s.minutes * (0.45 + (s.pace >= 3 ? 0.3 : 0) + (s.animate === 'auto' ? 0.7 : 0))
   )
   lines.push(`render: ≈ 1 min for the 30 s preview, ≈ ${renderMin} min for the whole video`)
+  if (s.publish === 'zernio')
+    lines.push(
+      `publishing: scheduled with Zernio after you approve each post (Shorts ${s.shortsSchedule} after the long video); Zernio bills per connected account`
+    )
   return lines
 }
 
@@ -378,10 +415,17 @@ const LABELS = {
   animate: 'animations',
   imageMode: 'pictures',
   generatedThumbs: 'AI thumbnail (C)',
-  autonomy: 'autonomy'
+  autonomy: 'autonomy',
+  publish: 'publish',
+  shortsSchedule: 'Shorts go out',
+  uploadSubtitles: 'upload subtitles'
 }
 function show({ settings, source, notes }) {
-  const rows = Object.keys(LABELS).filter((k) => settings[k] !== undefined)
+  const rows = Object.keys(LABELS).filter(
+    (k) =>
+      settings[k] !== undefined &&
+      (!['shortsSchedule', 'uploadSubtitles'].includes(k) || settings.publish === 'zernio')
+  )
   const pad = Math.max(...rows.map((k) => LABELS[k].length)) + 2
   for (const k of rows) {
     let v = settings[k]

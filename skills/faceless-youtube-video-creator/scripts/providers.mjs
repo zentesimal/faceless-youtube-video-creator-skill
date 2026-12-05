@@ -105,9 +105,25 @@ async function checkElevenLabs(key) {
   return { account: { use: 'ElevenLabs voices', ok: r.ok, status: r.status, hint } }
 }
 
+async function checkZernio(key) {
+  const api = (env('ZERNIO_API_URL', start) || 'https://zernio.com/api/v1').replace(/\/$/, '')
+  const r = await call(`${api}/profiles`, { headers: { Authorization: `Bearer ${key}` } })
+  const hint = r.ok
+    ? ''
+    : r.status === 401
+      ? 'the key was rejected: create a new one in Zernio › Settings › API keys and replace ZERNIO_API_KEY'
+      : r.status
+        ? r.err?.message || r.body?.error || `HTTP ${r.status}`
+        : unreachable(new URL(api).host)
+  return {
+    profiles: { use: 'scheduling with Zernio (publish: zernio)', ok: r.ok, status: r.status, hint }
+  }
+}
+
 const PROVIDERS = {
   openai: { key: 'OPENAI_API_KEY', check: checkOpenAI },
-  elevenlabs: { key: 'ELEVENLABS_API_KEY', check: checkElevenLabs }
+  elevenlabs: { key: 'ELEVENLABS_API_KEY', check: checkElevenLabs },
+  zernio: { key: 'ZERNIO_API_KEY', check: checkZernio }
 }
 const report = {
   envFile: envFile(start).path,

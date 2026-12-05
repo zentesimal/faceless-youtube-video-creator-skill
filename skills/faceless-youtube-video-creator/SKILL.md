@@ -27,7 +27,9 @@ description: >-
   your feedback until you approve them; once
   the video is approved, makes 3 vertical YouTube Shorts from it (re-rendered
   at 1080×1920 in the same look and voice, with burned-in captions), each with
-  a click-driving cover image (two angles, plus a generated C with an OpenAI key; you pick one). Renders the first 30 seconds as a preview to
+  a click-driving cover image (two angles, plus a generated C with an OpenAI key; you pick one). Optionally,
+  with a Zernio key and your yes to each plan, schedules the video and then its Shorts on YouTube, TikTok and
+  Instagram. Renders the first 30 seconds as a preview to
   iterate on before the full render. On demand, scans your niche for what's viral on YouTube
   (Shorts and long, from a watchlist of keywords and channels: outliers against their own
   channel, what's new or accelerating since the last scan), reads the top ones, adds the
@@ -37,14 +39,15 @@ description: >-
   faceless-youtube.config.json. Use when someone asks for a YouTube video, a
   faceless or long-form video, a video from a blog post, article, web page, doc, PDF or transcript, a video script, video ideas from a CSV or
   keyword list, YouTube (A/B) thumbnails, Shorts (or a Short's cover) from one of their long
-  videos, product screenshots and UI walkthrough animations inside such a video, or what's trending or viral
+  videos, product screenshots and UI walkthrough animations inside such a video, scheduling or publishing a
+  finished video and its Shorts (Zernio), or what's trending or viral
   in their niche on YouTube (a trend scan, watching competitors' videos, ideas from what's working), even if
   they don't say "skill".
 ---
 
 # Faceless YouTube video creator (8–20 min)
 
-Turns "make a YouTube video about X" (or "…from this CSV") into a finished, uploadable video: a topic with evidence, a script, **an MP4 of slides with an AI voiceover reading that script** (the topic, length, language, look, pace and voice chosen at the start), subtitles, the packaging (titles, description, real chapter times) and two thumbnails to A/B test. Everything renders on this machine. **It never uploads to YouTube.**
+Turns "make a YouTube video about X" (or "…from this CSV") into a finished, uploadable video: a topic with evidence, a script, **an MP4 of slides with an AI voiceover reading that script** (the topic, length, language, look, pace and voice chosen at the start), subtitles, the packaging (titles, description, real chapter times) and two thumbnails to A/B test. Everything renders on this machine. **It never uploads to YouTube**, unless you turn on Zernio (`"publish": "zernio"`, optional): then, once you say yes to the plan, it schedules the video and its Shorts on YouTube, TikTok and Instagram (§8b, §9b).
 
 | Setting            | Default                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -73,6 +76,7 @@ Turns "make a YouTube video about X" (or "…from this CSV") into a finished, up
 | Preview            | **the first 30 seconds, before the full render** (§5b): `render-video.mjs $W --first` → `out/first-30s.mp4`, voiced and filmed as in the full render (cached, so nothing is bought twice); the user approves or changes voice, look, pace, animations, script                                                                                                                                                                                                                                              |
 | Delivery           | `> TONE <name>` before a spoken line (intrigue, suspense, surprise, excited, serious, warm, playful; about 10–30 % of lines): a held pause, its own speed and pauses; paid voices also act it; `"expressive"` in `style.json` scales it (0 = off, 1.5 = dramatic)                                                                                                                                                                                                                                          |
 | Shorts             | **3 per long video, after approval** (§9): the user picks from 5 moments; 1080×1920, 30–55 s, same look and voice, captions burned in, `[HOOK] [PAYOFF] [LOOP]`, a cover each (A/B by angle, plus a `generated` C with an OpenAI key; the user picks 1), Reels and TikTok captions                                                                                                                                                                                                                         |
+| Publish            | **in the settings summary (§1a)**: `manual` (the default: the user uploads, §8) or `zernio` (with a `ZERNIO_API_KEY`: schedules the long video, then its Shorts `shortsSchedule` after it, `"+2d,+4d,+6d"`, on YouTube, TikTok and Instagram, each only after the user says yes to that plan; §8b, §9b, [`references/zernio.md`](references/zernio.md)); saved as `publish`. With it, `uploadSubtitles` (off by default) also sends each video's subtitle file to YouTube as a caption track               |
 | Beats              | 3× the normal pause (≈ 0.6 s) after the hook, wow lines (`> BEAT`) and every section's conclusion; `"beat": 0` in `style.json` turns them off                                                                                                                                                                                                                                                                                                                                                              |
 
 Terms: `$SKILL` = `${CLAUDE_SKILL_DIR}` (this skill's folder). The **project** is the folder holding `faceless-youtube.config.json` (the user's working folder). `<workspace>` = the config's `paths.workspace` (default `./videos/`). `$W` = `<workspace>/<YYYY-MM-DD>-<slug>/` (one folder per video). The settings confirmed in §1a live in `$W/style.json` (written by `setup.mjs`); every renderer reads them from there, on top of the config.
@@ -103,7 +107,9 @@ Read before writing:
 - [ ] 6. Packaging: titles, description, real chapters, tags, pinned comment → youtube.md + youtube.json → check
 - [ ] 7. Thumbnails A/B (+ generated C with an OpenAI key) → render → look → fix → show the user → feedback → re-render, until all are approved
 - [ ] 8. Deliver
+- [ ] 8b. Only with `publish: zernio`: zernio.mjs plan → show it → the user says yes (always asked, autopilot too) → zernio.mjs long --confirm
 - [ ] 9. Shorts (once the long video is approved): 5 candidate moments → the user picks 3 → a mini-script each → script-stats → slides → render → cover (A/B, + generated C with an OpenAI key; the user picks 1) → youtube.json + Reels and TikTok captions → check
+- [ ] 9b. Only with `publish: zernio`: zernio.mjs plan (again) → show it → the user says yes → zernio.mjs shorts --confirm; later runs: zernio.mjs check
 ```
 
 A trend scan (§10) is its own run, on demand: watchlist → fetch or import → score → diff → deep read → report → the user picks ideas (→ topic sheet) and playbook changes (→ applied).
@@ -116,7 +122,7 @@ Look for `faceless-youtube.config.json` in the working folder (or a parent). **I
    - Node 18+ and `ffmpeg` on the PATH (`brew install ffmpeg` · `sudo apt install ffmpeg` · `winget install ffmpeg`).
    - Playwright: `npm install --prefix "${CLAUDE_SKILL_DIR}"` (installs the pinned `playwright`), then `npx playwright install chromium` if no Chrome is found.
    - Python 3.10+ (the free Kokoro voice sets itself up on the first render: ~120 MB from PyPI and github.com).
-   - Keys (only for the paid options; see "Keys and `.env`"): if the user wants OpenAI or ElevenLabs, copy `references/env.example` to `.env` in the project, ask them to paste their key into that file themselves (never in the chat), and test it with `providers.mjs --check`.
+   - Keys (only for the paid options; see "Keys and `.env`"): if the user wants OpenAI or ElevenLabs (or, optional, Zernio to schedule the finished videos: `ZERNIO_API_KEY`, then `"publish": "zernio"` in the config's `video`; [`references/zernio.md`](references/zernio.md)), copy `references/env.example` to `.env` in the project, ask them to paste their key into that file themselves (never in the chat), and test it with `providers.mjs --check`.
 2. **One `AskUserQuestion`, four questions** (recommended option first; "Other" takes free text):
    1. **Channel**: name and handle (e.g. "My Channel · @mychannel"); "decide later" is fine. Say in the question that "Other" also takes the path to a profile picture or logo (it shows on the Subscribe slide, and the brand look puts the logo on slides).
    2. **What it's about**: 3–4 starter promises fitted to what you know of the user (e.g. "Practical AI, tested on real work", "Tutorials for <their product>", "Explainers on <their field>"). Propose 3–4 pillars from the answer and show them in the summary.
@@ -154,7 +160,7 @@ Read the project's `channel/channel.md` (`paths.channel`; an older `./channel.md
    node ${CLAUDE_SKILL_DIR}/scripts/setup.mjs propose $W [--profile <name>] [--last] [--set key=value …]
    ```
 
-   - `--set` carries what the request already says ("a 10-minute video in Spanish for developers" → `--set minutes=10 --set language=es --set audience=developer`; "story teller" → `mode=storyteller`; "dark" → `imageMode=dark`; "no animations" → `animate=off`; "skip the research" → `research=false`), plus the level the topic calls for (an API or agents topic is 4; otherwise the channel's audience (the config's `identity.audience`, or the Audience row in `channel.md`; a general audience is level 2); the levels are in the script playbook › Viewer level).
+   - `--set` carries what the request already says ("a 10-minute video in Spanish for developers" → `--set minutes=10 --set language=es --set audience=developer`; "story teller" → `mode=storyteller`; "dark" → `imageMode=dark`; "no animations" → `animate=off`; "skip the research" → `research=false`; "schedule it with Zernio" / "publish it for me" → `publish=zernio`), plus the level the topic calls for (an API or agents topic is 4; otherwise the channel's audience (the config's `identity.audience`, or the Audience row in `channel.md`; a general audience is level 2); the levels are in the script playbook › Viewer level).
    - With a source: `--set sourceOwner=own` or `--set sourceOwner=third-party` when the request says whose it is ("my post", "our docs": own; an article, someone's talk: third-party).
    - `--profile <name>` when the user names a saved setup (`setup.mjs profiles` lists them; they live in the config's `"profiles"` (`faceless-youtube.config.json`); a profile named `default` applies by itself). `--last` when they say "same as last time" or "like the last one" (`setup.mjs last` shows which video that is).
    - It prints every setting with where it came from (default, config, profile, last video, request, or recommended: the length from the level, the pace from the look, the voice from the language), notes (a voice that doesn't speak the language is switched; a look that wants generated illustrations; a missing key) and an estimate: the voice (free, or the characters a paid voice bills), the pictures and the render minutes.
@@ -370,7 +376,7 @@ The renderer warns about weak contrast: fix the theme rather than ignore it. The
 
 Statuses: `idea` (not researched or approved yet), `to do` (approved), `draft` (video delivered, not uploaded), `scheduled` (uploaded, not live), `published`, `to ignore`. Rows a trend scan added (§10) say so in `notes`, with the viral videos behind them.
 
-"Next topic" = the first `to do` long-format row by volume and proof; "do yt-012" (or "do #12") = that row. Use its title, keywords and proof in the brief. When a video is delivered, set its row to `draft` and fill `slug` and `video_folder`. When the user says it's uploaded or live, set `scheduled` / `published` and ask for whatever is missing from `published_date`, `published_title`, `youtube_url`, `drive_folder_url` and `thumbnail_winner`. New brainstorms add their winners as `idea` rows with the next free `id`. A `short` row that comes from one of the channel's long videos is made with §9 from that video's `$W`. Write the file with a real CSV writer (quoted fields contain commas); don't hand-edit columns.
+"Next topic" = the first `to do` long-format row by volume and proof; "do yt-012" (or "do #12") = that row. Use its title, keywords and proof in the brief. When a video is delivered, set its row to `draft` and fill `slug` and `video_folder`. With `publish: zernio`, `zernio.mjs check $W` prints the values to write (`scheduled` once Zernio has the post, `published` with `youtube_url` and the Shorts' URLs for `related_links` once they're live; §9b). Otherwise, when the user says it's uploaded or live, set `scheduled` / `published` and ask for whatever is missing from `published_date`, `published_title`, `youtube_url`, `drive_folder_url` and `thumbnail_winner`. New brainstorms add their winners as `idea` rows with the next free `id`. A `short` row that comes from one of the channel's long videos is made with §9 from that video's `$W`. Write the file with a real CSV writer (quoted fields contain commas); don't hand-edit columns.
 
 **Topics from real customer questions (Zentesimal)**: when `integrations.zentesimal` is on and the connector is available, it's a demand source next to the CSV: `list_voc_anomalies` for rising themes, `search_indexed_results` for the questions customers actually ask (count them as demand), `ask_internal_qa` for the right answer to show as proof. Turn each theme into "how do I…" questions and cluster them as below. Never put a customer's name, email or message on screen or in the script: paraphrase and aggregate ("37 people asked this last month").
 
@@ -612,7 +618,7 @@ Then write the same as data to `$W/youtube.json`, the field-by-field metadata to
   "categoryId": "28",
   "language": "en",
   "madeForKids": false,
-  "containsSyntheticMedia": false,
+  "containsSyntheticMedia": true,
   "thumbnails": ["thumbs/thumb-A.png", "thumbs/thumb-B.png", "thumbs/thumb-C.png"],
   "captions": "out/video.srt",
   "pinnedComment": "Which one burns you most often: the forgotten instruction, the made-up source or the miscounted list?",
@@ -620,7 +626,7 @@ Then write the same as data to `$W/youtube.json`, the field-by-field metadata to
 }
 ```
 
-`categoryId` 28 = Science & Technology (27 = Education). `language` is `style.json`'s `language`. `containsSyntheticMedia` is YouTube's "altered or synthetic content" disclosure: an AI voice reading slides doesn't need it, generated illustrations that look like real people or real events do (set `true` then, and say so in §8). Check it (again after §7, once the thumbnails exist):
+`categoryId` 28 = Science & Technology (27 = Education). `language` is `style.json`'s `language`. `containsSyntheticMedia` is YouTube's "altered or synthetic content" disclosure. **It is `true` whenever the video uses AI**: an AI voiceover (every video but a presenter's) or generated illustrations. `youtube-meta.mjs` fails `false` on such a video, and with Zernio it goes to YouTube as the video's AI disclosure (Studio shows "Altered content: Yes"). Only a presenter's own recording with no generated pictures can leave it `false`. Check it (again after §7, once the thumbnails exist):
 
 ```bash
 node ${CLAUDE_SKILL_DIR}/scripts/youtube-meta.mjs $W   # local, no network; exit 2 = fix youtube.json
@@ -699,7 +705,26 @@ Reply with, in this order:
    - once, unless the video came from a profile unchanged: save these settings for next time (`setup.mjs save <name> $W`, then `--profile <name>` or "same as last time");
 6. Runners-up topics, one line each, so they can say "do #2".
 
-Never upload to YouTube or anywhere else from this skill.
+With `publish: zernio`, item 4 becomes the plan from §8b (what Zernio will post and when) plus only what Zernio can't do: the end screen, Test & compare, pinning the comment, and the subtitles unless `uploadSubtitles` is on.
+
+Never upload to YouTube or anywhere else from this skill, except through Zernio as in §8b and §9b, after the user said yes to that plan.
+
+### 8b. Schedule with Zernio (only with `publish: zernio`)
+
+Optional. Read [`references/zernio.md`](references/zernio.md) the first time (setup, what each field becomes, limits). Without `"publish": "zernio"` in `style.json`, skip this; with it but no key (`zernio.mjs status` stops with "no ZERNIO_API_KEY"), say so in one line and deliver the manual steps (§8) instead.
+
+1. **Plan** (posts nothing; reads the connected accounts):
+
+   ```bash
+   node "${CLAUDE_SKILL_DIR}/scripts/zernio.mjs" status
+   node "${CLAUDE_SKILL_DIR}/scripts/zernio.mjs" plan $W --at "YYYY-MM-DD HH:mm"   # or --queue (next free slot) or --now; --thumb B, --playlist <id>, --visibility unlisted
+   ```
+
+   With `"uploadSubtitles": true` in `style.json` (`--subtitles` / `--no-subtitles` for one run), the plan sends `out/video.srt` (and each Short's `out/short.srt`) as a YouTube caption track in `youtube.json`'s language. When the request or the profile gives no time, ask for it in the question below (offer the next queue slot from `status` when there is one, and two sensible times). Fix any exit 2 (`PROBLEM:` lines) first. Warnings go in the question: a video over 15 min needs a verified channel, Zernio sets one thumbnail (Test & compare is still done in Studio).
+
+2. **Ask, always** (every autonomy mode, autopilot included: this posts to the user's channel): one `AskUserQuestion`, "Schedule the video with Zernio?", with the plan in the question (when, public or not, channel, title, thumbnail, first comment, subtitles). Options: `Schedule it (recommended)` · `Change the time or settings` · `Not yet, I'll publish by hand`. Approving the video or the thumbnails is not a yes to this.
+3. **On yes only:** `node "${CLAUDE_SKILL_DIR}/scripts/zernio.mjs" long $W --confirm`. It uploads the MP4 and the thumbnail, creates the post and records it in `$W/publish.json`. A second run never posts twice.
+4. **Say** when it goes public, the YouTube URL when Zernio already has it, and the steps Zernio can't do (end screen, Test & compare, pin the comment; the subtitles too when `uploadSubtitles` is off). Set the topic sheet row to `scheduled`.
 
 ### 9. Shorts (once the long video is approved)
 
@@ -726,8 +751,17 @@ Every long video can give **3 Shorts**: vertical (1080×1920), 30–55 s, each a
 
    `Read` `compare.png` (each cover on the Shorts shelf with the title over its bottom, in a profile grid's 3:4 crop, and small), then each cover. Exit code 2 = text outside the cover's safe zone, too many words or a layout that doesn't fit: shorten, don't shrink. Then run §7's review loop with the user (rounds in `cover/rounds/r<n>/`, feedback in `cover/feedback.md`), except the last question is **which one ships**: YouTube has no Test & compare for Shorts. Once one is approved: `render-thumbnails.mjs …/cover/spec.json --pick <A|B|C>` → `cover/cover.png`.
 
-8. **Packaging**: `youtube.md` + `youtube.json` in the Short's folder: title ≤ 70 characters (the hook as a statement or question, not the long video's title), 1–2 lines of description with the long video's URL in it, `#Shorts`, `longVideo` (the URL), `cover` (`cover/cover.png`), tags, language, `containsSyntheticMedia`, and a `pinnedComment` (a `question` or `vote` from the Short's moment: links in Shorts comments aren't clickable, the Related video does that job). No chapters, no A/B thumbnails. Then the same Short's captions for Instagram Reels and TikTok: `instagram.caption` and `tiktok.caption` in `youtube.json`, and an **Instagram Reels** and a **TikTok** section in `youtube.md`, in the Short's language. Hook as line 1, the search phrase in plain words, the full video named by the YouTube channel's handle (no link, no `#Shorts`), 3–5 topic hashtags at the end (at most 5 on Reels), a save-or-send ask on Reels and a question to answer in the comments on TikTok, and `instagram.aiLabel` / `tiktok.aiLabel`: `true` for an AI voiceover, whatever `containsSyntheticMedia` says (Meta requires its label on realistic AI audio; shorts playbook › Instagram Reels and TikTok). `node $SKILL/scripts/youtube-meta.mjs $W/shorts/<n>-<slug>` until it passes.
-9. **Deliver** the paths of each `out/short.mp4` and its `cover/cover.png` (send them in a temporary environment), plus how to publish: upload from YouTube Studio or the app, paste title and description (on Instagram and TikTok, that platform's caption instead), set `cover.png` as the cover where the upload offers it (the YouTube app's cover picker when it lets you add an image, TikTok's and Instagram's "Edit cover › Add from gallery"); otherwise pick the frame closest to it. Where `instagram.aiLabel` / `tiktok.aiLabel` is true, turn on Instagram's "AI info" and TikTok's "AI-generated content" label. **Related video** = the long video (Studio › the Short › Related video: no API sets it), publish a few days apart (after the long video), and add each Short's URL to the topic sheet row's `related_links`.
+8. **Packaging**: `youtube.md` + `youtube.json` in the Short's folder: title ≤ 70 characters (the hook as a statement or question, not the long video's title), 1–2 lines of description with the long video's URL in it, `#Shorts`, `longVideo` (the URL), `cover` (`cover/cover.png`), tags, language, `containsSyntheticMedia`, and a `pinnedComment` (a `question` or `vote` from the Short's moment: links in Shorts comments aren't clickable, the Related video does that job). No chapters, no A/B thumbnails. Then the same Short's captions for Instagram Reels and TikTok: `instagram.caption` and `tiktok.caption` in `youtube.json`, and an **Instagram Reels** and a **TikTok** section in `youtube.md`, in the Short's language. Hook as line 1, the search phrase in plain words, the full video named by the YouTube channel's handle (no link, no `#Shorts`), 3–5 topic hashtags at the end (at most 5 on Reels), a save-or-send ask on Reels and a question to answer in the comments on TikTok, and `instagram.aiLabel` / `tiktok.aiLabel`: `true` for an AI voiceover, whatever `containsSyntheticMedia` says (Meta requires its label on realistic AI audio; shorts playbook › Instagram Reels and TikTok). `node $SKILL/scripts/youtube-meta.mjs $W/shorts/<n>-<slug>` until it passes. With `publish: zernio` and the long video not public yet, keep a placeholder in `longVideo` and in the description (`"[URL of the long video]"`): `youtube-meta.mjs` reports it, `zernio.mjs` accepts it and writes the real URL in (§9b).
+9. **Deliver** the paths of each `out/short.mp4` and its `cover/cover.png` (send them in a temporary environment), plus how to publish: upload from YouTube Studio or the app, paste title and description (on Instagram and TikTok, that platform's caption instead), set `cover.png` as the cover where the upload offers it (the YouTube app's cover picker when it lets you add an image, TikTok's and Instagram's "Edit cover › Add from gallery"); otherwise pick the frame closest to it. Where `instagram.aiLabel` / `tiktok.aiLabel` is true, turn on Instagram's "AI info" and TikTok's "AI-generated content" label. **Related video** = the long video (Studio › the Short › Related video: no API sets it), publish a few days apart (after the long video), and add each Short's URL to the topic sheet row's `related_links`. With `publish: zernio`, the publishing part is §9b instead.
+
+### 9b. Schedule the Shorts with Zernio (only with `publish: zernio`)
+
+1. **Plan again**, now that the Shorts exist: `node "${CLAUDE_SKILL_DIR}/scripts/zernio.mjs" plan $W` (it keeps the long video already scheduled and plans each Short at its time + the `shortsSchedule` offset; `--shorts "+1d,+3d,+5d"` or `"+2d@19:00"` to change them). The long video went up by hand (no §8b): `plan $W --after <its YouTube URL>`, and the offsets count from now. Each Short goes to the connected platforms that have its caption; the plan says which are skipped and why.
+2. **Ask, always**, as in §8b: one `AskUserQuestion` "Schedule the 3 Shorts?" with each Short's date, platforms and title. Options: `Schedule them (recommended)` · `Change the days` · `Not yet`.
+3. **On yes only:** `node "${CLAUDE_SKILL_DIR}/scripts/zernio.mjs" shorts $W --confirm`. It writes the long video's URL into each Short's `youtube.json` when Zernio already has it. Otherwise, `check` adds the link to the Shorts' YouTube descriptions once the long video is up.
+4. **Say** each Short's date and platforms, plus what's still by hand: each Short's Related video (Studio, after it's up).
+
+**Later runs.** When a `$W/publish.json` has posts that aren't `published` yet (the user asks "did it go out?", or works on that video again), run `node "${CLAUDE_SKILL_DIR}/scripts/zernio.mjs" check $W` first. It refreshes the statuses and URLs, links the long video from the Shorts, and prints the topic sheet values (`status`, `youtube_url`, `related_links`): write them to the row. A `PROBLEM:` line (a platform failed) goes to the user with Zernio's reason. To change a plan: `zernio.mjs cancel $W --confirm` (only posts not out yet; `--long` or `--short <n>` for one), then plan again. Only after the user asked for it.
 
 ### 10. Trend scan (on demand)
 
@@ -753,7 +787,7 @@ Never copy a creator's lines, titles or thumbnails into a script, a row or a pla
 
 Every script reads its variables through `scripts/env.mjs`, always in this order: **the real environment** (shell, CI, the agent's settings) wins, then **`<project>/.env`** (the folder holding `faceless-youtube.config.json`, else the working folder). Nothing else is read, so where a value comes from is never a guess; `providers.mjs` prints it (never the value).
 
-- Variables: `OPENAI_API_KEY` (OpenAI voices and generated illustrations), `ELEVENLABS_API_KEY` (ElevenLabs voices), `YOUTUBE_API_KEY` (the trend scan, §10, for free), `CHROMIUM_PATH` (a browser, only if Playwright finds none). The template with comments is [`references/env.example`](references/env.example).
+- Variables: `OPENAI_API_KEY` (OpenAI voices and generated illustrations), `ELEVENLABS_API_KEY` (ElevenLabs voices), `YOUTUBE_API_KEY` (the trend scan, §10, for free), `ZERNIO_API_KEY` and `ZERNIO_PROFILE_ID` (optional scheduling with Zernio, §8b), `CHROMIUM_PATH` (a browser, only if Playwright finds none). The template with comments is [`references/env.example`](references/env.example).
 - Syntax: `NAME=value`, `export NAME=value`, quoted values, `#` comments; the last definition wins.
 - Models: the config's `models.speech` (default `gpt-4o-mini-tts`; a video's `voiceModel` wins) and `models.image`. `providers.mjs --check` asks the provider whether the key can use them (free); `--live` also sends one tiny speech request, the only way to confirm credit before a render. The voice and image scripts give the same advice when a real request fails.
 - **Never** ask for a key in the chat, write one into a file yourself, or print one. The `.env` must be in `.gitignore`.
@@ -784,7 +818,7 @@ Every script reads its variables through `scripts/env.mjs`, always in this order
 - `scripts/tones.mjs`: the delivery tones (`> TONE`): pause before, speed, pauses inside, OpenAI instructions, ElevenLabs settings and tags.
 - `scripts/presets.mjs`: lists the looks in `styles/` for the look question.
 - `scripts/setup.mjs`: the settings summary (§1a): `propose` (every setting with its source, notes, cost and time), `write` (`$W/style.json` with `setup`), `last`, `profiles`, `save`.
-- `scripts/providers.mjs`: which keys are set and where from; `--check` tests that they work with the models (`--live`: one tiny paid request), for the free-or-paid question.
+- `scripts/providers.mjs`: which keys are set and where from; `--check` tests that they work with the models (`--live`: one tiny paid request), for the free-or-paid question (and the Zernio key, §8b).
 - `scripts/env.mjs` + `references/env.example`: how every script reads variables (environment, then the project's `.env`) and the variables it knows.
 - `scripts/render-video.mjs` + `assets/slide.html` + `scripts/tts.py`: slides, Kokoro voice, MP4 (motion + crossfades at pace ≥ 3, animated slides filmed frame by frame), subtitles, real chapters, `out/timeline.json`; `--preview` for single slides; `--first [30]` for the 30-second preview (§5b); a Short (`"format": "short"` or `--vertical`) at 1080×1920 with burned-in captions.
 - `assets/scenes.js`: the `scene` layout's backgrounds (including the layered worlds `aurora`, `sea`, `dawn`), characters (ghost, person, robot), poses and props, drawn in the theme's colours.
@@ -799,6 +833,7 @@ Every script reads its variables through `scripts/env.mjs`, always in this order
 - `scripts/claims.mjs`: the direct-claim check on thumbnail and cover headlines (used by `render-thumbnails.mjs`); a `generated` joke sentence is judged by its punchline.
 - `scripts/thumb-image.mjs`: the picture behind a `generated` thumbnail (its prompt, the presenter and character references, and `thumbs/gen/<hash>.png` path), shared by `gen-images.mjs --thumbs` and `render-thumbnails.mjs`.
 - `scripts/render-thumbnails.mjs` + `assets/thumbnail.html`: A/B thumbnails and the compare sheet, in the video's look (`generated` draws the headline over its picture; `[name]` tokens draw logos from `thumbs/logos/`); a Short's cover at 1080×1920 (`"format": "short"`, `--pick` for the one that ships).
+- `scripts/zernio.mjs` + `references/zernio.md`: optional scheduling with Zernio (§8b, §9b): `status`, `plan` (→ `$W/publish.json`), `long` / `shorts` (`--confirm`, after the user's yes), `check` (statuses, URLs, topic sheet values), `cancel`. Key `ZERNIO_API_KEY`; profile `ZERNIO_PROFILE_ID` or the config's `integrations.zernio.profileId`.
 - `scripts/youtube-meta.mjs`: checks `youtube.json` against YouTube's limits (local, no network); a Short's rules in a Short's folder, plus its Instagram Reels and TikTok captions.
 - `styles/`: one folder per look (`style.json` + `style.md`); `styles/README.md` explains how to add one.
 - `assets/fonts/` (Fraunces, Inter, JetBrains Mono, with their licences) · `assets/youtube/` (YouTube icon and Roboto for the Subscribe slide).
