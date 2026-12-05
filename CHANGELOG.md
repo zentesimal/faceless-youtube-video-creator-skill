@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0 (2026-12-05)
+
+Make a video from something you already have.
+
+- **A video from a post, page, doc, PDF or transcript** (SKILL.md §2c): "turn this post into a video", with a URL or a file. **`scripts/source.mjs`**:
+  - `fetch <url | file> <$W>` reads it into `$W/source/`: `source.md` (clean markdown: headings, paragraphs, lists, tables, quotes, code, images; menus, footers, scripts and sidebars dropped), `meta.json` (title, author, date, language, canonical URL) and `map.json`. A URL is read as HTML, or as a PDF when it is one; `--browser` renders a page built by JavaScript in Chromium, and is tried by itself when the plain page has almost no text. Files: `.md`, `.txt`, `.html`, `.srt` and `.vtt` (subtitles become paragraphs that start with their `[mm:ss]`, rolling auto-captions de-duplicated), `.pdf` (with `pdftotext`) and `.docx` (with `pandoc`). Without those tools it exits 3 and Claude saves the text itself.
+  - `map <$W>` rebuilds the map after you clean `source.md`: the sections (idea candidates marked, the intro, conclusion and FAQ left out), the figures ranked so percentages, money and multipliers come before dates and bylines, the images, tables, code and quotes, and a recommended length, number of ideas and research, with notes (a short source needs research, a long one holds more than one video, a transcript has no headings).
+- **The settings summary uses the source**: `setup.mjs propose` takes its title as the topic and its length, which beats the config's default, a profile or the last video (only the request or the video's own settings beat it), and turns research off for a source long enough to be the fact base. It asks whose the source is, `sourceOwner`: `own` (its pictures can be reused, the description links back) or `third-party` (retold and credited, no pictures reused); `write` refuses to go on without it, except in autopilot, which assumes `third-party`. Profiles and "same as last time" never carry a source.
+- The brief says what the source is and which of its sections became which idea; the description links to your own source in its first lines, or credits someone else's first in **Sources**.
+- README: starting from a source in Quickstart, What you get, The whole flow and What it does; `pdftotext` and `pandoc` as optional requirements; the roadmap marks it shipped.
+
 ## 0.9.0 (2026-12-05)
 
 Approve the outline before the script is written, more thumbnail options, and a generated third thumbnail whenever an OpenAI key is there.

@@ -14,8 +14,10 @@
 //   node setup.mjs save <name> <$W>       saves that video's settings as a profile (topic-specific keys dropped)
 //
 // Merge order (later wins): built-in defaults ← the config's "video" (open-source copy) ← profile "default" ←
-// --profile ← --last ← an existing $W/style.json ← --set. Then what's still open is recommended: the length from
-// the viewer level, the pace from the look, the voice from the language.
+// --profile ← --last ← a source read into $W/source/ (source.mjs: its title as the topic, its URL or path) ←
+// an existing $W/style.json ← --set. Then what's still open is recommended: the length from
+// the viewer level (or the source's size), the pace from the look, the voice from the language. A video made
+// from a source also needs "sourceOwner": own or third-party (asked; autopilot assumes third-party).
 // Profiles live in the config's "profiles" (faceless-youtube.config.json) when there is one, else in the
 // skill's channel/profiles.json. Exit code 2 = an invalid value (the message says which).
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
@@ -89,6 +91,7 @@ const DROP = ['characters', 'setup', 'format', 'presetDir']
 const MINUTES_BY_LEVEL = { 0: 8, 1: 8, 2: 10, 3: 15, 4: 15, 5: 20 }
 const VOICE_BY_LANG = { en: 'af_heart', es: 'ef_dora' }
 const AUTONOMY = ['checkpoints', 'autopilot', 'hands-on']
+const OWNERS = ['own', 'third-party']
 
 function lastVideo() {
   if (!workspace || !existsSync(workspace)) return null
@@ -124,13 +127,18 @@ function sets() {
   return out
 }
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !DROP.includes(k)))
-// settings reused from another video (a profile, --last) never carry its topic: the new video has its own.
-// A generatedThumbs that's off isn't carried either (it may only mean there was no key then): each video
-// re-checks the key, and `--set generatedThumbs=false` turns it off for one video.
+// settings reused from another video (a profile, --last) never carry its topic or its source: the new video has
+// its own. A generatedThumbs that's off isn't carried either (it may only mean there was no key then): each
+// video re-checks the key, and `--set generatedThumbs=false` turns it off for one video.
 const reusable = (o) => {
-  const { topic, ...rest } = clean(o)
+  const { topic, source, sourceOwner, ...rest } = clean(o)
   if (rest.generatedThumbs === false) delete rest.generatedThumbs
   return rest
+}
+// the source read into $W/source/ by source.mjs, if any
+const sourceMap = () => {
+  const p = W && join(W, 'source', 'map.json')
+  return p && existsSync(p) ? readJson(p) : null
 }
 
 function merge() {
@@ -165,6 +173,12 @@ function merge() {
     if (!last) stop(`no earlier video with a style.json in ${workspace}`)
     layer(reusable(readJson(last)), `last video (${basename(dirname(last))})`)
   }
+  const map = sourceMap()
+  if (map)
+    layer(
+      { topic: map.title || undefined, source: map.canonical || map.url || map.ref },
+      `source (${map.kind})`
+    )
   if (W && existsSync(join(W, 'style.json')))
     layer(clean(readJson(join(W, 'style.json'))), 'this video')
   layer(sets(), 'request')
@@ -199,9 +213,25 @@ function merge() {
     stop(`level must be 0–5, got ${settings.level}`)
   if (!['en', 'es'].includes(settings.language))
     stop(`language must be en or es (for now), got ${settings.language}`)
-  if (settings.minutes == null) {
+  // a source sets the length and the research over the channel's defaults, a profile or the last video; only
+  // the request or this video's own settings beat it
+  const sourceWins = (k) => map && !['request', 'this video'].includes(source[k])
+  if (sourceWins('minutes') && map.recommend?.minutes) {
+    if (settings.minutes != null && Number(settings.minutes) !== map.recommend.minutes)
+      notes.push(
+        `the ${source.minutes} said ${settings.minutes} min; the source fits ${map.recommend.minutes} (--set minutes=${settings.minutes} keeps it)`
+      )
+    settings.minutes = map.recommend.minutes
+    source.minutes = `recommended from the source (${map.words} words)`
+  } else if (settings.minutes == null) {
     settings.minutes = MINUTES_BY_LEVEL[level]
     source.minutes = `recommended for level ${level}`
+  }
+  if (sourceWins('research')) {
+    settings.research = !!map.recommend?.research
+    source.research = settings.research
+      ? 'recommended (a short source)'
+      : 'the source is the fact base (its claims are still checked)'
   }
   const minutes = Number(settings.minutes)
   if (!(minutes >= 8 && minutes <= 20)) stop(`minutes must be 8–20, got ${settings.minutes}`)
@@ -243,6 +273,26 @@ function merge() {
     stop(`imageMode must be day or dark, got ${settings.imageMode}`)
   if (!AUTONOMY.includes(settings.autonomy))
     stop(`autonomy must be ${AUTONOMY.join(', ')}, got ${settings.autonomy}`)
+  if (settings.sourceOwner !== undefined && !OWNERS.includes(settings.sourceOwner))
+    stop(`sourceOwner must be ${OWNERS.join(' or ')}, got ${settings.sourceOwner}`)
+  if (settings.source && !settings.sourceOwner) {
+    if (cmd === 'write' && flag('--how', 'summary') === 'autopilot') {
+      settings.sourceOwner = 'third-party'
+      source.sourceOwner = 'autopilot: not said, so credited and nothing reused'
+    } else if (cmd === 'write')
+      stop(
+        `a video from a source needs --set sourceOwner=own (the user's own post, page, doc or talk: reuse its pictures, link back to it) or third-party (someone else's: retell and credit it, reuse no pictures); ask the user`
+      )
+    else
+      notes.push(
+        'whose is the source? Ask: --set sourceOwner=own (reuse its pictures, link back to it) or third-party (retell and credit it, reuse no pictures)'
+      )
+  }
+  if (map?.language && ['en', 'es'].includes(map.language) && map.language !== settings.language)
+    notes.push(
+      `the source is in ${map.language}, the video in ${settings.language}: the script retells it in ${settings.language}`
+    )
+  for (const n of map?.notes || []) notes.push('source: ' + n)
   // an extra thumbnail to test, drawn by the OpenAI Image API: on whenever the key is there, unless turned off
   if (settings.generatedThumbs == null) {
     settings.generatedThumbs = hasKey('openai')
@@ -312,6 +362,8 @@ function estimate(s) {
 
 // ---------- commands ----------
 const LABELS = {
+  source: 'source',
+  sourceOwner: 'source is',
   level: 'viewer level',
   audience: 'audience',
   minutes: 'length (min)',

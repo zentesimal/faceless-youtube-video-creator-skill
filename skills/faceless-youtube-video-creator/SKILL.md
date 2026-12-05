@@ -8,7 +8,9 @@ description: >-
   audience, with code, terminal and costs on screen), then the
   topic (typed, or picked from your topic sheet CSV), the length, the language
   (English or Spanish) and whether to research it first (findings with a numbered source list you approve), or finds
-  a topic in a keyword CSV or audience notes; shows you the outline (the ideas in order, the proof for
+  a topic in a keyword CSV or audience notes, or starts from a blog post, web page, doc, PDF or
+  transcript you give it (yours: its pictures reused and a link back; someone else's: retold and
+  credited); shows you the outline (the ideas in order, the proof for
   each, where the mid hook goes) to approve or change before writing the script in
   a proven structure (hook, intro, ideas, mid hook, summary, outro) with
   subscribe asks and an emotional arc the voice acts out (intrigue, suspense,
@@ -33,7 +35,7 @@ description: >-
   thumbnails, Shorts, pace) to apply when you approve them. First
   run asks a few questions (channel, topic area, look) and saves them in
   faceless-youtube.config.json. Use when someone asks for a YouTube video, a
-  faceless or long-form video, a video script, video ideas from a CSV or
+  faceless or long-form video, a video from a blog post, article, web page, doc, PDF or transcript, a video script, video ideas from a CSV or
   keyword list, YouTube (A/B) thumbnails, Shorts (or a Short's cover) from one of their long
   videos, product screenshots and UI walkthrough animations inside such a video, or what's trending or viral
   in their niche on YouTube (a trend scan, watching competitors' videos, ideas from what's working), even if
@@ -66,6 +68,7 @@ Turns "make a YouTube video about X" (or "…from this CSV") into a finished, up
 | Setup              | **one settings summary before any research or script** (§1a): `setup.mjs propose` fills every setting from the request, a profile, the last video and recommendations, the user confirms it, changes a few or answers every question (§1b); `script-stats.mjs` fails a script whose `style.json` lacks the answers                                                                                                                                                                                         |
 | Autonomy           | **asked with the summary**: `checkpoints` (recommended: stops at research, the outline, the 30-second preview, thumbnails), `autopilot` (stops only before extra spend and at the end) or `hands-on` (every question); saved as `autonomy`                                                                                                                                                                                                                                                                 |
 | Profiles           | named settings to reuse (`setup.mjs save <name> $W`, `--profile <name>`; one named `default` applies by itself) and "same as last time" (`--last`)                                                                                                                                                                                                                                                                                                                                                         |
+| Source             | optional (§2c): a blog post, web page, doc, PDF or transcript the video is made from; `source.mjs fetch` reads it into `$W/source/` (clean text and a map), and the summary takes its title as the topic and its recommended length; `sourceOwner` (`own` or `third-party`, asked) decides what is reused, linked and credited                                                                                                                                                                             |
 | Outline            | **approved before the script** (§3b): the brief's `## Outline` (promise, hook, the ideas in order with their proof and catch, where the mid hook goes, the summary form), shown with `outline.mjs show` and recorded with `outline.mjs approve`; `script-stats.mjs` fails a script whose outline is still pending (not in autopilot)                                                                                                                                                                       |
 | Preview            | **the first 30 seconds, before the full render** (§5b): `render-video.mjs $W --first` → `out/first-30s.mp4`, voiced and filmed as in the full render (cached, so nothing is bought twice); the user approves or changes voice, look, pace, animations, script                                                                                                                                                                                                                                              |
 | Delivery           | `> TONE <name>` before a spoken line (intrigue, suspense, surprise, excited, serious, warm, playful; about 10–30 % of lines): a held pause, its own speed and pauses; paid voices also act it; `"expressive"` in `style.json` scales it (0 = off, 1.5 = dramatic)                                                                                                                                                                                                                                          |
@@ -88,10 +91,11 @@ Read before writing:
 ```
 - [ ] 0. First run only: setup (config + channel kit + dependencies)
 - [ ] 1. Read the channel brief
-- [ ] 1a. Settings summary: setup.mjs propose (request, profile, last video, recommendations) → show it → one question: make it / change a few things / ask me everything, plus autonomy (checkpoints, autopilot, hands-on) → setup.mjs write
+- [ ] 1a. Settings summary: (given a post, page, doc, PDF or transcript: source.mjs fetch first, §2c) setup.mjs propose (request, profile, last video, recommendations) → show it → one question: make it / change a few things / ask me everything, plus autonomy (checkpoints, autopilot, hands-on) → setup.mjs write
 - [ ] 1b. Only for the settings the user wants to change (or all, hands-on): their questions, with options and previews → setup.mjs write (+ moodboard for a new look)
 - [ ] 2. Topic: the picked row or typed topic; or profile a CSV, cluster, score, let the user pick
 - [ ] 2b. Research (if chosen): sources → research.md with a numbered source list → the user approves
+- [ ] 2c. From a source (when given one): source.mjs fetch → clean source.md → map → own or someone else's → the outline builds on it
 - [ ] 3. Brief: the outline (promise, hook, ideas for the length with proof and catch, mid hook, summary), viewer, facts to verify
 - [ ] 3b. Outline checkpoint: outline.mjs show → the user approves or changes the ideas, proof and order (autopilot: shown, not asked) → outline.mjs approve
 - [ ] 4. Script from the approved outline, with SLIDE cues → emotion pass (TONE cues) → script-stats until it passes
@@ -143,7 +147,7 @@ Read the project's `channel/channel.md` (`paths.channel`; an older `./channel.md
 
 **Every setting is decided before any research, brief or script, but none is asked for nothing.** The skill proposes all of them in one summary the user confirms: topic, viewer level (0–5, or the developer audience), length, language, research, free or paid, mode, look, pace, voice, animations, day or dark pictures, and how often to check in (autonomy). `script-stats.mjs` still fails a script whose `style.json` has no `level`, `language`, `minutes`, look (`preset` or `style`), `pace`, `voice` or `illustrations` (for "I'll record it myself", write `"format": "presenter"`: pace, look and voice aren't needed).
 
-1. **Make the folder** (`mkdir -p <workspace>/$(date +%F)-<slug>/thumbs`; a working slug is fine, rename later).
+1. **Make the folder** (`mkdir -p <workspace>/$(date +%F)-<slug>/thumbs`; a working slug is fine, rename later). **Given a source** (a URL or a file: "turn this post into a video", "a video from this PDF / transcript"), read it now, so the summary takes its title as the topic, its length and whether to research: `node ${CLAUDE_SKILL_DIR}/scripts/source.mjs fetch <url | file> $W` (§2c).
 2. **Propose.**
 
    ```bash
@@ -151,15 +155,17 @@ Read the project's `channel/channel.md` (`paths.channel`; an older `./channel.md
    ```
 
    - `--set` carries what the request already says ("a 10-minute video in Spanish for developers" → `--set minutes=10 --set language=es --set audience=developer`; "story teller" → `mode=storyteller`; "dark" → `imageMode=dark`; "no animations" → `animate=off`; "skip the research" → `research=false`), plus the level the topic calls for (an API or agents topic is 4; otherwise the channel's audience (the config's `identity.audience`, or the Audience row in `channel.md`; a general audience is level 2); the levels are in the script playbook › Viewer level).
+   - With a source: `--set sourceOwner=own` or `--set sourceOwner=third-party` when the request says whose it is ("my post", "our docs": own; an article, someone's talk: third-party).
    - `--profile <name>` when the user names a saved setup (`setup.mjs profiles` lists them; they live in the config's `"profiles"` (`faceless-youtube.config.json`); a profile named `default` applies by itself). `--last` when they say "same as last time" or "like the last one" (`setup.mjs last` shows which video that is).
    - It prints every setting with where it came from (default, config, profile, last video, request, or recommended: the length from the level, the pace from the look, the voice from the language), notes (a voice that doesn't speak the language is switched; a look that wants generated illustrations; a missing key) and an estimate: the voice (free, or the characters a paid voice bills), the pictures and the render minutes.
 
-3. **Show it and ask once.** Post the summary as a short block (setting · value · why), then one `AskUserQuestion` with up to three questions:
+3. **Show it and ask once.** Post the summary as a short block (setting · value · why), then one `AskUserQuestion` with up to four questions:
    - **"Make the video with these settings?"**: `Make it (recommended)` · `Change a few things` · `Ask me everything`. When `setup.mjs last` or `setup.mjs profiles` finds something the summary didn't use, put `Same as last time (<folder>)` or `Use profile <name>` before `Ask me everything` (if picked, re-run `propose` with it and show the new summary).
    - **"How much should I check with you?"** (autonomy; skip it when the request or the profile says):
      - `Checkpoints (recommended)`: I stop at the research findings (when researching), the outline (§3b), the 30-second preview (§5b) and the thumbnails.
      - `Autopilot`: I decide everything (the outline is shown in my message, not asked) and stop only before spending more than the summary's estimate, and at the end (thumbnails in the final review). Best with a profile you trust.
      - `Hands-on`: every question (§1b) and every review, as before.
+   - **"Whose is the source?"**, only with a source the request doesn't place: `Mine` (my post, page, doc or talk: its pictures can be reused, and the description links back to it) · `Someone else's` (retold in my words and credited; none of its pictures reused). Write it with `--set sourceOwner=own` or `third-party`. In Autopilot, `setup.mjs write` assumes `third-party` unless the request says it's theirs.
    - **The topic**, only when the request names neither a topic nor a topic-sheet row (§1b › topic: the top 3 rows, plus `Brainstorm from a CSV`; "Other" takes a typed topic).
 4. **Apply the answer.**
    - `Make it`: `setup.mjs write $W <the same flags> --autonomy <answer> --how summary`.
@@ -368,6 +374,8 @@ Statuses: `idea` (not researched or approved yet), `to do` (approved), `draft` (
 
 **Topics from real customer questions (Zentesimal)**: when `integrations.zentesimal` is on and the connector is available, it's a demand source next to the CSV: `list_voc_anomalies` for rising themes, `search_indexed_results` for the questions customers actually ask (count them as demand), `ask_internal_qa` for the right answer to show as proof. Turn each theme into "how do I…" questions and cluster them as below. Never put a customer's name, email or message on screen or in the script: paraphrase and aggregate ("37 people asked this last month").
 
+**If a source was read** (§1a), its title is the working topic: map it to a pillar in one line and go to §2c.
+
 **If the user typed a topic or picked a row in §1a**, map it to a pillar in one line and go to §3 (a row: use its title, keywords and proof; `topics.mjs --id <id>` prints it).
 
 **If they gave a CSV** (path, attachment or pasted), profile it first; don't read thousands of rows:
@@ -418,6 +426,32 @@ Before the brief and the script, find out what is actually known, and show the u
 
 From here on the research is the fact base: `brief.md` cites its sources by number, every number or claim in `script.md` traces to one (when it isn't obvious, add `<!-- [n] -->` on its own line under it: the voice and the checker skip lines that start with `<!--`, but would read one at the end of a spoken line), and the description in §6 gets a **Sources** list.
 
+### 2c. From a post, page, doc, PDF or transcript (when the user gives one)
+
+The video starts from something that exists: their blog post, a docs or help page, a doc, a PDF, the transcript of a talk or a podcast, or someone else's article. It is retold for the ear and the screen, never read aloud.
+
+1. **Read it** (already done in §1a when the request came with it):
+
+   ```bash
+   node ${CLAUDE_SKILL_DIR}/scripts/source.mjs fetch <url | file> $W   # → $W/source/source.md, meta.json, map.json
+   ```
+
+   - A URL is read as HTML (a PDF link as a PDF). A page built by JavaScript: `--browser` (tried by itself when the plain page has almost no text). Behind a login or a paywall: ask the user to save the page (HTML or PDF) or paste the text.
+   - Files: `.md`, `.txt`, `.html`, `.srt` and `.vtt` (subtitles become paragraphs that start with their `[mm:ss]`), `.pdf` (with `pdftotext`) and `.docx` (with `pandoc`); `--kind transcript` for a transcript saved as `.txt`. Exit 3 means the tool is missing: read the file with your own tools (`Read` reads PDFs; a Google Doc through a Drive connector), save its text as `$W/source/source.md`, then `source.mjs map $W`.
+
+2. **Clean it**: skim `source.md` and delete what isn't the content (cookie and newsletter boxes, share buttons, "related posts", a site menu the PDF kept), then run `source.mjs map $W` again.
+3. **Read the map** (`source.mjs map $W` prints it; `map.json` has everything): the sections (✓ = an idea candidate), the figures (each sentence with a number, with its section or `[mm:ss]`), the images, tables, code and quotes (candidates for proof on screen), and the recommended length, ideas and research, with notes (a short source needs research; a long one holds more than one video; a transcript has no headings).
+4. **Turn it into a video**, in the brief's outline (§3, approved in §3b):
+   - **The promise** is what the viewer gets, at their level, not the source's title: sharpen it ("How to cut repeat tickets" becomes "the 3 questions behind 60 % of your tickets, and the reply that closes each").
+   - **The ideas** come from the ✓ sections: merge or drop them to the length's count, and order them for video (the strongest easy one first, the best after the mid hook), which may not be the source's order. Its intro, conclusion and FAQ feed the hook, the summary and the pinned comment.
+   - **The proof**: the source's tables, figures, code and images are the first candidates. Cite each in the brief (`[S: <section>]`, or `[S 12:30]` in a transcript).
+   - **A long source** (a 40-minute talk, a 5,000-word guide): pick the part with the strongest promise and add the rest to the topic sheet as `idea` rows (§2), for later videos or Shorts. **A short one**: research is on (§2b), for the examples and proof it lacks.
+   - **Its facts** are checked like any other (§3 › Facts to verify): an own post's numbers against the user's data where possible, someone else's against the primary source behind them. What the source says that is out of date is corrected, and the correction said.
+   - **In another language** than the video: retell it in the video's language; quotes are translated and marked as such.
+5. **Own or someone else's** (`sourceOwner` in `style.json`, asked in §1a):
+   - **Own** (`own`: the user's post, docs or talk): its pictures can go on screen (`screens/shots.json` with `fetch` and `"own": true`, §5a), its tables become `table` slides as they are, and its wording can stay where it already works for the ear. The description links to it in its first lines (§6), the topic sheet row gets it in `related_links`, and tell the user they can embed the video in the post.
+   - **Someone else's** (`third-party`): retold in the channel's words, with its ideas credited: say where an idea comes from ("as the Acme team found…") and put the credit on the slide (`table` `note`, `number` `label`: "Source: Acme blog, Oct 2026"). Quote a sentence or two at most, on a `quote` slide with the name. None of its pictures, charts or screenshots go on screen (redraw its numbers as your own credited `number` or `table` slide); its page is shown as a `screen` only for commentary, with the capture's credit. It goes first in the description's **Sources** (§6). If the video would be little more than the article read aloud, say so and propose an angle of your own (a test of its claims, the how-to for another viewer, a comparison).
+
 ### 3. Brief
 
 Rename `$W` if the topic changed the slug, and write `$W/brief.md`:
@@ -442,6 +476,7 @@ Rename `$W` if the topic changed the slug, and write `$W/brief.md`:
 - topic, pillar, target viewer and **viewer level** (0–5, plus the developer audience when chosen, with what it means here: the terms the script may use and the ones it must explain or avoid, the comparisons it will lean on), **the promise** (one sentence the hook, title and thumbnails all keep);
 - the ideas in order, each: claim · why it works · proof on screen (the exact real artifact for the slide) · the catch · bridge to the next. The strongest _easy_ idea goes first, the best one after the mid hook. Worked examples of a whole video in this shape, at levels 0–4 and 8–18 min (hook, intro, each idea's claim · proof · catch, mid hook, summary, outro, titles and the two thumbnail angles): `references/video-ideas.example.csv`, one row per video; use it as a model, never as content.
 - **Facts to verify** (with research done, cite its source numbers and check only what it didn't cover): every model name, number, price, limit or availability claim, each checked with a web search (or the user's own files, the CSV, or Zentesimal Internal Q&A for their own product's facts when connected) and listed with its source and date. Unverified ones are flagged, not used. Claims the data doesn't support (e.g. _why_ rows were cut) stay out of the script;
+- **From a source** (§2c): what it is (title, author, date, link, own or someone else's), which of its sections became which idea, and what was cut and why;
 - the CSV evidence behind the topic;
 - **Screens to show** (when an idea's proof is a product, an app or a web page): for each, the source (a public URL, an app behind a login, an image from docs or a help center, a file the user gives), the states to capture (before → after a click), the targets the voice will point at (the button, the menu, the result), and whether a real shot is possible. A real shot is proof; when it can't be had (no access, data that can't be shown even redacted), plan a `mock` and say so. Never invent what a screen shows: the labels come from the real page or the app's own source.
 
@@ -556,7 +591,7 @@ Verify:
 
 ### 6. Packaging
 
-Write `$W/youtube.md`, in the video's language and at the viewer level (plain outcome words in titles at 0–2, the precise technical term at 4–5): 3 title options (≤ 60 chars, recommended first), the description (2-line promise with the main search phrase from the CSV, what's inside, the chapters from `out/chapters.txt`, links mentioned in the video, a **Sources** list when §2b ran (`research.md`'s numbered sources that the final script uses, as `[n] Title — URL`), then the footer from `channel.md`, then, unless the config has `"credit": false`, the credit line below), 5–10 tags from the CSV, the pinned comment (below), and the end-screen pointer (the video or playlist to send viewers to next).
+Write `$W/youtube.md`, in the video's language and at the viewer level (plain outcome words in titles at 0–2, the precise technical term at 4–5): 3 title options (≤ 60 chars, recommended first), the description (2-line promise with the main search phrase from the CSV, what's inside, the chapters from `out/chapters.txt`, links mentioned in the video, a **Sources** list when §2b ran (`research.md`'s numbered sources that the final script uses, as `[n] Title — URL`); with a source (§2c): `own` puts a link to it in the description's first lines ("The full guide: <url>"), `third-party` puts `Based on: <title> by <author> — <url>` first in the Sources list, then the footer from `channel.md`, then, unless the config has `"credit": false`, the credit line below), 5–10 tags from the CSV, the pinned comment (below), and the end-screen pointer (the video or playlist to send viewers to next).
 
 Credit line (one line, last in the description; the only mention of the tool in the output; `"credit": false` removes it):
 
@@ -743,6 +778,7 @@ Every script reads its variables through `scripts/env.mjs`, always in this order
 - `scripts/trends.mjs`: the trend scan (§10): `watch`, `fetch` (YouTube Data API, `YOUTUBE_API_KEY`), `import` (a YouTube tool's saved JSON), `score` (outliers vs the channel's median or subscribers, views a day → `sheet.md`), `diff` (vs the last scan), `ideas` (`ideas.json` → topic sheet rows), `latest`. Watchlist: `trends.json` in the channel kit (template `references/trends.example.json`).
 - `scripts/csv.mjs`: the topic sheet's CSV read and write (RFC 4180), shared by `topics.mjs` and `trends.mjs`.
 - `references/trends-playbook.md`: what counts as viral, the deep read, patterns into proposals, videos into ideas, `report.md`.
+- `scripts/source.mjs`: a video from a source (§2c): `fetch` (a URL, `.md`, `.txt`, `.html`, `.srt`, `.vtt`, `.pdf` with `pdftotext`, `.docx` with `pandoc` → `$W/source/source.md`, `meta.json`, `map.json`), `map` (the sections, figures, images, tables and the recommended length, ideas and research).
 - `scripts/outline.mjs`: the outline checkpoint (§3b): `show` (the brief's `## Outline` and what it lacks), `approve` (today's date on its **Approved:** line).
 - `scripts/script-stats.mjs`: structure + length checker, emotion checks (tones), the setup gate and the outline gate (pending outline, ideas or mid hook moved away from it); writes `teleprompter.txt` and `chapters.txt` (estimates).
 - `scripts/tones.mjs`: the delivery tones (`> TONE`): pause before, speed, pauses inside, OpenAI instructions, ElevenLabs settings and tags.

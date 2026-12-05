@@ -1,7 +1,7 @@
 {
   "name": "faceless-youtube-video-creator",
-  "version": "0.9.0",
-  "description": "Make finished faceless YouTube videos locally: topic, script, AI voiceover, animated slides and scenes, subtitles, chapters, A/B thumbnails and vertical Shorts.",
+  "version": "0.10.0",
+  "description": "Make finished faceless YouTube videos locally, from a topic or your own post, page, PDF or transcript: script, AI voiceover, animated slides and scenes, subtitles, chapters, A/B thumbnails and vertical Shorts.",
   "author": { "name": "Zentesimal", "url": "https://zentesimal.com" },
   "homepage": "https://github.com/zentesimal/faceless-youtube-video-creator-skill",
   "repository": "https://github.com/zentesimal/faceless-youtube-video-creator-skill",
