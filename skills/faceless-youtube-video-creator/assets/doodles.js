@@ -111,7 +111,18 @@
     inbox: () =>
       `<path d="M60 150l50-90h180l50 90v120H60z" ${f('blue')}/><path d="M60 150h90l20 40h60l20-40h90" fill="none" ${ink}/>` +
       `<rect x="140" y="20" width="120" height="90" ${f('white')}/>` +
-      line('M160 48h80M160 76h60')
+      line('M160 48h80M160 76h60'),
+    lock: () =>
+      line('M130 140V100a70 70 0 0 1 140 0v40') +
+      `<rect x="80" y="140" width="240" height="160" rx="24" ${f('yellow')}/>` +
+      `<circle cx="200" cy="205" r="20" ${f('ink')}/>` +
+      line('M200 215v40'),
+    plug: () =>
+      line('M10 150h90') +
+      `<rect x="100" y="100" width="100" height="100" rx="16" ${f('orange')}/>` +
+      line('M200 128h36M200 172h36') +
+      `<rect x="250" y="88" width="110" height="124" rx="20" ${f('white')}/>` +
+      line('M276 128h24M276 172h24M360 150h36')
   }
   const doodle = (name) =>
     `<svg class="doodle" viewBox="0 -20 400 330">${(DOODLES[name] || DOODLES.question)()}</svg>`

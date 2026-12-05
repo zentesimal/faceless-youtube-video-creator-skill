@@ -25,7 +25,7 @@ const SPECIFIC =
  * variant may ask, but only a question the claim answers. Returns an array of strings (empty = a direct claim).
  */
 export function claimWarnings(v = {}) {
-  const raw = String(v.text || '').replace(/\[([\w.-]+)\]/g, '$1') // [google] logo token → google
+  const raw = String(headlineOf(v)).replace(/\[([\w.-]+)\]/g, '$1') // [google] logo token → google
   const text = raw.replace(/\s*\n\s*/g, ' ').trim()
   const out = []
   if (!text) return out
@@ -61,6 +61,18 @@ export function claimWarnings(v = {}) {
       `"${text}" names a thing without saying anything about it: add the verb, the number or the result (playbook › Say the claim)`
     )
   return out
+}
+
+// what the thumbnail says, as one line: a `number` layout reads its figure first ("90% DEL CÓDIGO…"), a `meme` reads
+// its two panels as a contrast ("PROGRAMAR 3 MESES vs PEDÍRSELO A CLAUDE")
+function headlineOf(v) {
+  if (v.layout === 'number') return [v.number, v.text].filter(Boolean).join(' ')
+  if (v.layout === 'meme' && !v.text)
+    return (v.panels || [])
+      .map((p) => p?.text)
+      .filter(Boolean)
+      .join(' vs ')
+  return v.text || ''
 }
 
 // the joke-sentence variant: the claim lives in the punchline, so that's what is checked

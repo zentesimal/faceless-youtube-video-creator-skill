@@ -30,6 +30,10 @@
 //   moves    the config's `script` (and style.json "script"): unknown hook openings or summary forms warn, and
 //            "summary": "questions" warns when the [SUMMARY] asks fewer than 2 questions
 //
+//   outline  brief.md's `## Outline` (outline.mjs, SKILL.md §3b): a PROBLEM while it is still pending, in
+//            checkpoints and hands-on (style.json "autonomy"; autopilot skips it); warnings when the script's
+//            ideas or its mid hook moved away from the approved outline, or the brief has no outline
+//
 //   setup    the answers asked before the script (SKILL.md §1a–1b) must be in style.json: level, language,
 //            minutes, the look (preset or style), pace, voice and illustrations (the free-or-OpenAI answer);
 //            only the first three for "format": "presenter"
@@ -46,6 +50,7 @@
 //   exit 2   when a hard rule fails (missing/out-of-order section, missing reminder, length outside min–max)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { readOutline } from './outline.mjs'
 import {
   STORY_MAX,
   cuePrompts,
@@ -420,6 +425,33 @@ if (midIdx >= 0) {
   if (before < need)
     problems.push(`[MID HOOK] must come after at least ${need} idea${need > 1 ? 's' : ''}`)
   if (before >= ideas.length) problems.push('[MID HOOK] must come before the last idea')
+}
+
+// ---------- the approved outline (SKILL.md §3b: brief.md › ## Outline, outline.mjs) ----------
+{
+  const o = readOutline(dirname(file))
+  const autonomy = styleJson.autonomy || 'checkpoints'
+  if (o.brief && !o.found)
+    warnings.push(
+      'brief.md has no "## Outline", so the script was not checked against an approved outline (SKILL.md §3–3b)'
+    )
+  else if (o.found) {
+    if (!o.approved && autonomy !== 'autopilot')
+      problems.push(
+        `the outline in brief.md is still pending: show it and ask before writing the script (SKILL.md §3b: \`outline.mjs show <$W>\`, then \`outline.mjs approve <$W>\` once the user says go)`
+      )
+    const list = (xs) => xs.map((x, i) => `${i + 1}. ${x}`).join(' · ')
+    if (o.ideas.length && o.ideas.length !== ideas.length)
+      warnings.push(
+        `the approved outline has ${o.ideas.length} ideas (${list(o.ideas.map((x) => x.title))}), the script ${ideas.length} (${list(ideas.map((s) => s.title || '?'))}): follow the outline, or tell the user what changed and why`
+      )
+    const before =
+      midIdx >= 0 ? sections.slice(0, midIdx).filter((s) => s.tag === 'IDEA').length : null
+    if (o.midAfter && before !== null && before !== o.midAfter)
+      warnings.push(
+        `the outline puts the mid hook after idea ${o.midAfter}, the script after idea ${before}: move it, or tell the user why`
+      )
+  }
 }
 
 // ---------- reminders ----------

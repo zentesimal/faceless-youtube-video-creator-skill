@@ -8,7 +8,8 @@ description: >-
   audience, with code, terminal and costs on screen), then the
   topic (typed, or picked from your topic sheet CSV), the length, the language
   (English or Spanish) and whether to research it first (findings with a numbered source list you approve), or finds
-  a topic in a keyword CSV or audience notes; writes the script in
+  a topic in a keyword CSV or audience notes; shows you the outline (the ideas in order, the proof for
+  each, where the mid hook goes) to approve or change before writing the script in
   a proven structure (hook, intro, ideas, mid hook, summary, outro) with
   subscribe asks and an emotional arc the voice acts out (intrigue, suspense,
   surprise) built in, renders slides with an AI voiceover (free Kokoro
@@ -18,11 +19,13 @@ description: >-
   logged-in apps, or reuses, animated like a demo: zoom into an option, spotlight,
   a cursor clicks, the real result appears; or a labelled UI recreated in the
   video's style), subtitles and real chapter times, writes titles and the
-  description, and renders two thumbnails for YouTube's Test & compare, shows
-  them and re-renders them from your feedback until you approve them; once
+  description, and renders two thumbnails for YouTube's Test & compare (plus a
+  third, C, drawn by the OpenAI Image API when a key is there; first a gallery of
+  the claim in 6–8 layouts to pick from), shows them and re-renders them from
+  your feedback until you approve them; once
   the video is approved, makes 3 vertical YouTube Shorts from it (re-rendered
   at 1080×1920 in the same look and voice, with burned-in captions), each with
-  a click-driving cover image (two angles, you pick one). Renders the first 30 seconds as a preview to
+  a click-driving cover image (two angles, plus a generated C with an OpenAI key; you pick one). Renders the first 30 seconds as a preview to
   iterate on before the full render. On demand, scans your niche for what's viral on YouTube
   (Shorts and long, from a watchlist of keywords and channels: outliers against their own
   channel, what's new or accelerating since the last scan), reads the top ones, adds the
@@ -57,15 +60,16 @@ Turns "make a YouTube video about X" (or "…from this CSV") into a finished, up
 | Length             | **in the settings summary (§1a)**: 8–20 min, recommended from the viewer level (8–10 at 0–1, 10–12 at 2, 15 at 3–4, 18–20 at 5); 2–3 ideas at 8–9, 3–4 at 10–13, 4–5 from 14; saved as `minutes`                                                                                                                                                                                                                                                                                                           |
 | Topic              | **in the settings summary (§1a)**: typed, or picked from the topic sheet (`paths.topics`); or brainstormed from a CSV they give (§2)                                                                                                                                                                                                                                                                                                                                                                       |
 | Language           | **in the settings summary (§1a)**: English or Spanish (`identity.language` recommended); saved as `language`; sets script, slides, voices, packaging, thumbnails                                                                                                                                                                                                                                                                                                                                           |
-| Thumbnails         | 2 variants, A and B, one hypothesis between them; `dark` theme; story look = its palette, no logo, no mascot                                                                                                                                                                                                                                                                                                                                                                                               |
+| Thumbnails         | a gallery of 6–8 free layouts first, then 2 variants, A and B, one hypothesis between them, **plus C, a `generated` picture by the OpenAI Image API, whenever an OpenAI key is found** (`generatedThumbs` in style.json; Test & compare takes 3); `dark` theme; story look = its palette, no logo, no mascot                                                                                                                                                                                               |
 | Format             | **slides + AI voiceover**; "I'll record it myself" → script + packaging only, skip §1b's pace/voice and §5                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Face on thumbnails | the mascot (brand look) until the user gives a background-removed PNG (`photo`), or a photo as the likeness reference for a `generated` variant (`image.photo`); on a `generated` variant the mascot can act the joke instead (`image.character: "mascot"`)                                                                                                                                                                                                                                                |
 | Setup              | **one settings summary before any research or script** (§1a): `setup.mjs propose` fills every setting from the request, a profile, the last video and recommendations, the user confirms it, changes a few or answers every question (§1b); `script-stats.mjs` fails a script whose `style.json` lacks the answers                                                                                                                                                                                         |
-| Autonomy           | **asked with the summary**: `checkpoints` (recommended: stops at research, the 30-second preview, thumbnails), `autopilot` (stops only before extra spend and at the end) or `hands-on` (every question); saved as `autonomy`                                                                                                                                                                                                                                                                              |
+| Autonomy           | **asked with the summary**: `checkpoints` (recommended: stops at research, the outline, the 30-second preview, thumbnails), `autopilot` (stops only before extra spend and at the end) or `hands-on` (every question); saved as `autonomy`                                                                                                                                                                                                                                                                 |
 | Profiles           | named settings to reuse (`setup.mjs save <name> $W`, `--profile <name>`; one named `default` applies by itself) and "same as last time" (`--last`)                                                                                                                                                                                                                                                                                                                                                         |
+| Outline            | **approved before the script** (§3b): the brief's `## Outline` (promise, hook, the ideas in order with their proof and catch, where the mid hook goes, the summary form), shown with `outline.mjs show` and recorded with `outline.mjs approve`; `script-stats.mjs` fails a script whose outline is still pending (not in autopilot)                                                                                                                                                                       |
 | Preview            | **the first 30 seconds, before the full render** (§5b): `render-video.mjs $W --first` → `out/first-30s.mp4`, voiced and filmed as in the full render (cached, so nothing is bought twice); the user approves or changes voice, look, pace, animations, script                                                                                                                                                                                                                                              |
 | Delivery           | `> TONE <name>` before a spoken line (intrigue, suspense, surprise, excited, serious, warm, playful; about 10–30 % of lines): a held pause, its own speed and pauses; paid voices also act it; `"expressive"` in `style.json` scales it (0 = off, 1.5 = dramatic)                                                                                                                                                                                                                                          |
-| Shorts             | **3 per long video, after approval** (§9): the user picks from 5 moments; 1080×1920, 30–55 s, same look and voice, captions burned in, `[HOOK] [PAYOFF] [LOOP]`, a cover each (A/B by angle, the user picks 1), Reels and TikTok captions                                                                                                                                                                                                                                                                  |
+| Shorts             | **3 per long video, after approval** (§9): the user picks from 5 moments; 1080×1920, 30–55 s, same look and voice, captions burned in, `[HOOK] [PAYOFF] [LOOP]`, a cover each (A/B by angle, plus a `generated` C with an OpenAI key; the user picks 1), Reels and TikTok captions                                                                                                                                                                                                                         |
 | Beats              | 3× the normal pause (≈ 0.6 s) after the hook, wow lines (`> BEAT`) and every section's conclusion; `"beat": 0` in `style.json` turns them off                                                                                                                                                                                                                                                                                                                                                              |
 
 Terms: `$SKILL` = `${CLAUDE_SKILL_DIR}` (this skill's folder). The **project** is the folder holding `faceless-youtube.config.json` (the user's working folder). `<workspace>` = the config's `paths.workspace` (default `./videos/`). `$W` = `<workspace>/<YYYY-MM-DD>-<slug>/` (one folder per video). The settings confirmed in §1a live in `$W/style.json` (written by `setup.mjs`); every renderer reads them from there, on top of the config.
@@ -88,13 +92,14 @@ Read before writing:
 - [ ] 1b. Only for the settings the user wants to change (or all, hands-on): their questions, with options and previews → setup.mjs write (+ moodboard for a new look)
 - [ ] 2. Topic: the picked row or typed topic; or profile a CSV, cluster, score, let the user pick
 - [ ] 2b. Research (if chosen): sources → research.md with a numbered source list → the user approves
-- [ ] 3. Brief: promise, viewer, ideas for the length with proof, facts to verify
-- [ ] 4. Script with SLIDE cues → emotion pass (TONE cues) → script-stats until it passes
+- [ ] 3. Brief: the outline (promise, hook, ideas for the length with proof and catch, mid hook, summary), viewer, facts to verify
+- [ ] 3b. Outline checkpoint: outline.mjs show → the user approves or changes the ideas, proof and order (autopilot: shown, not asked) → outline.mjs approve
+- [ ] 4. Script from the approved outline, with SLIDE cues → emotion pass (TONE cues) → script-stats until it passes
 - [ ] 5. Video: (pictures) → slides → look → (preview the motion) → 30-second preview → the user confirms voice, look, pace, animations (or changes them and it re-renders) → full MP4 → verify
 - [ ] 6. Packaging: titles, description, real chapters, tags, pinned comment → youtube.md + youtube.json → check
-- [ ] 7. Thumbnails A/B → render → look → fix → show the user → feedback → re-render, until both are approved
+- [ ] 7. Thumbnails A/B (+ generated C with an OpenAI key) → render → look → fix → show the user → feedback → re-render, until all are approved
 - [ ] 8. Deliver
-- [ ] 9. Shorts (once the long video is approved): 5 candidate moments → the user picks 3 → a mini-script each → script-stats → slides → render → cover (A/B, the user picks 1) → youtube.json + Reels and TikTok captions → check
+- [ ] 9. Shorts (once the long video is approved): 5 candidate moments → the user picks 3 → a mini-script each → script-stats → slides → render → cover (A/B, + generated C with an OpenAI key; the user picks 1) → youtube.json + Reels and TikTok captions → check
 ```
 
 A trend scan (§10) is its own run, on demand: watchlist → fetch or import → score → diff → deep read → report → the user picks ideas (→ topic sheet) and playbook changes (→ applied).
@@ -152,8 +157,8 @@ Read the project's `channel/channel.md` (`paths.channel`; an older `./channel.md
 3. **Show it and ask once.** Post the summary as a short block (setting · value · why), then one `AskUserQuestion` with up to three questions:
    - **"Make the video with these settings?"**: `Make it (recommended)` · `Change a few things` · `Ask me everything`. When `setup.mjs last` or `setup.mjs profiles` finds something the summary didn't use, put `Same as last time (<folder>)` or `Use profile <name>` before `Ask me everything` (if picked, re-run `propose` with it and show the new summary).
    - **"How much should I check with you?"** (autonomy; skip it when the request or the profile says):
-     - `Checkpoints (recommended)`: I stop at the research findings (when researching), the 30-second preview (§5b) and the thumbnails.
-     - `Autopilot`: I decide everything and stop only before spending more than the summary's estimate, and at the end (thumbnails in the final review). Best with a profile you trust.
+     - `Checkpoints (recommended)`: I stop at the research findings (when researching), the outline (§3b), the 30-second preview (§5b) and the thumbnails.
+     - `Autopilot`: I decide everything (the outline is shown in my message, not asked) and stop only before spending more than the summary's estimate, and at the end (thumbnails in the final review). Best with a profile you trust.
      - `Hands-on`: every question (§1b) and every review, as before.
    - **The topic**, only when the request names neither a topic nor a topic-sheet row (§1b › topic: the top 3 rows, plus `Brainstorm from a CSV`; "Other" takes a typed topic).
 4. **Apply the answer.**
@@ -417,13 +422,43 @@ From here on the research is the fact base: `brief.md` cites its sources by numb
 
 Rename `$W` if the topic changed the slug, and write `$W/brief.md`:
 
+- **`## Outline`, at the top**: the video in a few lines, the block the checkpoint shows (§3b) and the checker reads (format in `scripts/outline.mjs`; labels in English whatever the video's language):
+
+  ```markdown
+  ## Outline
+
+  - **Promise:** the one sentence the hook, title and thumbnails keep
+  - **Hook:** result: what the first seconds show (one of the openings `script.hooks` allows)
+  - **Ideas:**
+    1. Working chapter title: the claim · proof: the real artifact on screen · catch: the honest limit
+    2. …
+  - **Mid hook:** after idea 2: the tease
+  - **Summary:** checklist
+  - **Approved:** pending
+  ```
+
+  As many ideas as the length holds (2–3 at 8–9 min, 3–4 at 10–13, 4–5 from 14), the strongest _easy_ one first and the best one after the mid hook. Every idea names its proof (a real artifact you can show; `mock` when there's no real shot, said so) and its catch.
+
 - topic, pillar, target viewer and **viewer level** (0–5, plus the developer audience when chosen, with what it means here: the terms the script may use and the ones it must explain or avoid, the comparisons it will lean on), **the promise** (one sentence the hook, title and thumbnails all keep);
 - the ideas in order, each: claim · why it works · proof on screen (the exact real artifact for the slide) · the catch · bridge to the next. The strongest _easy_ idea goes first, the best one after the mid hook. Worked examples of a whole video in this shape, at levels 0–4 and 8–18 min (hook, intro, each idea's claim · proof · catch, mid hook, summary, outro, titles and the two thumbnail angles): `references/video-ideas.example.csv`, one row per video; use it as a model, never as content.
 - **Facts to verify** (with research done, cite its source numbers and check only what it didn't cover): every model name, number, price, limit or availability claim, each checked with a web search (or the user's own files, the CSV, or Zentesimal Internal Q&A for their own product's facts when connected) and listed with its source and date. Unverified ones are flagged, not used. Claims the data doesn't support (e.g. _why_ rows were cut) stay out of the script;
 - the CSV evidence behind the topic;
 - **Screens to show** (when an idea's proof is a product, an app or a web page): for each, the source (a public URL, an app behind a login, an image from docs or a help center, a file the user gives), the states to capture (before → after a click), the targets the voice will point at (the button, the menu, the result), and whether a real shot is possible. A real shot is proof; when it can't be had (no access, data that can't be shown even redacted), plan a `mock` and say so. Never invent what a screen shows: the labels come from the real page or the app's own source.
 
+### 3b. Outline checkpoint (before the script)
+
+The outline is the cheapest place to change the video: reordering ideas, swapping a proof or dropping a thin idea costs nothing now, and a rewrite of the script, the slides and the voice later.
+
+**Checkpoints and Hands-on: always, before §4. Autopilot: show it in your message, don't ask.**
+
+1. `node ${CLAUDE_SKILL_DIR}/scripts/outline.mjs show $W` prints the outline and what's missing from it (no proof or catch on an idea, the mid hook not between ideas). Fill the gaps in `brief.md` first.
+2. Post it as a short block: the promise, the hook, each idea on one line (`1. title: claim · proof · catch`, the mid hook between the ideas where it goes), the summary form, and any fact still unverified that an idea depends on. Then one `AskUserQuestion`, "The outline: write the script from it?" Options: `Write the script (recommended)` · `Change the ideas or their order` · `Change the proof` · `Change the promise or the angle`. Say in the question that "Other" or notes take anything specific ("swap 2 and 3", "drop idea 4", "show the real dashboard, not a mock", "the hook should be the failure").
+3. Apply the change to `brief.md` (the outline and the brief under it: a new idea needs its proof and its facts to verify; a new promise changes the hook, and later the titles and thumbnails), show the new outline the same way and ask again, until they say go.
+4. Record it: `node ${CLAUDE_SKILL_DIR}/scripts/outline.mjs approve $W` (Autopilot: `--how autopilot`, right after showing it). It writes today's date on the **Approved:** line; it refuses an outline with gaps.
+
 ### 4. Script
+
+**Write from the approved outline**: its ideas in its order, the proof it names, the mid hook where it says. If writing shows an idea doesn't hold up (the proof can't be had, two ideas are really one), don't slip the change in: say what changed and why in one line, and in Checkpoints and Hands-on ask before going on. `script-stats.mjs` fails while the outline is still pending (not in Autopilot) and warns when the ideas or the mid hook moved away from it.
 
 Write `$W/script.md` exactly in the playbook's format (`## [HOOK]`, `## [INTRO]`, `## [IDEA 1] <chapter title>`, …, `## [MID HOOK]`, …, `## [SUMMARY]`, `## [OUTRO]`; cues on `>` lines; `> CHANNEL` and `> SUBSCRIBE` markers where the reminders go), with `> SLIDE {…}` cues **as dense as the pace asks** (pace table in the video playbook: a cue per 1–3 lines at pace 1–2, a cue per line at 4, a visual per sentence at 5; lists as `points` with `reveal` from pace 3). The mid hook's subscribe ask uses a `subscribe` slide; the outro ends on an `end` slide. Give the abstract moments a picture: a `scene` (the ghost, a person or a robot acting it out) for the hook's situation, analogies, the catch and the subscribe lead-in, about one slide in five (one in three in the paint look, alongside doodles); an `illustration` only when generated illustrations are on (video playbook, "Pictures"). When the voice explains how things connect (a process, a loop, a concept and its parts, cause and effect), use a `flow` diagram instead of a `points` list, built one box per line with `reveal: "build"` (video playbook, "Diagrams"); at least one per video when the topic has a process in it. Illustrated look: about two slides in three are pictures (`scene` on the layered worlds `aurora` · `sea` · `dawn`, or `illustration` with `layers`), with `fx` particles, `marks` (pins, paths, rings) instead of lists, and a `camera` pushed into what the voice names (video playbook, "Illustrated worlds"; the preset's `style.md`). Story look: follow the playbook's "Story-telling" section. Write at the viewer level (`level` in `style.json`; script playbook › Viewer level): its words, its comparisons, its depth and its kind of proof. Open the hook with one of the openings the config's `script.hooks` allows and write the summary in `script.summary`'s form (`style.json` `"script"` overrides both; script playbook › Hook openings and summary form). Write for the ear: it's read by a voice. Write it in the `language` from `style.json`; for Spanish follow the script playbook's Spanish rules and translate the `channel.md` reminder and subscribe lines naturally (don't mix languages on screen or in the voice; product names stay as they are). **Mark the lines that need to land** with `> BEAT` on its own line right after them: the hook's promise, each idea's wow line (the reveal, the surprising number, the payoff), the mid hook's tease. The renderer leaves a beat there (3× the normal pause, ≈ 0.6 s) so the viewer takes the chunk in before the next idea, and it adds one by itself after the last line of every section but the outro (the conclusion), so don't mark those. Put the wow line on its own spoken line (a `> BEAT` after a line in the middle of a slide splits that slide's voice there). About one or two per idea; a beat after every line is just slow. Use the reminder and subscribe lines from `channel.md`, adapted to the video, never two identical ones.
 
@@ -543,7 +578,7 @@ Then write the same as data to `$W/youtube.json`, the field-by-field metadata to
   "language": "en",
   "madeForKids": false,
   "containsSyntheticMedia": false,
-  "thumbnails": ["thumbs/thumb-A.png", "thumbs/thumb-B.png"],
+  "thumbnails": ["thumbs/thumb-A.png", "thumbs/thumb-B.png", "thumbs/thumb-C.png"],
   "captions": "out/video.srt",
   "pinnedComment": "Which one burns you most often: the forgotten instruction, the made-up source or the miscounted list?",
   "pinnedCommentType": "question"
@@ -560,6 +595,14 @@ It checks YouTube's limits: title ≤ 100 characters, description ≤ 5,000 byte
 
 ### 7. Thumbnails (A/B)
 
+**Gallery first** (playbook › Gallery round): before the A/B pair, show the claim in 6–8 layouts so the user picks from options. Draft one claim per angle (below), choose the 6–8 layouts that fit them (the playbook's table: a number → `number`, a before/after → `split` or `meme`, a real chat → `proof`, a risk → `redacted`, something new → `news`, a concept → `minimal` or `cinematic`, options → `tier`, steps → `notebook`, plus the template's `bold`, `card`, `versus`…), and write them in `$W/thumbs/gallery.json` (`"gallery": true`, one variant per layout named after it, each with its `angle`, `claim` and a one-line `hypothesis`). All free: no `generated` picture here.
+
+```bash
+node ${CLAUDE_SKILL_DIR}/scripts/render-thumbnails.mjs $W/thumbs/gallery.json --gallery
+```
+
+Fix any exit 2 or claim warning, `Read` `thumbs/gallery/gallery.png`, send it (`SendUserFile`, `display: render`) and ask with one `AskUserQuestion` (multiSelect) which 2–3 to test, listing each option as its layout and headline (up to 4 options a question: split the layouts across two questions when there are more). The picks become A and B (and C when there's no generated C) in `spec.json`. Skip the gallery only when the user already said which layouts they want, or with `autonomy: autopilot` (nobody is there to pick: choose the two strongest yourself and say why).
+
 Write `$W/thumbs/spec.json` following the thumbnail playbook (headline words at the viewer level, like the titles): first draft one headline per **messaging angle** (`explain`, `desire`, `fear`, `curiosity`, `proof`, `contrarian`, `identity`, `news`, `joke`: playbook › Pick the angles first), then pick two from different angles. For each, ask what the claim looks like if it were literally true (playbook › Make the claim literal): that's the picture. **Every headline is a direct claim** (playbook › Say the claim): a flat statement of what the video proves, with its verb and its number or result ("IT CAN'T COUNT", "LONG PROMPTS FAIL", "OLVIDA A LOS 20 MENSAJES"), never a topic label ("HOW LLMS WORK"), a hype teaser ("THIS CHANGES EVERYTHING") or a question (only a `curiosity` variant may ask). Each variant carries a `claim`: the full sentence its headline asserts and where the video proves it (if you can't write it, the headline over-promises). One `hypothesis` ("A bets on desire, B bets on fear"), each variant's `angle`, words and image pulling the same way, ≤ 4 headline words each in the video's language, highlight on the tension word. Then:
 
 ```bash
@@ -571,16 +614,18 @@ node ${CLAUDE_SKILL_DIR}/scripts/render-thumbnails.mjs $W/thumbs/spec.json
 - **Claim warnings** (`claims.mjs`): no `claim`, a question outside `curiosity`, a topic label, a hype word, a bare noun. Fix them before showing the user.
 - Needs Playwright and Chrome (§0). Fonts are bundled; the logo is the config's `look.logo`, else `channel/logo.*`.
 
-**Generated variant** (playbook › Generated thumbnails): when the video uses OpenAI illustrations, or the user has a picture of their own, offer one variant (B or C) as `generated`: a `joke` sentence (set-up + punchline, ≤ 15 words, punchline highlighted) over a picture of the claim made literal, with the presenter's likeness when they give a photo (`image.photo`), or the channel's mascot acting it when there's no photo or to test the face against the mascot (`"character": "mascot"`; the kit's `mascot.png` is its reference when there is one; `"character": "<picture>"` for any other drawn character). A product the video is about may appear by its logo (`[google]` in the text, file in `$W/thumbs/logos/`, supplied by the user). Make the picture before rendering:
+**Generated variant C** (playbook › Generated thumbnails): when `style.json` has `"generatedThumbs": true` (setup turns it on whenever it finds an OpenAI key, whatever the voice and pictures; the summary's estimate already counted the picture), **always add a third variant, C, as `generated`**, next to the template A and B: Test & compare takes three, so the generated picture gets tested without giving up the A/B hypothesis. Add it to `hypothesis` ("…, C bets on a generated picture of the claim made literal"). Default C is a `joke` sentence (set-up + punchline, ≤ 15 words, punchline highlighted) over a picture of the claim made literal (no joke that lands? C takes the stronger of A's and B's claims, same words, with a generated picture: then it tests the picture against the template), with the presenter's likeness when they give a photo (`image.photo`), or the channel's mascot acting it when there's no photo or to test the face against the mascot (`"character": "mascot"`; the kit's `mascot.png` is its reference when there is one; `"character": "<picture>"` for any other drawn character). A product the video is about may appear by its logo (`[google]` in the text, file in `$W/thumbs/logos/`, supplied by the user). For a louder C (lists, experiments, levels 0–2, or when the user asks for "the reaction-channel style"), add `"look": "reaction"` (playbook › Reaction look); with no OpenAI key, leave `image` out and list 1–3 `objects`: the template draws the background from the vector library (mascot + stickers + arrow), free. Make the picture before rendering:
 
 ```bash
 node ${CLAUDE_SKILL_DIR}/scripts/gen-images.mjs $W --thumbs --dry-run   # the prompts, free
-node ${CLAUDE_SKILL_DIR}/scripts/gen-images.mjs $W --thumbs             # once the user OKs the cost: thumbs/gen/<hash>.png
+node ${CLAUDE_SKILL_DIR}/scripts/gen-images.mjs $W --thumbs             # thumbs/gen/<hash>.png
 ```
+
+With `generatedThumbs` the cost was confirmed in the settings summary, so make it without asking again (`hands-on`: show the dry run and ask first). Without the setting, a generated variant is still an option (B or C) when the user has a picture of their own (`image.src`, no API call) or asks for one: then show the dry run and ask before paying. If the call fails (no key, quota, network), say so in one line and go on with A and B.
 
 `Read` each picture (text side empty, face and props readable small, a character that looks like its reference, quoted labels spelled right) before `render-thumbnails.mjs`. A picture the user made elsewhere goes in as `"image": { "src": "…" }` with no API call.
 
-`Read` `compare.png`, then each thumbnail. Check: each headline states its claim (would a viewer know what the video proves from the words alone?), readable at 168 px, one focal point, highlight on the right word, nothing in the bottom-right corner, A and B really differ by the hypothesis, each picture says what its words say (a `fear` headline isn't over a cheerful scene). Fix the spec and re-render until both are clean.
+`Read` `compare.png`, then each thumbnail. Check: each headline states its claim (would a viewer know what the video proves from the words alone?), readable at 168 px, one focal point, highlight on the right word, nothing in the bottom-right corner, A and B really differ by the hypothesis (C is the generated one), each picture says what its words say (a `fear` headline isn't over a cheerful scene). Fix the spec and re-render until every variant is clean.
 
 #### Review with the user (repeat until approved)
 
@@ -603,11 +648,11 @@ Reply with, in this order:
 
 1. Topic and why, in one line (with the evidence).
 2. The video: length, size, voice, and the chapter list with real times.
-3. The files: `out/video.mp4`, `out/video.srt`, `youtube.md`, `youtube.json`, `thumbs/thumb-A.png`, `thumbs/thumb-B.png`, `thumbs/compare.png` (the approved round; don't ask again), `thumbs/feedback.md`, plus `script.md` and `brief.md`.
+3. The files: `out/video.mp4`, `out/video.srt`, `youtube.md`, `youtube.json`, `thumbs/thumb-A.png`, `thumbs/thumb-B.png` (and `thumbs/thumb-C.png`), `thumbs/compare.png` (the approved round; don't ask again), `thumbs/feedback.md`, plus `script.md` and `brief.md`.
 4. How to publish:
    - Upload the MP4, paste the title, description, tags, category and the made-for-kids / altered-content answers from `youtube.json` (`youtube.md` is the readable version), and upload `video.srt` as subtitles.
    - **End screen** (YouTube doesn't add it for you): Studio › Editor › End screen › template "1 video, 1 subscribe". Drag the elements onto the soft shapes on the end slide (the time the renderer printed, to the end). After the first video, "Import from video" copies it.
-   - Thumbnail › _Test & compare_ with A and B (the hypothesis in one line, with each variant's angle).
+   - Thumbnail › _Test & compare_ with A and B, and C when there is one (the hypothesis in one line, with each variant's angle; say C's picture is AI-generated).
    - **Pinned comment**: once the video is public, post `pinnedComment` from the channel's own account and pin it (the comment's ⋮ › Pin). Open a `resource` or `next` link once before posting to check it works.
    - Once per channel: Studio › Customization › Branding › Video watermark adds a subscribe button to every video automatically.
 5. What needs the user:
@@ -631,13 +676,20 @@ Every long video can give **3 Shorts**: vertical (1080×1920), 30–55 s, each a
 4. **Check**: `node $SKILL/scripts/script-stats.mjs $W/shorts/<n>-<slug>/script.md` until it passes (it switches to the Short checks by itself).
 5. **Slides**: `node $SKILL/scripts/render-video.mjs $W/shorts/<n>-<slug> --slides`, then `Read` `video/sheet.png`. Check: text inside the safe zone (below the top bar, left of the right-hand buttons, above the captions band), pictures framed so the cast is in view (`focus`: the x in the 1920 frame to centre on; `fit: true` shows the whole picture smaller), the first slide works as the frame people see when they scroll.
 6. **Render**: `node $SKILL/scripts/render-video.mjs $W/shorts/<n>-<slug>` → `out/short.mp4` (1080×1920, captions burned in), `out/short.srt`, `out/short-timeline.json`. Grab 3 frames (`ffmpeg -ss <t> -i out/short.mp4 -frames:v 1 …`) and look at them: the captions are readable and don't cover the slide text.
-7. **Cover** (a thumbnail for the Short, to win the click on the Shorts shelf, a channel's Shorts tab and TikTok / Reels grids): write `$W/shorts/<n>-<slug>/cover/spec.json` with `"format": "short"` and the same fields as §7's spec (shorts playbook › Cover). Draft one claim per angle from the Short's `[HOOK]` (a direct claim, as in §7) (not the long video's thumbnail words), pick two from different angles for A and B, ≤ 4 words each, highlight on the tension word. Layouts: `bold`, `question`, `title`, `mood`, `card` (no `chat` or `versus`). Then:
+7. **Cover** (a thumbnail for the Short, to win the click on the Shorts shelf, a channel's Shorts tab and TikTok / Reels grids): write `$W/shorts/<n>-<slug>/cover/spec.json` with `"format": "short"` and the same fields as §7's spec (shorts playbook › Cover). Draft one claim per angle from the Short's `[HOOK]` (a direct claim, as in §7) (not the long video's thumbnail words), pick two from different angles for A and B, ≤ 4 words each, highlight on the tension word. Layouts: `bold`, `question`, `title`, `mood`, `card` and the More layouts (`number`, `split`, `proof`, `redacted`, `news`, `minimal`, `cinematic`, `meme`, `tier`, `notebook`; no `chat` or `versus`). As in §7, a gallery round can come first (`cover/gallery.json` with `--gallery`). With `"generatedThumbs": true` in the Short's `style.json` (copied from the long video's), add **C as `generated`**: a set-up + punchline from the hook (≤ 10 words, 15 max), the headline always on top, the picture made tall (864×1536) with its subject in the lower middle (shorts playbook › Cover). Make its picture first, as in §7 (no second ask; `hands-on` asks):
+
+   ```bash
+   node $SKILL/scripts/gen-images.mjs $W/shorts/<n>-<slug> --thumbs --dry-run   # reads cover/spec.json; free
+   node $SKILL/scripts/gen-images.mjs $W/shorts/<n>-<slug> --thumbs             # cover/gen/<hash>.png
+   ```
+
+   Then:
 
    ```bash
    node $SKILL/scripts/render-thumbnails.mjs $W/shorts/<n>-<slug>/cover/spec.json   # cover-A.png, cover-B.png, compare.png
    ```
 
-   `Read` `compare.png` (each cover on the Shorts shelf with the title over its bottom, in a profile grid's 3:4 crop, and small), then each cover. Exit code 2 = text outside the cover's safe zone, too many words or a layout that doesn't fit: shorten, don't shrink. Then run §7's review loop with the user (rounds in `cover/rounds/r<n>/`, feedback in `cover/feedback.md`), except the last question is **which one ships**: YouTube has no Test & compare for Shorts. Once one is approved: `render-thumbnails.mjs …/cover/spec.json --pick <A|B>` → `cover/cover.png`.
+   `Read` `compare.png` (each cover on the Shorts shelf with the title over its bottom, in a profile grid's 3:4 crop, and small), then each cover. Exit code 2 = text outside the cover's safe zone, too many words or a layout that doesn't fit: shorten, don't shrink. Then run §7's review loop with the user (rounds in `cover/rounds/r<n>/`, feedback in `cover/feedback.md`), except the last question is **which one ships**: YouTube has no Test & compare for Shorts. Once one is approved: `render-thumbnails.mjs …/cover/spec.json --pick <A|B|C>` → `cover/cover.png`.
 
 8. **Packaging**: `youtube.md` + `youtube.json` in the Short's folder: title ≤ 70 characters (the hook as a statement or question, not the long video's title), 1–2 lines of description with the long video's URL in it, `#Shorts`, `longVideo` (the URL), `cover` (`cover/cover.png`), tags, language, `containsSyntheticMedia`, and a `pinnedComment` (a `question` or `vote` from the Short's moment: links in Shorts comments aren't clickable, the Related video does that job). No chapters, no A/B thumbnails. Then the same Short's captions for Instagram Reels and TikTok: `instagram.caption` and `tiktok.caption` in `youtube.json`, and an **Instagram Reels** and a **TikTok** section in `youtube.md`, in the Short's language. Hook as line 1, the search phrase in plain words, the full video named by the YouTube channel's handle (no link, no `#Shorts`), 3–5 topic hashtags at the end (at most 5 on Reels), a save-or-send ask on Reels and a question to answer in the comments on TikTok, and `instagram.aiLabel` / `tiktok.aiLabel`: `true` for an AI voiceover, whatever `containsSyntheticMedia` says (Meta requires its label on realistic AI audio; shorts playbook › Instagram Reels and TikTok). `node $SKILL/scripts/youtube-meta.mjs $W/shorts/<n>-<slug>` until it passes.
 9. **Deliver** the paths of each `out/short.mp4` and its `cover/cover.png` (send them in a temporary environment), plus how to publish: upload from YouTube Studio or the app, paste title and description (on Instagram and TikTok, that platform's caption instead), set `cover.png` as the cover where the upload offers it (the YouTube app's cover picker when it lets you add an image, TikTok's and Instagram's "Edit cover › Add from gallery"); otherwise pick the frame closest to it. Where `instagram.aiLabel` / `tiktok.aiLabel` is true, turn on Instagram's "AI info" and TikTok's "AI-generated content" label. **Related video** = the long video (Studio › the Short › Related video: no API sets it), publish a few days apart (after the long video), and add each Short's URL to the topic sheet row's `related_links`.
@@ -691,7 +743,8 @@ Every script reads its variables through `scripts/env.mjs`, always in this order
 - `scripts/trends.mjs`: the trend scan (§10): `watch`, `fetch` (YouTube Data API, `YOUTUBE_API_KEY`), `import` (a YouTube tool's saved JSON), `score` (outliers vs the channel's median or subscribers, views a day → `sheet.md`), `diff` (vs the last scan), `ideas` (`ideas.json` → topic sheet rows), `latest`. Watchlist: `trends.json` in the channel kit (template `references/trends.example.json`).
 - `scripts/csv.mjs`: the topic sheet's CSV read and write (RFC 4180), shared by `topics.mjs` and `trends.mjs`.
 - `references/trends-playbook.md`: what counts as viral, the deep read, patterns into proposals, videos into ideas, `report.md`.
-- `scripts/script-stats.mjs`: structure + length checker, emotion checks (tones) and the setup gate; writes `teleprompter.txt` and `chapters.txt` (estimates).
+- `scripts/outline.mjs`: the outline checkpoint (§3b): `show` (the brief's `## Outline` and what it lacks), `approve` (today's date on its **Approved:** line).
+- `scripts/script-stats.mjs`: structure + length checker, emotion checks (tones), the setup gate and the outline gate (pending outline, ideas or mid hook moved away from it); writes `teleprompter.txt` and `chapters.txt` (estimates).
 - `scripts/tones.mjs`: the delivery tones (`> TONE`): pause before, speed, pauses inside, OpenAI instructions, ElevenLabs settings and tags.
 - `scripts/presets.mjs`: lists the looks in `styles/` for the look question.
 - `scripts/setup.mjs`: the settings summary (§1a): `propose` (every setting with its source, notes, cost and time), `write` (`$W/style.json` with `setup`), `last`, `profiles`, `save`.

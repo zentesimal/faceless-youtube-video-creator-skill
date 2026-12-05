@@ -8,7 +8,7 @@
 //   title (≤ 100, ≤ 60 recommended) · titleOptions · description (≤ 5,000 bytes, chapters from out/chapters.txt) ·
 //   tags (≤ 500 characters together) · categoryId ("28" Science & Technology, "27" Education) · language ("en",
 //   "es") · madeForKids (false) · containsSyntheticMedia (YouTube's altered or synthetic content disclosure) ·
-//   thumbnails (["thumbs/thumb-A.png", "thumbs/thumb-B.png"]) · captions ("out/video.srt") · pinnedComment (the
+//   thumbnails (["thumbs/thumb-A.png", "thumbs/thumb-B.png"], plus "thumbs/thumb-C.png" when there is one) · captions ("out/video.srt") · pinnedComment (the
 //   first comment to post and pin: ≤ 300 characters recommended, one ask, at most one link) · pinnedCommentType
 //   ("question", "resource", "next" or "vote"; script playbook › Pinned comment)
 //
@@ -47,7 +47,12 @@ const d = {
   language: 'en',
   madeForKids: false,
   containsSyntheticMedia: false,
-  thumbnails: SHORT ? [] : ['thumbs/thumb-A.png', 'thumbs/thumb-B.png'],
+  // A and B, plus C (the generated one) when §7 made it
+  thumbnails: SHORT
+    ? []
+    : ['A', 'B', 'C']
+        .map((v) => `thumbs/thumb-${v}.png`)
+        .filter((t, i) => i < 2 || existsSync(join(W, t))),
   captions: SHORT ? 'out/short.srt' : 'out/video.srt',
   ...(SHORT ? { cover: 'cover/cover.png' } : {}),
   ...m

@@ -61,11 +61,12 @@ The renderer handles the layout; what you control is what goes on each slide.
 A cover is the Short's thumbnail: what sells the click on the Shorts shelf, in a channel's Shorts tab and in TikTok and Instagram profile grids, where nothing plays yet. It's a separate 1080×1920 picture, rendered by `render-thumbnails.mjs` from `cover/spec.json` with `"format": "short"`, in the same look as the Short. Everything in the thumbnail playbook applies (angles, ≤ 4 words, one highlight, words and picture pulling the same way); what changes:
 
 - **The angle comes from the Short's hook**, not from the long video's thumbnails: the Short has its own promise. Draft one headline per angle, then A and B from different angles. The user picks one: YouTube has no Test & compare for Shorts.
-- **Headline on top, picture under it.** Layouts: `bold` (headline + mascot, photo or doodle under it), `question`, `title`, `mood` (over a full-height scene) and `card` (the white card over the picture). `chat` and `versus` don't read at phone-cover size, and the renderer refuses them.
+- **Headline on top, picture under it.** Layouts: `bold` (headline + mascot, photo or doodle under it), `question`, `title`, `mood` (over a full-height scene), `card` (the white card over the picture) and `generated` (a set-up + punchline over a tall picture from the OpenAI Image API). `chat` and `versus` don't read at phone-cover size, and the renderer refuses them.
+- **A generated C with an OpenAI key.** When the Short's `style.json` has `"generatedThumbs": true`, add variant C as `generated` next to A and B (thumbnail playbook › Vertical covers): `gen-images.mjs <the Short's folder> --thumbs` makes its 864×1536 picture (`cover/gen/<hash>.png`, one high-quality picture per Short), with the top 45% left empty for the headline and the subject between 45% and 80% of the height. Aim for ≤ 10 words (15 max), the punchline highlighted.
 - **Safe zone**: text in x 60–1020, y 240–1540. Profile grids crop the cover to its middle 3:4 (y 240–1680) and the Shorts shelf writes the title over the bottom ~380 px, so the bottom band is picture only. The renderer fails a cover whose text leaves the zone.
 - **Scenes**: the 16:9 scene fills the tall frame, so only its middle ~600 px (of 1920) show. The cast stands close together in the middle; `"focus": <x>` in `scene` centres the crop on another spot. One character reads best; two or three get small.
 - **Check `compare.png`**: each cover on the shelf (with the title over it), in the 3:4 grid crop and at 120 px. Read the headline at the smallest size.
-- Once approved: `render-thumbnails.mjs …/cover/spec.json --pick <A|B>` copies it to `cover/cover.png`.
+- Once approved: `render-thumbnails.mjs …/cover/spec.json --pick <A|B|C>` copies it to `cover/cover.png`.
 
 ## Packaging
 

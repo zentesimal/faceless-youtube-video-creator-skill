@@ -1,22 +1,23 @@
 # Thumbnail playbook (two variants for A/B testing)
 
-Every video ships with **two thumbnails, A and B**, for YouTube Studio's _Test & compare_ (it splits impressions between up to three thumbnails and picks the one with the most watch time). Rendered locally by `scripts/render-thumbnails.mjs` from `thumbs/spec.json`.
+Every video ships with **two thumbnails, A and B**, for YouTube Studio's _Test & compare_ (it splits impressions between up to three thumbnails and picks the one with the most watch time), **plus a third, C, drawn by the OpenAI Image API whenever an OpenAI key is there** (`generatedThumbs`; Generated thumbnails below). Rendered locally by `scripts/render-thumbnails.mjs` from `thumbs/spec.json`.
 
 ## Review rounds (polishing with the user)
 
 The user sees A and B before delivery and approves each one or gives feedback on it (SKILL.md › §7 › Review with the user). To turn feedback into spec edits:
 
-| They say…                    | Try                                                                                                     |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
-| "doesn't pop" / "too flat"   | `light` theme against the dark feed, highlight on a shorter word, a bigger character (fewer props)      |
-| "too busy" / "too much"      | drop the `sticker`, cut props or cast to one, fewer headline words                                      |
-| "I don't get it" / "unclear" | say the claim plainly (`explain` angle: what is true about the thing), or a picture that shows it       |
-| "boring" / "generic"         | a sharper angle (`fear`, `contrarian`, `curiosity`) or the `proof` layout with the real artifact        |
-| "too clickbait"              | `explain` or `proof`; the headline only promises what the video delivers                                |
-| "the words are wrong"        | redraft 3 headlines from the same angle, pick the strongest; keep the highlight on the tension word     |
-| "too soft" / "not direct"    | turn it into a flat statement of the claim: subject + verb + the number or result, no question mark     |
-| "funnier" / "forgettable"    | the `joke` angle on a `generated` variant: the claim made literal as a picture (Make the claim literal) |
-| "no face" / "use the mascot" | `"character": "mascot"` on a `generated` variant: the mascot reacts and points instead of the presenter |
+| They say…                           | Try                                                                                                                           |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| "doesn't pop" / "too flat"          | `light` theme against the dark feed, highlight on a shorter word, a bigger character (fewer props)                            |
+| "too busy" / "too much"             | drop the `sticker`, cut props or cast to one, fewer headline words                                                            |
+| "I don't get it" / "unclear"        | say the claim plainly (`explain` angle: what is true about the thing), or a picture that shows it                             |
+| "boring" / "generic"                | a sharper angle (`fear`, `contrarian`, `curiosity`) or the `proof` layout with the real artifact                              |
+| "too clickbait"                     | `explain` or `proof`; the headline only promises what the video delivers                                                      |
+| "the words are wrong"               | redraft 3 headlines from the same angle, pick the strongest; keep the highlight on the tension word                           |
+| "too soft" / "not direct"           | turn it into a flat statement of the claim: subject + verb + the number or result, no question mark                           |
+| "funnier" / "forgettable"           | the `joke` angle on a `generated` variant: the claim made literal as a picture (Make the claim literal)                       |
+| "no face" / "use the mascot"        | `"character": "mascot"` on a `generated` variant: the mascot reacts and points instead of the presenter                       |
+| "louder" / "like reaction channels" | `"look": "reaction"` on a `generated` variant (Reaction look): close-up reaction, giant cut-out objects, red arrows, red glow |
 
 - Change one thing per variant per round when you can, so it's clear what made it better.
 - Leave an approved variant as it is. Change only the one under review, so A and B still test one hypothesis.
@@ -123,11 +124,75 @@ A lone character in the scene is drawn larger than on a slide (it's the subject)
 }
 ```
 
+## More layouts (drawn by the template, no picture needed)
+
+Ten more layouts, each with its own ground, type and colours, for claims a big headline over a mascot doesn't carry well. The template draws them alone (the ghost, a doodle from `assets/doodles.js` or the `photo` is the visual), so they cost nothing and work without an OpenAI key, on a thumbnail and on a Short's cover. The channel logo is off unless `"logo": true`. The headline still states the claim (Say the claim), and every field below goes through the checks (exit 2 when something required is missing, overflows or leaves a cover's safe zone).
+
+| `layout`    | Looks like                                                                                                         | Fields (besides `text`, `highlight`)                                                                                              | Words     | Fits the angle            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------- |
+| `number`    | one huge yellow figure, the label under it, the ghost reacting on the right                                        | `number` ("90%", "3×", "20"; a trailing unit is drawn smaller, ≤ 4 characters reads best); `mascot` / `doodle` / `photo`          | ≤ 5 (7)   | `desire`, `proof`, `news` |
+| `split`     | before / after: two diagonal halves (red ✕, green ✓), a label and a doodle on each, the headline across the bottom | `left` / `right`: `{ "label", "object", "mark" }` (`object` = a doodle name; `mark` defaults ✕ left, ✓ right, `null` = none)      | ≤ 4 (5)   | `desire`, `fear`          |
+| `proof`     | the real chat, the phrase that proves it highlighted and circled in red, the verdict under it                      | `chat`: 1–2 bubbles `{ "role", "text" }`, **real text from the video**; `circle`: an exact substring of a bubble, ≤ 20 characters | ≤ 4 (5)   | `proof`, `fear`           |
+| `redacted`  | a confidential paper with black bars, the claim stamped across it in red                                           | `doc`: `{ "title", "lines" }`; in `"IBAN: ES00…"` the value is never drawn, only a bar its length; a line without `:` is one bar  | ≤ 3 (4)   | `fear`, `curiosity`       |
+| `news`      | a red "Última hora" / "Breaking" bar, the headline, the object glowing, a white ticker                             | `bar` (default by the video's language); `ticker`; `doodle` (default `warning`; `lock`, `bulb`…)                                  | ≤ 5 (6)   | `news`, `contrarian`      |
+| `minimal`   | a quiet cream ground, one object next to the ghost, a sentence-case line, a small mono kicker                      | `kicker` (≤ 12 chars: "MCP", "PASO 1"); `doodle` (`plug`, `lock`, `book`…); `mascot`                                              | ≤ 5 (7)   | `explain`, `identity`     |
+| `cinematic` | letterbox bars, the ghost dark with a cyan glow, stacked condensed words, a rule and a spaced tag                  | `tag` (≤ 32 chars); `mascot` / `doodle` / `photo`                                                                                 | ≤ 3 (4)   | `explain`, `curiosity`    |
+| `meme`      | two stacked panels: the old way struck out with a grey ghost ✕, the new way with a happy ghost ✓                   | `panels`: exactly 2 `{ "text", "mark", "mascot" }`, ≤ 4 words each; no `text`                                                     | 4 a panel | `desire`, `contrarian`    |
+| `tier`      | a ranked board: coloured labels, one value per row, the headline on the left                                       | `rows`: 2–4 `{ "label", "value", "color"? }`, best first                                                                          | ≤ 3 (4)   | `explain`, `identity`     |
+| `notebook`  | lined paper, a marker title, up to 3 handwritten steps, a red note, the ghost taped on                             | `steps`: 1–3 lines of ≤ 5 words; `note` (≤ 18 chars: "sin programar")                                                             | ≤ 4 (5)   | `explain`, `desire`       |
+
+Words: the aim, and the hard max in brackets. Honesty rules for these layouts:
+
+- **`proof`**: the bubbles are what the video shows, word for word; never a chat written for the thumbnail.
+- **`news`**: only for something that actually happened, recently. The headline says what is true (`RSA-2048 SIGUE EN PIE`), not the rumour.
+- **`redacted`**: the hidden values are never drawn, but write placeholders anyway (`"DNI: 12345678Z"`), never real personal data.
+- **`tier`** and **`number`**: rankings and figures come from the script or a source it cites, never rounded up.
+
+```json
+{
+  "angle": "proof",
+  "layout": "proof",
+  "text": "El caso\nno existe",
+  "highlight": "no existe",
+  "chat": [
+    { "role": "user", "text": "Dame un caso que respalde mi demanda" },
+    {
+      "role": "ai",
+      "text": "Claro, mira este caso: Varghese v. China Southern (2019) establece que…"
+    }
+  ],
+  "circle": "Varghese v. China Southern (2019)",
+  "claim": "ChatGPT invented a legal case that a lawyer then cited; shown in IDEA 1"
+}
+```
+
+## Gallery round (more options first)
+
+Before the A/B test, show the user the claim in **6–8 layouts at once**, so they pick from options instead of approving or rejecting two. Write `thumbs/gallery.json` (a Short: `cover/gallery.json`): one variant per layout, **named after the layout** (`"number"`, `"split"`…), with `"gallery": true`. Every variant keeps its `angle`, `claim` and `hypothesis` (one line: what this one bets on). Keep it free: template layouts and More layouts, plus the reaction look without an `image` (drawn from the vector library). A `generated` picture costs a call, so it joins later, as C at the A/B stage. Pick the layouts that fit the video's claims:
+
+| The video's claim has…               | Put in the gallery               |
+| ------------------------------------ | -------------------------------- |
+| a number (a %, a count, a time)      | `number`, `bold`, `tier`         |
+| a before and an after                | `split`, `meme`, `versus`        |
+| a real chat or screen that proves it | `proof`, `chat`                  |
+| a risk, a mistake, something private | `redacted`, `mood`, `bold`       |
+| something that just happened         | `news`, `title`                  |
+| a concept to explain                 | `minimal`, `cinematic`, `card`   |
+| options to choose from               | `tier`, `versus`                 |
+| steps or a recipe                    | `notebook`, `card`               |
+| a joke that lands                    | `generated` (`look: "reaction"`) |
+
+```bash
+node ${CLAUDE_SKILL_DIR}/scripts/render-thumbnails.mjs $W/thumbs/gallery.json --gallery
+```
+
+It renders each variant into `thumbs/gallery/` and writes `thumbs/gallery/gallery.png`: every layout at 420 px (a cover at 240) and at 168 px, labelled with its name, layout and hypothesis. The user picks 2–3; copy those variants into `thumbs/spec.json` as A, B (and C), write the `hypothesis` from their angles, and go on with the normal review rounds.
+
 ## Generated thumbnails (`generated` layout)
 
 The example above as a layout: the OpenAI Image API makes the **picture** (presenter, metaphor, proof on a screen, with one side left empty), and the renderer draws the **headline** on it in big outlined caps, so the words stay spelled right, can change without paying for a new picture, and still go through every check.
 
-- **When**: the video is in OpenAI mode (the user already pays for pictures), or the user has a picture of their own (`image.src`, e.g. made in ChatGPT). Good as variant B or C against a template A: the hypothesis is "A bets on the short claim, B bets on the joke".
+- **When**: **as variant C whenever an OpenAI key is found** (`style.json` `"generatedThumbs": true`, set by setup; one high-quality picture, counted in the settings summary's estimate), on long videos and Short covers alike; A and B stay template layouts and keep their own hypothesis, C adds "C bets on a generated picture of the claim made literal". Also as B or C when the user has a picture of their own (`image.src`, e.g. made in ChatGPT; no key needed). Default C is a `joke`; with no joke that lands, C repeats the stronger of A's and B's claims over a generated picture, which tests the picture against the template.
 - **The words**: a set-up + punchline sentence, up to 15 words (22 hard max; the example has 20 and only works because the highlight carries it). `\n` splits it where you'd pause; each line is balanced on its own. `highlight` = the punchline (drawn a size bigger on a yellow brush stroke: the part that must read at 168 px); `underline` = one twist word, optional. The `claim` is the punchline's fact, and the video proves it.
 - **The picture prompt** (`image.prompt`): only what's in the scene: who, their reaction and gesture, the metaphor prop, the proof on a screen. The renderer adds the rest (thumb-image.mjs): the polished photo + 3D-cartoon look, the empty text side, a calm bottom-right corner, no logos, no text but short quoted labels ("Page 2"). `image.style` replaces the look with your own words (e.g. the video's illustration style).
 - **The presenter**: `image.photo` (a clear, front-lit photo of the presenter) is sent as the reference, so the picture shows their likeness. Only the presenter's own photo, with their OK; never another real person. Without it the prompt asks for no recognisable people: use a `character` (next) or a robot instead.
@@ -161,10 +226,45 @@ The same variant with the mascot in place of the presenter: only the picture cha
 }
 ```
 
+## Reaction look (`"look": "reaction"`)
+
+The loud look of Spanish-language reaction and curiosity channels (the "25 COSAS QUE NO SABÍAS" family): it wins on a busy, young, mobile home feed, and it's the opposite of our calm `dark` templates, so it's a good C to test against them. It's a `generated` variant with `"look": "reaction"`: the picture gets the look's prompt (thumb-image.mjs › `REACTION_STYLE`, or `REACTION_CHARACTER_STYLE` with a character and no photo), and the headline is drawn slanted, heavier, with the punchline in yellow letters on a red brush stroke. We borrow the structure, never a channel's face, art or wording.
+
+| What                 | How it's built                                                                                                                                                                                                            | In our spec                                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Wording**          | 3–7 words, ALL CAPS, stacked in 2–4 lines of different sizes: a **number** or a **superlative** carries it ("25", "1.000.000.000", "MÁS RICAS", "MÁS TACAÑAS"), the rest is the small set-up and tail ("…DEL MUNDO")      | `text` with `\n` per line; `highlight` = the number or superlative (drawn biggest, yellow on red)                |
+| **Still a claim**    | the reference teases ("¿QUÉ PASARÁ…?", "25 COSAS QUE NO SABÍAS"); we keep the number and the superlative but make it a fact the video proves                                                                              | "LA IA FALLA 3 DE 10", "LA MÁS BARATA GANA", "25 ERRORES QUE PAGAS"; a question only on `curiosity`, as anywhere |
+| **Format**           | face on one side (~40%, usually right), headline on the other, the topic object behind or under the headline; the text block tilts up a few degrees                                                                       | `textSide: "left"` (the face goes right); on a cover the headline is on top and the face under it                |
+| **Face**             | the presenter close up, one exaggerated reaction: hand on the cheek + O mouth (shock), hand on the chin (thinking), jaw dropped; the same cap or glasses in every video, as a brand                                       | `image.photo` (their photo, with their OK); else `"character": "mascot"` (the ghost does the same faces)         |
+| **Imagery**          | the topic as giant, glossy, hyper-real objects (a giant tomato, combat rations, a pile of coins, a black hole), cut out with a white sticker outline; 1–2 thick red curved arrows at the key one; a big "?" for a mystery | name the objects and the arrow's target in `image.prompt`; at most 4 objects, or nothing reads                   |
+| **Colour and light** | saturated red (or electric blue) with a radial glow behind the subject and a dark vignette; HDR, punchy, everything looks composited                                                                                      | the look's prompt does it; `dark`/`light` themes don't apply                                                     |
+| **Extras**           | an emoji (🤯), "???", a verified-badge-style name tag, a diagonal red slash between two scenes                                                                                                                            | at most one extra; drawn by the model only as part of the scene (no text but short quoted labels)                |
+
+- **What we don't copy**: real people's faces other than the presenter (the reference puts billionaires and celebrities in; we draw them as generic figures or leave them out), another channel's catchphrase as the headline, and brand logos as decoration (Rules).
+- **Where it fits**: `news`, `desire`, `fear` and `curiosity` angles, lists ("N things…"), comparisons and experiments ("I tested…"); viewer level 0–2. For a level 4–5 or developer audience, keep it for C only: it can read as clickbait to them.
+- **On a Short's cover** it works the same, tall: headline on top, the reacting face and the giant object under it.
+- **No OpenAI key? Leave `image` out.** The template then draws the look from the skill's own vector art, free: the red sunburst glow, the ghost big and reacting (`mascot`: `shock` by default, `shrug`, `wave`, `neutral`), 1–3 `objects` (doodle names from `assets/doodles.js`: `camera`, `warning`, `question`, `checklist`, `browser`, `trash`, `sheet`, `book`, `clock`, `magnifier`…) as white-outlined stickers, and a red arrow at the first object. It's flatter than a generated picture, but never an empty background; a generated C still beats it when the key is there.
+
+```json
+{
+  "angle": "curiosity",
+  "layout": "generated",
+  "look": "reaction",
+  "text": "LA IA FALLA\n3 DE 10\nPREGUNTAS",
+  "highlight": "3 DE 10",
+  "claim": "In our test ChatGPT got 3 of 10 everyday questions wrong; shown in IDEA 1 at 2:10",
+  "textSide": "left",
+  "image": {
+    "prompt": "On the right, the character with both hands on its cheeks and an O-shaped mouth, shocked. On the left behind the headline area, low and small: a giant glossy phone showing a chat with a red cross, and a big red question mark; one thick red curved arrow points at the phone.",
+    "character": "mascot"
+  }
+}
+```
+
 ## Rules (both variants)
 
 - **Readable at 168×94** (the sidebar size). The renderer's `compare.png` shows both at 640, 360 and 168 px wide: read it and drop anything you can't read at the smallest.
-- **≤ 4 words of headline** (5 hard max), **stated as a claim** (Say the claim); a `generated` joke sentence is the exception (≤ 15, its punchline highlighted). The thumbnail doesn't repeat the title; it adds to it. Title "I tested 5 ways to stop ChatGPT making things up" → thumbnail "IT LIED. TWICE."
+- **≤ 4 words of headline** (5 hard max), **stated as a claim** (Say the claim); a `generated` joke sentence is the exception (≤ 15, its punchline highlighted), and the More layouts have their own limits (the table there: `number` and `minimal` take a few more, `cinematic`, `redacted` and `tier` fewer). The thumbnail doesn't repeat the title; it adds to it. Title "I tested 5 ways to stop ChatGPT making things up" → thumbnail "IT LIED. TWICE."
 - One focal point. One highlight (amber block) on the word that carries the tension; at most one `underline` besides it.
 - High contrast: `dark` theme (navy) by default; `light` (lilac) for a variant that should stand out on a dark feed.
 - **Keep the bottom-right corner empty**: YouTube puts the video length there. The renderer warns if text lands in it.
@@ -176,7 +276,9 @@ The same variant with the mascot in place of the presenter: only the picture cha
 
 ## Vertical covers (Shorts)
 
-The same renderer makes a Short's cover at 1080×1920 when the spec has `"format": "short"` (or the Short's `style.json` does, or `--vertical`): `cover-A.png`, `cover-B.png` and a `compare.png` that shows each on the Shorts shelf, in a 3:4 profile-grid crop and small. Layouts `bold`, `question`, `title`, `mood`, `card`; text inside x 60–1020, y 240–1540 (exit 2 otherwise). There's no A/B test for Shorts, so the user picks one: `--pick A` copies it to `cover.png`. Rules for the cover: shorts playbook › Cover.
+The same renderer makes a Short's cover at 1080×1920 when the spec has `"format": "short"` (or the Short's `style.json` does, or `--vertical`): `cover-A.png`, `cover-B.png` (and `cover-C.png`) and a `compare.png` that shows each on the Shorts shelf, in a 3:4 profile-grid crop and small. Layouts `bold`, `question`, `title`, `mood`, `card`, `generated` and the ten More layouts (each has its own cover arrangement: text in the top part, the visual under it); text inside x 60–1020, y 240–1540 (exit 2 otherwise). There's no A/B test for Shorts, so the user picks one: `--pick A` copies it to `cover.png`.
+
+A **`generated` cover** (variant C with an OpenAI key) works as on a thumbnail, with three differences: the picture is tall (864×1536, `gen-images.mjs <the Short's folder> --thumbs` reads `cover/spec.json` and saves `cover/gen/<hash>.png`), the headline always goes on top (`textSide` is ignored) with the subject in the band from 45% to 80% of the height, and the sentence is shorter (aim ≤ 10 words, 15 max): it's read on a phone shelf and a profile grid. Rules for the cover: shorts playbook › Cover.
 
 ## Spec
 
@@ -214,26 +316,38 @@ The same renderer makes a Short's cover at 1080×1920 when the spec has `"format
 
 The compare sheet puts the channel's name under the title, as YouTube does: always the configured channel for the video's language (the config and `channel.md`), never one typed into the spec (a `"channel"` field is ignored with a warning).
 
-| Field            | Layouts        | Notes                                                                                                                                                                           |
-| ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| `claim`          | all            | the full sentence the headline asserts and where the video proves it (Say the claim); not rendered, checked by `claims.mjs`                                                     |
-| `angle`          | all            | the messaging angle (`explain` · `desire` · `fear` · `curiosity` · `proof` · `contrarian` · `identity` · `news` · `joke`); a note for the test, the renderer ignores it         |
-| `layout`         | all            | `bold` · `versus` · `chat` · `question` · `title` · `mood` · `card` (Feed layouts above) · `generated` (Generated thumbnails)                                                   |
-| `text`           | all            | the headline; `\n` picks the break. Auto-sized from 168 px down to 84 px, then it's an overflow                                                                                 |
-| `highlight`      | all            | exact substring of `text` that gets the amber block                                                                                                                             |
-| `underline`      | all            | exact substring of `text` underlined in the accent colour (one twist word; optional)                                                                                            |
-| `[name]` in text | all            | the logo `logos/<name>.svg\|png` next to the spec, inline at cap height; only for a product the video is about (Rules)                                                          |
-| `image`          | `generated`    | `{ "prompt": "the scene", "photo": "me.png"?, "character": "mascot"                                                                                                             | "hero.png"?, "style": "…"? }`(made by`gen-images.mjs --thumbs`) or `{ "src": "picture.png" }` (used as it is) |
-| `textSide`       | `generated`    | `right` (default) · `left` · `top`: where the picture stays empty and the headline goes                                                                                         |
-| `sticker`        | all            | small rotated amber tag, ≤ 14 chars ("4 fixes", "TESTED", "2026")                                                                                                               |
-| `theme`          | all            | `dark` (default) or `light`                                                                                                                                                     |
-| `logo`           | all            | `false` hides the corner logo                                                                                                                                                   |
-| `photo`          | `bold`, feed   | path (relative to the spec) to the presenter cutout PNG; takes the right side                                                                                                   |
-| `mascot`         | `bold`, `chat` | `neutral` · `shrug` · `shock` · `wave` · `none` (default `neutral` when there's no photo)                                                                                       |
-| `doodle`         | `bold`, `chat` | a Paint doodle instead of the ghost (any name from `assets/doodles.js`, e.g. `camera`, `button`); the paint look turns on by itself when the video's style has `texture: paint` |
-| `scene`          | feed layouts   | `{ "bg": "night", "cast": ["robot:think"], "props": ["laptop"] }`, as on a `scene` slide (video playbook): backgrounds, `ghost` / `person` / `robot` in 9 poses, props          |
-| `tag`            | `title`        | the small line under the title, ≤ 24 chars                                                                                                                                      |
-| `left` / `right` | `versus`       | `{ "label": "Before", "lines": ["…"], "mark": "wrong" }` / same with `"right"`; ≤ 3 short lines                                                                                 |
-| `chat`           | `chat`         | 1–3 bubbles `{ "role": "user"                                                                                                                                                   | "ai", "text": "…", "mark": "wrong"                                                                            | "right"? }`, ≤ 70 chars each |
+| Field            | Layouts                      | Notes                                                                                                                                                                                                                                                      |
+| ---------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| `claim`          | all                          | the full sentence the headline asserts and where the video proves it (Say the claim); not rendered, checked by `claims.mjs`                                                                                                                                |
+| `angle`          | all                          | the messaging angle (`explain` · `desire` · `fear` · `curiosity` · `proof` · `contrarian` · `identity` · `news` · `joke`); a note for the test, the renderer ignores it                                                                                    |
+| `layout`         | all                          | `bold` · `versus` · `chat` · `question` · `title` · `mood` · `card` (Feed layouts above) · `generated` (Generated thumbnails) · `number` · `split` · `proof` · `redacted` · `news` · `minimal` · `cinematic` · `meme` · `tier` · `notebook` (More layouts) |
+| `text`           | all                          | the headline; `\n` picks the break. Auto-sized from 168 px down to 84 px, then it's an overflow                                                                                                                                                            |
+| `highlight`      | all                          | exact substring of `text` that gets the amber block                                                                                                                                                                                                        |
+| `underline`      | all                          | exact substring of `text` underlined in the accent colour (one twist word; optional)                                                                                                                                                                       |
+| `[name]` in text | all                          | the logo `logos/<name>.svg\|png` next to the spec, inline at cap height; only for a product the video is about (Rules)                                                                                                                                     |
+| `image`          | `generated`                  | `{ "prompt": "the scene", "photo": "me.png"?, "character": "mascot"                                                                                                                                                                                        | "hero.png"?, "style": "…"? }`(made by`gen-images.mjs --thumbs`) or `{ "src": "picture.png" }` (used as it is) |
+| `objects`        | `generated`                  | `look: "reaction"` with no `image` only: 1–3 doodle names drawn as stickers around the ghost, the first one under the red arrow (Reaction look)                                                                                                            |
+| `look`           | `generated`                  | `reaction`: the loud reaction look for the picture and the headline (Reaction look); omit for the default look                                                                                                                                             |
+| `textSide`       | `generated`                  | `right` (default) · `left` · `top`: where the picture stays empty and the headline goes; always `top` on a Short's cover                                                                                                                                   |
+| `sticker`        | all                          | small rotated amber tag, ≤ 14 chars ("4 fixes", "TESTED", "2026")                                                                                                                                                                                          |
+| `theme`          | all                          | `dark` (default) or `light`                                                                                                                                                                                                                                |
+| `logo`           | all                          | `false` hides the corner logo                                                                                                                                                                                                                              |
+| `photo`          | `bold`, feed                 | path (relative to the spec) to the presenter cutout PNG; takes the right side                                                                                                                                                                              |
+| `mascot`         | `bold`, `chat`, More layouts | `neutral` · `shrug` · `shock` · `wave` · `none` (default `neutral` when there's no photo)                                                                                                                                                                  |
+| `doodle`         | `bold`, `chat`, More layouts | a Paint doodle instead of the ghost (any name from `assets/doodles.js`, e.g. `camera`, `button`); the paint look turns on by itself when the video's style has `texture: paint`                                                                            |
+| `scene`          | feed layouts                 | `{ "bg": "night", "cast": ["robot:think"], "props": ["laptop"] }`, as on a `scene` slide (video playbook): backgrounds, `ghost` / `person` / `robot` in 9 poses, props                                                                                     |
+| `tag`            | `title`, `cinematic`         | the small line under the title, ≤ 24 chars (≤ 32 on `cinematic`)                                                                                                                                                                                           |
+| `left` / `right` | `versus`                     | `{ "label": "Before", "lines": ["…"], "mark": "wrong" }` / same with `"right"`; ≤ 3 short lines                                                                                                                                                            |
+| `number`         | `number`                     | the figure, ≤ 4 characters reads best ("90%", "3×"); a trailing unit is drawn smaller                                                                                                                                                                      |
+| `left` / `right` | `split`                      | `{ "label": "A mano", "object": "clock", "mark": "wrong" }`; `object` is a doodle name, `mark` defaults to ✕ left and ✓ right (`null` for none)                                                                                                            |
+| `circle`         | `proof`                      | exact substring of one bubble, circled in red and highlighted; ≤ 20 characters (it never wraps)                                                                                                                                                            |
+| `doc`            | `redacted`                   | `{ "title": "Contrato — confidencial", "lines": ["DNI: 12345678Z", "…"] }`: the value after `:` is drawn as a black bar; ≤ 6 lines                                                                                                                         |
+| `bar` / `ticker` | `news`                       | the red label (default "Última hora" in Spanish, "Breaking" otherwise) / the white line along the bottom                                                                                                                                                   |
+| `kicker`         | `minimal`                    | the small mono label over the headline ("MCP")                                                                                                                                                                                                             |
+| `panels`         | `meme`                       | exactly 2 `{ "text": "Programar\n3 meses", "mark"?, "mascot"? }`: the first is the old way (struck out, grey ghost)                                                                                                                                        |
+| `rows`           | `tier`                       | 2–4 `{ "label": "Difícil", "value": "Opus", "color"? }`, best first                                                                                                                                                                                        |
+| `steps` / `note` | `notebook`                   | 1–3 handwritten steps of ≤ 5 words / a red note, ≤ 18 chars                                                                                                                                                                                                |
+| `gallery`        | the spec                     | `true` (or `--gallery`): the gallery round, `gallery/gallery.png` instead of `compare.png` (Gallery round)                                                                                                                                                 |
+| `chat`           | `chat`                       | 1–3 bubbles `{ "role": "user"                                                                                                                                                                                                                              | "ai", "text": "…", "mark": "wrong"                                                                            | "right"? }`, ≤ 70 chars each |
 
 Exit code 2 = something overflows or the headline is over 5 words: shorten and re-run. Don't force a smaller font.

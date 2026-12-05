@@ -81,6 +81,7 @@ const BASE = {
   voice: null, // from the language
   animate: 'auto',
   imageMode: 'day',
+  generatedThumbs: null, // on when an OpenAI key is found: a generated variant C (long video) and cover C (Shorts)
   autonomy: 'checkpoints'
 }
 // what a profile or "same as last time" carries over; the rest (characters, setup, a one-off format) is per video
@@ -123,9 +124,12 @@ function sets() {
   return out
 }
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !DROP.includes(k)))
-// settings reused from another video (a profile, --last) never carry its topic: the new video has its own
+// settings reused from another video (a profile, --last) never carry its topic: the new video has its own.
+// A generatedThumbs that's off isn't carried either (it may only mean there was no key then): each video
+// re-checks the key, and `--set generatedThumbs=false` turns it off for one video.
 const reusable = (o) => {
   const { topic, ...rest } = clean(o)
+  if (rest.generatedThumbs === false) delete rest.generatedThumbs
   return rest
 }
 
@@ -239,6 +243,17 @@ function merge() {
     stop(`imageMode must be day or dark, got ${settings.imageMode}`)
   if (!AUTONOMY.includes(settings.autonomy))
     stop(`autonomy must be ${AUTONOMY.join(', ')}, got ${settings.autonomy}`)
+  // an extra thumbnail to test, drawn by the OpenAI Image API: on whenever the key is there, unless turned off
+  if (settings.generatedThumbs == null) {
+    settings.generatedThumbs = hasKey('openai')
+    source.generatedThumbs = settings.generatedThumbs
+      ? 'recommended (OpenAI key found)'
+      : 'no OpenAI key'
+  }
+  if (typeof settings.generatedThumbs !== 'boolean')
+    stop(`generatedThumbs must be true or false, got ${settings.generatedThumbs}`)
+  if (settings.generatedThumbs && !hasKey('openai'))
+    notes.push('the generated thumbnail (variant C) needs an OpenAI API key, and none was found')
   const provider = providerOf(settings.voice)
   if (provider !== 'kokoro' && !hasKey(provider))
     notes.push(
@@ -284,6 +299,10 @@ function estimate(s) {
         : 'pictures: usually 10–30 generated, billed by OpenAI; exact count from gen-images --dry-run before anything is billed'
     )
   else lines.push('pictures: free vector scenes')
+  if (s.generatedThumbs)
+    lines.push(
+      'thumbnails: + 1 generated picture for variant C and 1 per Short cover (≈ 4, high quality), billed by OpenAI; prompts from gen-images --thumbs --dry-run first'
+    )
   const renderMin = Math.round(
     s.minutes * (0.45 + (s.pace >= 3 ? 0.3 : 0) + (s.animate === 'auto' ? 0.7 : 0))
   )
@@ -306,6 +325,7 @@ const LABELS = {
   voice: 'voice',
   animate: 'animations',
   imageMode: 'pictures',
+  generatedThumbs: 'AI thumbnail (C)',
   autonomy: 'autonomy'
 }
 function show({ settings, source, notes }) {

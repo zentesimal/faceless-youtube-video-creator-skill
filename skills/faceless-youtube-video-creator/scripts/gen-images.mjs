@@ -20,16 +20,18 @@
 // $W/thumbs/gen/<hash>.png at high quality; a variant with "image": { "photo": … } sends that photo as the
 // presenter's reference (the Image API's edits endpoint), so the thumbnail shows their likeness; "character"
 // ("mascot" or a picture's path) sends that drawn character's picture the same way (after the photo, if both).
+// A Short's folder ($W/shorts/<n>-<slug>, with cover/spec.json) makes its cover's pictures the same way, tall
+// (864x1536), saved as cover/gen/<hash>.png: `gen-images.mjs $W/shorts/<n>-<slug> --thumbs`.
 // Key: OPENAI_API_KEY in the environment, else in the project's .env. Model: config models.image. Needs api.openai.com.
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { env, openaiHint } from './env.mjs'
 import { isStoryteller, unknownCharacters } from './storyteller.mjs'
 import { genPath, imagePrompt, loadStyle } from './style.mjs'
-import { thumbJobs } from './thumb-image.mjs'
+import { isVertical, thumbJobs, thumbSize } from './thumb-image.mjs'
 
 const args = process.argv.slice(2)
 const flag = (name, d) => {
@@ -38,11 +40,16 @@ const flag = (name, d) => {
 }
 const W = args[0] && resolve(args[0])
 const THUMBS = args.includes('--thumbs')
-const SOURCE = THUMBS ? 'thumbs/spec.json' : 'script.md'
+// --thumbs: a long video's thumbs/spec.json, or a Short's cover/spec.json
+const SOURCE = THUMBS
+  ? W && !existsSync(join(W, 'thumbs/spec.json')) && existsSync(join(W, 'cover/spec.json'))
+    ? 'cover/spec.json'
+    : 'thumbs/spec.json'
+  : 'script.md'
 if (!W || !existsSync(join(W, SOURCE))) {
   console.error(
     'usage: gen-images.mjs <video folder with script.md> [--dry-run] [--quality high] [--force]\n' +
-      '       gen-images.mjs <video folder with thumbs/spec.json> --thumbs [--dry-run] [--force]'
+      '       gen-images.mjs <video folder with thumbs/spec.json, or a Short with cover/spec.json> --thumbs [--dry-run] [--force]'
   )
   process.exit(1)
 }
@@ -58,19 +65,23 @@ const quality = flag(
 )
 const JOBS = Math.max(1, Math.min(8, Math.round(Number(flag('--jobs', '4'))) || 4))
 const model = flag('--model', style.config.models.image)
+// the picture size: 16:9, or 9:16 for a Short's cover (set once the spec is read)
+let SIZE = thumbSize(false)
 
 // the pictures the script (or, with --thumbs, the thumbnail spec) asks for
 const jobs = []
 if (THUMBS) {
-  const specDir = join(W, 'thumbs')
+  const specDir = dirname(join(W, SOURCE))
   let spec
   try {
-    spec = JSON.parse(readFileSync(join(specDir, 'spec.json'), 'utf8'))
+    spec = JSON.parse(readFileSync(join(W, SOURCE), 'utf8'))
   } catch (e) {
-    console.error('thumbs/spec.json is not valid JSON: ' + e.message)
+    console.error(`${SOURCE} is not valid JSON: ` + e.message)
     process.exit(1)
   }
-  for (const j of thumbJobs(spec, specDir, style)) {
+  const vertical = isVertical(spec, style)
+  SIZE = thumbSize(vertical)
+  for (const j of thumbJobs(spec, specDir, style, vertical)) {
     const missing = j.refs.find((p) => !existsSync(p))
     if (missing) {
       console.error(
@@ -82,7 +93,7 @@ if (THUMBS) {
   }
   if (!jobs.length)
     console.log(
-      'no `generated` variant with an image.prompt (and no image.src) in thumbs/spec.json: nothing to make'
+      `no \`generated\` variant with an image.prompt (and no image.src) in ${SOURCE}: nothing to make`
     )
 } else
   readFileSync(join(W, 'script.md'), 'utf8')
@@ -136,7 +147,7 @@ const todo = jobs.filter((j) => {
 })
 
 console.log(
-  `${jobs.length} picture cue${jobs.length === 1 ? '' : 's'} in ${SOURCE}, ${seen.size} distinct, ${todo.length} to generate (${model}, ${quality}, 1536x864${todo.length > 1 ? `, ${Math.min(JOBS, todo.length)} at a time` : ''})${STORY ? ' · story teller: one picture per sentence' : ''}`
+  `${jobs.length} picture cue${jobs.length === 1 ? '' : 's'} in ${SOURCE}, ${seen.size} distinct, ${todo.length} to generate (${model}, ${quality}, ${SIZE}${todo.length > 1 ? `, ${Math.min(JOBS, todo.length)} at a time` : ''})${STORY ? ' · story teller: one picture per sentence' : ''}`
 )
 // many pictures (a story-teller video): the full prompt for the first few, one line for the rest
 const full = args.includes('--full') || todo.length <= 20
@@ -172,7 +183,7 @@ if (!key) {
   process.exit(1)
 }
 
-mkdirSync(join(W, THUMBS ? 'thumbs' : 'assets', 'gen'), { recursive: true })
+mkdirSync(join(THUMBS ? dirname(join(W, SOURCE)) : join(W, 'assets'), 'gen'), { recursive: true })
 const run = promisify(execFile)
 let failed = 0
 let fatal = false
@@ -186,7 +197,7 @@ const generate = async (j, k) => {
     JSON.stringify({
       model,
       prompt: j.full,
-      size: '1536x864',
+      size: j.size || SIZE,
       quality,
       output_format: 'png',
       background: j.kind === 'layer' ? 'transparent' : 'opaque',
@@ -202,7 +213,7 @@ const generate = async (j, k) => {
         'https://api.openai.com/v1/images/edits',
         ...['model', 'prompt', 'size', 'quality', 'output_format'].flatMap((k) => [
           '--form-string',
-          `${k}=${{ model, prompt: j.full, size: '1536x864', quality, output_format: 'png' }[k]}`
+          `${k}=${{ model, prompt: j.full, size: j.size || SIZE, quality, output_format: 'png' }[k]}`
         ]),
         ...j.refs.flatMap((p) => ['-F', `image[]=@"${p}"`])
       ]
@@ -272,7 +283,7 @@ if (failed) {
 }
 console.log(
   THUMBS
-    ? '\nRead each picture (the text side is empty, the face and props read small, a character looks like its reference, labels spelled right), then render-thumbnails.mjs <$W>/thumbs/spec.json draws the headlines on them.'
+    ? `\nRead each picture (the text side is empty, the face and props read small, a character looks like its reference, labels spelled right), then render-thumbnails.mjs ${join(W, SOURCE)} draws the headlines on them.`
     : STORY
       ? '\nCheck the pictures before rendering: `render-video.mjs <$W> --slides` puts every one on video/sheet.png (right subject, the same characters, no text, no fake screens, fits the look); Read the ones that look off.'
       : '\nRead each picture before rendering: right subject, no text, no fake screens, fits the look.'

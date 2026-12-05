@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0 (2026-12-05)
+
+Approve the outline before the script is written, more thumbnail options, and a generated third thumbnail whenever an OpenAI key is there.
+
+- **Outline checkpoint** (SKILL.md §3b): the brief now opens with an `## Outline` block (the promise, the hook, the ideas in order with each one's proof and catch, where the mid hook goes, the summary form). In `checkpoints` and `hands-on` the skill shows it and asks before writing the script: write it, change the ideas or their order, change the proof, or change the promise. Reordering ideas or swapping a mock for a real screen costs nothing here, and a rewrite of the script, slides and voice after the 30-second preview. In `autopilot` the outline is shown in the message, not asked.
+- **`scripts/outline.mjs`**: `show <$W>` prints the outline and what's missing from it (an idea with no proof or catch, a mid hook that isn't between ideas); `approve <$W> [--how asked|autopilot]` writes the date on its **Approved:** line, and refuses an outline with gaps. Keeps the brief's line endings.
+- `script-stats.mjs` holds the script to the outline: it fails while the outline is still pending (not in autopilot), and warns when the script has a different number of ideas or puts the mid hook somewhere else than the approved outline. A brief with no outline (videos made before 0.9.0) only warns.
+- **A gallery round before the A/B test.** `render-thumbnails.mjs <gallery.json> --gallery` draws the same claim in 6–8 layouts and writes `gallery/gallery.png` (each at a feed size and at 168 px, labelled); you pick 2–3 and they become A, B (and C). The thumbnail playbook's **Gallery round** has a table of which layouts fit which kind of claim. Works for Shorts covers too (`cover/gallery.json`).
+- **Ten new layouts, drawn by the template, free**: `number` (one huge figure), `split` (before / after halves with ✕ and ✓), `proof` (the real chat with the proving phrase circled in red), `redacted` (a confidential paper with black bars and a stamp), `news` (a breaking-news bar and a ticker), `minimal` (a quiet line and one object), `cinematic` (letterbox bars and a glowing subject), `meme` (two panels: the old way struck out, the new way), `tier` (a ranked board) and `notebook` (lined paper with handwritten steps). Each has its own fields, word limits and checks, and a Shorts cover version (thumbnail playbook › More layouts). Two new doodles, `lock` and `plug`.
+- **Generated variant C**: setup turns on `generatedThumbs` whenever it finds an OpenAI key, and the skill then always adds a third, `generated` thumbnail (and a third Shorts cover, drawn tall at 864×1536) for Test & compare. `--set generatedThumbs=false` turns it off for one video.
+- **Reaction look** (`"look": "reaction"`): the loud reaction-channel style for a generated thumbnail, slanted caps with a red brush-stroke punchline. With no key, leave `image` out and the template draws the background itself (glow, rays, the mascot reacting, sticker objects and a red arrow).
+- The direct-claim check reads a `number` layout's figure and a `meme`'s two panels.
+- README: the outline in the flow diagram, the checkpoints and What it does; the roadmap marks it shipped.
+
 ## 0.8.2 (2026-12-05)
 
 Two fixes.
