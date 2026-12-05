@@ -10,4 +10,10 @@ labels: bug
 
 **What you expected:**
 
+**Smallest input that reproduces it** (the few `script.md` lines, CSV rows or config keys involved, with keys and private details removed; it usually becomes the regression test):
+
+```
+
+```
+
 **Setup:** OS · Node version · `ffmpeg -version` first line · plugin or copied skill · look / pace

@@ -12,8 +12,24 @@ Maintained by [Zentesimal](https://zentesimal.com/?utm_source=github&utm_medium=
    node <repo>/skills/faceless-youtube-video-creator/scripts/render-video.mjs videos/test --slides
    ```
 
+## Tests
+
+```bash
+cd skills/faceless-youtube-video-creator
+npm install                      # once
+npx playwright install chromium  # once, for the slides smoke test
+npm test
+```
+
+The tests live in `skills/faceless-youtube-video-creator/tests/` and use Node's built-in runner (`node --test`), so there's nothing extra to install. They run offline: scripts that call a provider (OpenAI, ElevenLabs, Zernio, YouTube) get a stubbed `fetch`, and every test works in its own temp folder. The slides smoke test renders a tiny script in headless Chromium and is skipped, with the reason, when Chromium can't start. GitHub Actions runs `npm test` on every pull request, on Node 20 and 22.
+
+- **Every bug fix comes with a regression test**: one that fails before the fix and passes after it. Name the version it shipped in when you know it (see the `0.8.2` tests in `tests/setup.test.mjs` and `tests/trends.test.mjs`).
+- **Bug reports: include the smallest input that reproduces it**, such as the few `script.md` lines, the CSV rows or the config keys involved. That input is usually the regression test.
+- Most scripts are command-line tools, so their tests run them the way you would (`run()` in `tests/helpers.mjs`) and check the output and the files they write. Modules that export functions (`csv.mjs`, `tones.mjs`, `style.mjs`, …) are tested directly.
+
 ## Pull requests
 
+- `npm test` passes, and a bug fix adds a regression test (see Tests above).
 - One change per PR, with a before/after (a slide PNG, a frame strip or a short clip) when it changes how videos look.
 - Keep the skill generic: anything specific to one channel goes in the config, a preset or a `channel.md`, not in the code.
 - No new network calls without saying why in the README's Requirements, and nothing that phones home.

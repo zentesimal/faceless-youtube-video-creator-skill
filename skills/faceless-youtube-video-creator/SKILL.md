@@ -122,7 +122,7 @@ A trend scan (§10) is its own run, on demand: watchlist → fetch or import →
 Look for `faceless-youtube.config.json` in the working folder (or a parent). **If it exists, skip to §1.** If the user says "reset setup", run this again with the current values as defaults.
 
 1. **Dependencies** (check, don't assume; one line each when something is missing):
-   - Node 18+ and `ffmpeg` on the PATH (`brew install ffmpeg` · `sudo apt install ffmpeg` · `winget install ffmpeg`).
+   - Node 20+ and `ffmpeg` on the PATH (`brew install ffmpeg` · `sudo apt install ffmpeg` · `winget install ffmpeg`).
    - Playwright: `npm install --prefix "${CLAUDE_SKILL_DIR}"` (installs the pinned `playwright`), then `npx playwright install chromium` if no Chrome is found.
    - Python 3.10+ (the free Kokoro voice sets itself up on the first render: ~120 MB from PyPI and github.com).
    - Keys (only for the paid options; see "Keys and `.env`"): if the user wants OpenAI or ElevenLabs (or, optional, Zernio to schedule the finished videos: `ZERNIO_API_KEY`, then `"publish": "zernio"` in the config's `video`; [`references/zernio.md`](references/zernio.md)), copy `references/env.example` to `.env` in the project, ask them to paste their key into that file themselves (never in the chat), and test it with `providers.mjs --check`.

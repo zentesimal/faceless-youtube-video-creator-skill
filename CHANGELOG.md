@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.2 (2026-12-05)
+
+A test suite, so fixed bugs stay fixed. Nothing changes in how videos are made.
+
+- **`npm test`** in `skills/faceless-youtube-video-creator` runs Node's built-in test runner (`node --test`, no new dependency), offline. The tests in `tests/` cover:
+  - the shared modules (`csv.mjs`, `tones.mjs`, `claims.mjs`, `env.mjs`, `style.mjs`, the scene backgrounds in `assets/scenes.js`);
+  - the command-line scripts, run the way you run them, in a temp project: `setup.mjs` (propose, write, save, `--profile`, `--last`, a video from a source), `trends.mjs` (score, diff, ideas, `fetch --dry-run`), `script-stats.mjs` (structure, hook openings, summary form) and `providers.mjs --check`, against a stubbed `fetch` so no key or network is needed;
+  - a slides smoke test: `render-video.mjs --slides` on a two-slide script in headless Chromium, skipped when Chromium can't start.
+- **Regression tests for past fixes**: profiles and "same as last time" never carry the topic or the source (0.8.2), the trend scan keeps a CRLF topic sheet CRLF (0.8.2), and scene clouds keep their position off the element the drift animates (0.6.6). Each one fails if its bug comes back.
+- **CI**: GitHub Actions runs `npm test` on every pull request and push to `main`, on Node 20 and 22, with Chromium installed.
+- **Contributing**: CONTRIBUTING.md has a Tests section, and every bug fix now comes with a regression test. The bug report asks for the smallest input that reproduces it, and a new pull request template asks how the change was tested.
+- **Node 20 or newer is required**, not 18 as the README, SKILL.md and `package.json` said: the Playwright the skill installs (1.63), which renders every slide and thumbnail, stops on Node 18. The smoke test caught it. The docs and `engines` now say 20+.
+- README: how to run the tests; the roadmap row.
+
 ## 0.11.1 (2026-12-05)
 
 A denser, louder edit when you want one: an overload pace, things that pop in on the word that says them, a meter pinned across the cuts, karaoke captions, sound effects and a music bed. Each is its own setting, off by default, in long videos and Shorts alike; a video that uses none of them renders exactly as before, and no look turns them on.

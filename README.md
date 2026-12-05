@@ -17,7 +17,7 @@ Built and used by [Zentesimal](https://zentesimal.com/?utm_source=github&utm_med
 
    Or copy `skills/faceless-youtube-video-creator/` into your project's `.claude/skills/` (or `~/.claude/skills/` for every project).
 
-2. **Install the tools it renders with** (once): Node 18+, Python 3.10+, `ffmpeg` (`brew install ffmpeg` · `sudo apt install ffmpeg` · `winget install ffmpeg`). The skill installs Playwright and the free voice model on first use.
+2. **Install the tools it renders with** (once): Node 20+, Python 3.10+, `ffmpeg` (`brew install ffmpeg` · `sudo apt install ffmpeg` · `winget install ffmpeg`). The skill installs Playwright and the free voice model on first use.
 
 3. **Ask for a video** in an empty folder:
 
@@ -202,6 +202,8 @@ Then drop your `logo.png` and `avatar.png` into `channel/` and edit the copies.
 
 Never edit the files in `references/` or a shipped look in `styles/` for your channel: copy them first (a look to `styles/my-<name>/`). Edits there are what `git pull` would conflict with.
 
+To change the skill itself, run its tests before and after: `npm test` in `skills/faceless-youtube-video-creator` (Node's built-in runner, offline; see [CONTRIBUTING.md](CONTRIBUTING.md#tests)). GitHub Actions runs them on every pull request.
+
 ## Looks
 
 ![The five shipped looks: clean, paint-explainer, sketch-explainer, editorial, illustrated-explainer](docs/styles.png)
@@ -215,7 +217,7 @@ From top to bottom: `clean`, `paint-explainer`, `sketch-explainer`, `editorial`,
 | What                              | Why                                                                                                                          | Install / check                                                                            |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Claude Code                       | runs the skill                                                                                                               | https://claude.com/claude-code                                                             |
-| Node 18+                          | every script                                                                                                                 | `node -v`                                                                                  |
+| Node 20+                          | every script                                                                                                                 | `node -v`                                                                                  |
 | Playwright + Chromium (or Chrome) | renders slides and thumbnails                                                                                                | `npm install --prefix <skill folder>`, then `npx playwright install chromium` if no Chrome |
 | Python 3.10+ with `venv`          | the free Kokoro voice runs in its own virtualenv                                                                             | `python3 --version`                                                                        |
 | `ffmpeg` (with `ffprobe`)         | encodes the video, checks durations                                                                                          | `brew install ffmpeg` · `sudo apt install ffmpeg` · `winget install ffmpeg`                |
@@ -247,6 +249,7 @@ Ideas we're considering for upcoming versions. Want one sooner, or have another?
 
 | Idea                                         | What it would do                                                                                                                                                                    | Status              |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Automated tests                              | Unit tests for the scripts, regression tests for past fixes and a slides smoke test, run by `npm test` and on every pull request                                                    | ✅ Shipped (0.11.2) |
 | Overload pace, overlays, captions, sound     | Pace 6, stickers, chips and meters that pop in on a word, a pinned meter, karaoke captions, sound effects and a music bed, each optional                                            | ✅ Shipped (0.11.1) |
 | Schedule with Zernio                         | Once you approve the plan, the video goes to YouTube and its Shorts to YouTube, TikTok and Instagram, a few days apart                                                              | ✅ Shipped (0.11.0) |
 | Turn a post, page or transcript into a video | Start from a blog post, URL, doc, PDF or podcast transcript instead of a topic                                                                                                      | ✅ Shipped (0.10.0) |

@@ -6,7 +6,10 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
   },
   "dependencies": {
     "playwright": "1.63.0"
