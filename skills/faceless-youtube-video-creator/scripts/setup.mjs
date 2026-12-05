@@ -22,6 +22,7 @@
 // skill's channel/profiles.json. Exit code 2 = an invalid value (the message says which).
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
+import { CAPTION_STYLES, SFX_MODES } from './overlays.mjs'
 import * as S from './style.mjs'
 import { providerOf, voiceWpm } from './voices.mjs'
 
@@ -87,6 +88,12 @@ const BASE = {
   pace: null, // the look's own pace
   voice: null, // from the language
   animate: 'auto',
+  // each its own choice, off by default (a look never turns them on): burned-in captions ("auto" = chunks in a
+  // Short, none in a long video · chunk · karaoke · off), sound effects (off · light · on) and a music bed (off,
+  // or a file the user gives)
+  captions: 'auto',
+  sfx: 'off',
+  music: 'off',
   imageMode: 'day',
   generatedThumbs: null, // on when an OpenAI key is found: a generated variant C (long video) and cover C (Shorts)
   autonomy: 'checkpoints',
@@ -259,7 +266,7 @@ function merge() {
     settings.pace = presetJson.pace ?? 3
     source.pace = presetJson.pace ? `the look's own pace (${settings.preset})` : 'recommended'
   }
-  if (!(settings.pace >= 1 && settings.pace <= 5)) stop(`pace must be 1–5, got ${settings.pace}`)
+  if (!(settings.pace >= 1 && settings.pace <= 6)) stop(`pace must be 1–6, got ${settings.pace}`)
   // the voice must speak the video's language (the renderer stops otherwise)
   const kokoroLang = (v) => (/^[ab]/.test(v) ? 'en' : /^e/.test(v) ? 'es' : null)
   if (settings.voice == null) {
@@ -278,6 +285,22 @@ function merge() {
   }
   if (!['auto', 'off'].includes(settings.animate))
     stop(`animate must be auto or off, got ${settings.animate}`)
+  if (settings.captions === true) settings.captions = 'chunk'
+  if (settings.captions === false) settings.captions = 'off'
+  if (!CAPTION_STYLES.includes(settings.captions))
+    stop(`captions must be ${CAPTION_STYLES.join(', ')}, got ${settings.captions}`)
+  if (!SFX_MODES.includes(settings.sfx))
+    stop(`sfx must be ${SFX_MODES.join(', ')}, got ${settings.sfx}`)
+  if (typeof settings.music !== 'string' || !settings.music)
+    stop(`music is off or a music file (path relative to the video folder), got ${settings.music}`)
+  if (settings.music !== 'off') {
+    const mp = W ? resolve(W, settings.music) : resolve(settings.music)
+    if (!existsSync(mp))
+      notes.push(`music: ${mp} not found yet: put the file there before the render`)
+    notes.push(
+      'music: use a track you have the rights to (yours, licensed, or royalty-free for YouTube)'
+    )
+  }
   if (!['day', 'dark'].includes(settings.imageMode))
     stop(`imageMode must be day or dark, got ${settings.imageMode}`)
   if (!AUTONOMY.includes(settings.autonomy))
@@ -368,7 +391,7 @@ function estimate(s) {
   const slides =
     s.mode === 'storyteller'
       ? Math.round(s.minutes * 12.5)
-      : Math.round(s.minutes * (4 + s.pace * 2))
+      : Math.round(s.minutes * (s.pace >= 6 ? 28 : 4 + s.pace * 2))
   const lines = []
   lines.push(
     provider === 'kokoro'
@@ -387,7 +410,12 @@ function estimate(s) {
       'thumbnails: + 1 generated picture for variant C and 1 per Short cover (≈ 4, high quality), billed by OpenAI; prompts from gen-images --thumbs --dry-run first'
     )
   const renderMin = Math.round(
-    s.minutes * (0.45 + (s.pace >= 3 ? 0.3 : 0) + (s.animate === 'auto' ? 0.7 : 0))
+    s.minutes *
+      (0.45 +
+        (s.pace >= 3 ? 0.3 : 0) +
+        (s.pace >= 6 ? 0.4 : 0) +
+        (s.animate === 'auto' ? 0.7 : 0) +
+        (s.captions === 'karaoke' ? 0.2 : 0))
   )
   lines.push(`render: ≈ 1 min for the 30 s preview, ≈ ${renderMin} min for the whole video`)
   if (s.publish === 'zernio')
@@ -413,6 +441,9 @@ const LABELS = {
   pace: 'pace',
   voice: 'voice',
   animate: 'animations',
+  captions: 'captions',
+  sfx: 'sound effects',
+  music: 'music bed',
   imageMode: 'pictures',
   generatedThumbs: 'AI thumbnail (C)',
   autonomy: 'autonomy',

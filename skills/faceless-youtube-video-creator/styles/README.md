@@ -16,7 +16,7 @@ A video uses one with `$W/style.json`:
 { "preset": "paint-explainer", "pace": 3, "voice": "am_michael" }
 ```
 
-The preset is the base; anything in `$W/style.json` wins (the `theme` is merged key by key). `voice` is still asked per video, so presets don't set it.
+The preset is the base; anything in `$W/style.json` wins (the `theme` is merged key by key). `voice` is still asked per video, so presets don't set it. Captions, sound effects and music (`captions`, `sfx`, `music`, `sfxVolume`, `musicVolume`) are the user's choice for each video too: a preset can't set them (`loadStyle` ignores them there).
 
 ## Presets
 

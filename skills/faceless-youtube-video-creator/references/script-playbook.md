@@ -268,6 +268,8 @@ Rules:
 - Lines starting with `>` are production cues, never spoken: `SLIDE {…}` (one slide, see `video-playbook.md`), `VISUAL:`, `SCREEN:`, `B-ROLL:`, `ON-SCREEN TEXT:`, `DEMO (Ns):`, `END SCREEN:`, and the markers `CHANNEL`, `SUBSCRIBE`, `BEAT` (a pause of ≈ 0.6 s after the spoken line just above it) and `TONE <name>` (how the spoken line just below it is delivered; see Emotion and delivery). `DEMO (Ns)` and `PAUSE (Ns)` add N seconds to the estimate, each `BEAT` its length, each `TONE` its pause and speed. The checker warns about an idea with no `BEAT` and about the emotion rules above.
 - `CHANNEL` marks a channel reminder in that section; `SUBSCRIBE` marks a subscribe ask. The checker requires `CHANNEL` in INTRO and OUTRO, `SUBSCRIBE` in MID HOOK and OUTRO, and fails a `SUBSCRIBE` in HOOK or INTRO.
 - Everything else under a heading is spoken text and gets counted.
+- With karaoke captions (`"captions": "karaoke"`), `**word**` in a spoken line boxes that word in the captions (one or two per section, on the word that lands); the voice reads the line without the marks.
+- At pace 6, a cue can fall mid-sentence: end the slide's line without a full stop and carry on in the next one ("Inside it finds how it's written," / "and every video costs **way** less."). The two slides are voiced as one sentence (video playbook › Pace).
 
 ## Title and description (`youtube.md`)
 

@@ -23,6 +23,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { env } from './env.mjs'
+import { PER_VIDEO_KEYS } from './overlays.mjs'
 import { CONTINUITY, expandCharacters } from './storyteller.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -216,6 +217,8 @@ export function loadStyle(W) {
         `style preset "${presetName}" not found in ${join(skill, 'styles')} (have: ${listPresets().join(', ') || 'none'})`
       )
     base = readJson(pp, `styles/${presetName}/style.json`)
+    // captions, sound effects and music are the user's choice for each video: a look never sets them
+    for (const k of PER_VIDEO_KEYS) delete base[k]
   }
   const s = {
     inspiration: presetDir && join(presetDir, 'images'),

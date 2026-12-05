@@ -20,7 +20,9 @@
 //   slides   the same slide checks the renderer runs, before any render: every `> SLIDE {…}` is valid JSON on one
 //            line, no spoken line is a broken piece of a cue, every section opens with a SLIDE before its first
 //            spoken line, a `points` / `flow` with `reveal` has one spoken line per item, and no slide stays up
-//            longer than the pace allows (style.json "pace": ≤ 20 / 15 / 10 / 7 / 5 s; PROBLEM past 1.3× from pace 3)
+//            longer than the pace allows (style.json "pace": ≤ 20 / 15 / 10 / 7 / 5 / 2.5 s; PROBLEM past 1.3× from
+//            pace 3), and the overlay cues are sound (`over`, `pin` / `unpin`, `sfx`, meter slides; an `at` word is
+//            in the slide's own voiceover; overlays.mjs)
 //
 //   story    with style.json "mode": "storyteller" (storyteller.mjs): one sentence per spoken line, one picture per
 //            sentence (an `illustration` cue before every line; other layouts only for real proof), ≤ 12 s each,
@@ -51,6 +53,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { readOutline } from './outline.mjs'
+import { cueProblems, findWord, resolvePins, wordTimes } from './overlays.mjs'
 import {
   STORY_MAX,
   cuePrompts,
@@ -288,9 +291,24 @@ if (slides.length) {
       problems.push(
         `line ${s.orphan}: spoken text in [${s.label}] before its first SLIDE cue: every section opens with a SLIDE`
       )
-  const PACE = Math.min(5, Math.max(1, Math.round(Number(styleJson.pace ?? 2))))
+  const PACE = Math.min(6, Math.max(1, Math.round(Number(styleJson.pace ?? 2))))
   // story teller: a picture holds for its sentence, ≤ STORY_MAX s at any pace
-  const MAX = STORY ? STORY_MAX : { 1: 20, 2: 15, 3: 10, 4: 7, 5: 5 }[PACE]
+  const MAX = STORY ? STORY_MAX : { 1: 20, 2: 15, 3: 10, 4: 7, 5: 5, 6: 2.5 }[PACE]
+  // overlays, pins, sound and meter slides (overlays.mjs): the renderer's own checks
+  for (const sl of slides) {
+    for (const m of cueProblems(sl.spec)) problems.push(`line ${sl.line}: ${m}`)
+    const ws = wordTimes(sl.say.map((l) => l.text).join(' '), 1)
+    const at = (a, what) => {
+      if (typeof a === 'string' && findWord(ws, a) < 0)
+        problems.push(
+          `line ${sl.line}: ${what} at "${a}": not a word of this slide's voiceover (use one of its words, or seconds)`
+        )
+    }
+    ;[].concat(sl.spec.over ?? []).forEach((o, j) => at(o?.at, `over[${j}]`))
+    ;[].concat(sl.spec.pin ?? []).forEach((pn, j) => at(pn?.at, `pin[${j}]`))
+  }
+  for (const { i, msg } of resolvePins(slides.map((x) => x.spec)).problems)
+    problems.push(`line ${slides[i].line}: ${msg}`)
   const HARD = PACE >= 3 || STORY
   // the voice's own rate (as the renderer estimates it); a slide also keeps a breath after its voice
   const SLIDE_WPM = WPM
@@ -319,6 +337,11 @@ if (slides.length) {
       // an idea's first slide: its chapter card covers the opening of the voice (render-video.mjs, CHAPTER)
       if (sl.sec.tag === 'IDEA' && sl === slides.find((x) => x.sec === sl.sec) && part === parts[0])
         secs -= Math.min(1.8, Math.max(0.8, secs * 0.45))
+      // pace 6: a slide shorter than about 0.6 s flashes by before anyone reads it
+      if (PACE === 6 && !STORY && secs < 0.6 && sp.layout !== 'chapter')
+        warnings.push(
+          `line ${sl.line} (${sp.layout || '?'}): about ${secs.toFixed(1)} s on screen: too quick to read; give it a few more words or merge it with the next cue`
+        )
       if (secs > MAX)
         long.push({
           line: sl.line,

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Renders the voiceover + slides video from script.md, locally: Kokoro voice (tts.py), Playwright slides, ffmpeg.
 //
-//   node render-video.mjs <$W> [--slides] [--preview s012,s020] [--voice af_heart] [--speed 0.92] [--pace 1-5]
+//   node render-video.mjs <$W> [--slides] [--preview s012,s020] [--voice af_heart] [--speed 0.92] [--pace 1-6]
 //                             [--anim auto|off] [--gap 0.1] [--section-gap 0.3] [--max-pause 0.2] [--beat 0.6]
 //                             [--expressive 1] [--vertical] [--first [30]] [--out <file.mp4>]
 //
@@ -21,6 +21,15 @@
 //              cards, label, logo or progress bar, captions burned in (style.json "captions": false = off), pace ≥ 4
 //              unless --pace says otherwise. Writes $W/out/short.mp4 + short.srt (../references/shorts-playbook.md)
 //
+// Optional, each its own style.json setting, all off by default (overlays.mjs; spec: video-playbook.md):
+//   "pace": 6           overload: ≤ 2.5 s a visual, hard cuts with a punch-in on every slide, and a slide that
+//                       ends mid-sentence is voiced together with the next one (one take, cut by word timing)
+//   `over` / `pin`      cue keys: stickers, chips, cards and meters that pop over the slide at a word, or stay
+//                       on screen across slides (a pinned meter keeps its value and fills when it changes)
+//   "captions"          "auto" (chunks in a Short, none in a long video) · "chunk" · "karaoke" · "off"
+//   "sfx"               "off" · "light" (overlays, meters, `word` punches) · "on" (also a whoosh on every cut)
+//   "music"             "off" or a music file the user supplies, looped and ducked under the voice
+//
 // Look, pace and voice come from $W/style.json (see style.mjs); flags override it. Pace 1–2 = hard cuts on still
 // slides; 3–5 = slow push-ins and crossfades, shorter slides (profile below; spec: ../references/video-playbook.md).
 // Slides come from `> SLIDE {json}` cues in $W/script.md: each cue starts a slide, and the spoken lines after it
@@ -36,6 +45,18 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import {
+  captionStyle,
+  cueProblems,
+  findWord,
+  musicFile,
+  resolvePins,
+  sfxFile,
+  sfxLead,
+  sfxLen,
+  sfxMode,
+  wordTimes
+} from './overlays.mjs'
 import { loadScreen } from './screens.mjs'
 import { STORY_FADE, STORY_MAX, STORY_MOVES, isStoryteller, storyChecks } from './storyteller.mjs'
 import {
@@ -83,7 +104,18 @@ const onlySlides = args.includes('--slides') || preview.size > 0
 // a Short: 1080×1920 (slide.html › vertical), its own sections and checks
 const VERT = args.includes('--vertical') || style.format === 'short'
 const [VW, VH] = VERT ? [1080, 1920] : [1920, 1080]
-const CAPTIONS = VERT && style.captions !== false
+// burned-in captions: chunks (2–4 words) or karaoke (word by word); a Short has chunks unless told otherwise
+const CAPTIONS = captionStyle(style.captions, VERT)
+// a long video with captions keeps its slide content above the captions band (slide.html › capband)
+const CAPBAND = !VERT && !!CAPTIONS
+// sound effects and a music bed under the voice (both off unless style.json asks)
+const SFX = sfxMode(style.sfx)
+const MUSIC = musicFile(style.music) && resolve(W, musicFile(style.music))
+if (MUSIC && !existsSync(MUSIC)) stop(`style.json "music": file not found: ${MUSIC}`, 2)
+const SFX_VOL = Number(style.sfxVolume ?? 0.5)
+const MUSIC_VOL = Number(style.musicVolume ?? 0.15)
+if (!(SFX_VOL >= 0 && SFX_VOL <= 2)) stop('style.json "sfxVolume" must be 0–2', 2)
+if (!(MUSIC_VOL >= 0 && MUSIC_VOL <= 1)) stop('style.json "musicVolume" must be 0–1', 2)
 const VOICE = flag('--voice', style.voice || 'af_heart')
 // Kokoro reads at 0.92, cloud voices at 1.1 by default (voices.mjs), so both land near the same pace
 const SPEED = Number(flag('--speed', String(style.speed ?? defaultSpeed(VOICE))))
@@ -113,7 +145,7 @@ if (style.language && !LANG.startsWith(style.language)) {
 }
 // a Short cuts quicker: pace 4 at least, unless --pace asks for less
 const PACE = Math.min(
-  5,
+  6,
   Math.max(
     1,
     Math.round(
@@ -148,8 +180,11 @@ const PACES = {
     zoom: 0.03
   },
   4: { max: 7, fade: 0.2, push: 'all', zoom: 0.04 },
-  5: { max: 5, fade: 0.15, push: 'all', zoom: 0.05, punch: ['word'] }
+  5: { max: 5, fade: 0.15, push: 'all', zoom: 0.05, punch: ['word'] },
+  // overload: a new visual every 1.5–2.5 s, hard cuts, every slide punches in
+  6: { max: 2.5, fade: 0, push: 'all', zoom: 0.06, punch: 'all' }
 }
+const punchy = (s) => !!P.punch && (P.punch === 'all' || P.punch.includes(s.layout))
 // story teller: the cut is the sentence, so a picture holds for its sentence (≤ STORY_MAX s at any pace), and
 // pictures dissolve into each other and push in slowly even at pace 1–2
 const STORY = isStoryteller(style)
@@ -241,6 +276,8 @@ readFileSync(join(W, 'script.md'), 'utf8')
   })
 if (tone) problems.push(`line ${tone.ln}: TONE must come right before a spoken line`)
 if (!cues.length) problems.push('no `> SLIDE {…}` cues in script.md')
+// overlays, pins, sound and meter slides (overlays.mjs)
+for (const c of cues) for (const m of cueProblems(c)) problems.push(`line ${c.line}: ${m}`)
 if (VERT) {
   // a Short: [HOOK] [PAYOFF] [LOOP]; no chapters, subscribe click or end screen (Shorts have none of them)
   for (const sc of sections)
@@ -433,6 +470,36 @@ all.forEach((s, si) => {
     }
   })
 })
+// pace 6: a slide whose voiceover stops mid-sentence is voiced together with the next slide, as one take, so the
+// sentence keeps its natural flow while the picture cuts under it. The take belongs to the first slide; each
+// slide of the run gets its share of it by word timing (overlays.mjs › wordTimes). Only within a section, with
+// the same tone, and never across a beat. Slides glued on have no takes of their own (`_glued` = the take).
+const GLUE = PACE === 6 && !STORY
+const endsSentence = (l) => /[.!?…]["'»”)\]]*$/.test(l.replace(/\*\*/g, '').trim())
+if (GLUE)
+  all.forEach((s, i) => {
+    const n = all[i + 1]
+    const take = s.takes.at(-1) ?? s._glued
+    if (
+      !take ||
+      !n ||
+      n.auto ||
+      n.sec !== s.sec ||
+      !s.say.length ||
+      s.beatEnd ||
+      endsSentence(s.say.at(-1)) ||
+      n.takes.length !== 1 ||
+      n.takes[0].gap > 0 ||
+      n.takes[0].tone !== take.tone
+    )
+      return
+    if (!take.parts) take.parts = [{ s: s._glued ? s._glued.parts[0].s : s, text: take.text }]
+    take.parts.push({ s: n, text: n.takes[0].text })
+    take.text += ' ' + n.takes[0].text
+    n.takes = []
+    n._glued = take
+    s.glueNext = true
+  })
 // product screens (screen, mock): a cue without its own `shot` / `src` / `page` continues the previous one's
 // (same frame, title, states). Consecutive cues on the same screen carry their moves in `_history`, so the
 // camera, state, spotlight and cursor start where the previous cue left them (assets/screens.js).
@@ -490,6 +557,33 @@ all.forEach((s, i) => {
   )
     s._cont = true
 })
+// pins: what stays on screen across slides (overlays.mjs › resolvePins); chapter cards, subscribe and end show none
+const pinRes = resolvePins(all, (s) => ['chapter', 'subscribe', 'end'].includes(s.layout))
+if (pinRes.problems.length) {
+  for (const { i, msg } of pinRes.problems)
+    console.error(`PROBLEM: line ${all[i].line ?? '?'}: ${msg}`)
+  process.exit(2)
+}
+all.forEach((s, i) => (s._pinList = pinRes.pins[i]))
+// an `at` word must be in the slide's own voiceover
+{
+  const bad = []
+  for (const s of all) {
+    const ws = wordTimes(s.say.join(' '), 1)
+    const check = (at, what) => {
+      if (typeof at === 'string' && findWord(ws, at) < 0)
+        bad.push(
+          `line ${s.line}: ${what} at "${at}": not a word of this slide's voiceover (use one of its words, or seconds)`
+        )
+    }
+    ;[].concat(s.over ?? []).forEach((o, j) => check(o?.at, `over[${j}]`))
+    ;[].concat(s.pin ?? []).forEach((p, j) => check(p?.at, `pin[${j}]`))
+  }
+  if (bad.length) {
+    bad.forEach((m) => console.error('PROBLEM: ' + m))
+    process.exit(2)
+  }
+}
 // --first: keep the slides that start before FIRST seconds (estimated at the voice's rate), cut at a slide
 // boundary so no line is chopped. A chapter card adds no time: its idea's voice starts under it.
 if (FIRST) {
@@ -509,6 +603,8 @@ if (FIRST) {
         ? s.takes.reduce((a, k) => a + takeSecs(k), 0) + GAP
         : (s.hold ?? 2)
   }
+  // never cut inside a glued run (its first slide's take holds the whole sentence)
+  while (keep < all.length && all[keep]._glued) keep++
   // never end on a chapter card: it would show over silence
   while (keep > 1 && all[keep - 1].auto) keep--
   console.log(
@@ -516,7 +612,8 @@ if (FIRST) {
   )
   all.splice(keep)
 }
-const moving = P.fade > 0 || P.push.length > 0 || all.some(animated)
+// (overlays and pin changes are only known after the timeline: they set `moving` again below)
+let moving = P.fade > 0 || P.push.length > 0 || all.some(animated)
 
 // ---------- browser ----------
 const fam = families(style)
@@ -568,10 +665,12 @@ if (!onlySlides) {
   const lines = all.flatMap((s) =>
     s.takes.map((k) => {
       const d = k.tone ? delivery(k.tone, { scale: EXPRESSIVE, maxPause: MAX_PAUSE }) : null
-      if (!d) return { id: k.id, text: k.text }
+      // karaoke captions read `**emphasis**` from the script: the voice gets the words without the marks
+      const text = CAPTIONS === 'karaoke' ? k.text.replace(/\*\*/g, '') : k.text
+      if (!d) return { id: k.id, text }
       const line = {
         id: k.id,
-        text: k.text,
+        text,
         speed: Math.round(SPEED * d.speedFactor * 1000) / 1000,
         maxPause: Math.round(d.maxPause * 1000) / 1000
       }
@@ -579,7 +678,7 @@ if (!onlySlides) {
         line.instructions = [BASE_INSTRUCTIONS, d.instructions].filter(Boolean).join(' ')
       if (PROVIDER === 'elevenlabs') {
         line.settings = d.settings
-        if (readsTags(MODEL)) line.text = `${d.tag} ${k.text}`
+        if (readsTags(MODEL)) line.text = `${d.tag} ${text}`
       }
       return line
     })
@@ -626,7 +725,24 @@ const toneSpeed = (k) =>
   (k.tone && delivery(k.tone, { scale: EXPRESSIVE, maxPause: MAX_PAUSE })?.speedFactor) || 1
 const takeLen = (k) =>
   onlySlides ? ((words(k.text) / RATE) * 60) / toneSpeed(k) : durations[k.id] || 0
-const voiceLen = (s) => s.takes.reduce((a, k) => a + k.gap + takeLen(k), 0)
+// a glued take (pace 6) is shared out between its slides by word timing
+const partLen = (k, s) => {
+  const ws = wordTimes(k.text, 1)
+  let n = 0
+  for (const p of k.parts) {
+    const c = wordTimes(p.text, 1).length
+    if (p.s === s) {
+      const a = ws[n]?.at ?? 0
+      const b = n + c < ws.length ? ws[n + c].at : 1
+      return (b - a) * takeLen(k)
+    }
+    n += c
+  }
+  return 0
+}
+const voiceLen = (s) =>
+  s.takes.reduce((a, k) => a + k.gap + (k.parts ? partLen(k, s) : takeLen(k)), 0) +
+  (s._glued ? partLen(s._glued, s) : 0)
 let t = 0
 all.forEach((s, i) => {
   const next = all[i + 1]
@@ -639,12 +755,54 @@ all.forEach((s, i) => {
   } else if (s.say.length) {
     let pad = GAP + (next && next.sec !== s.sec ? SECTION_GAP : 0)
     if (s.beatEnd && next) pad = Math.max(pad, BEAT)
+    // glued to the next slide: the sentence goes straight on
+    if (s.glueNext) pad = 0
     s.dur = s.astart + s.audio + pad - t
   } else s.dur = s.hold ?? 2
   if (s.layout === 'end' && !next) s.dur = Math.max(s.dur, END_HOLD)
   t += s.dur
 })
 const total = t
+
+// ---------- words and overlay timing (overlays.mjs) ----------
+// when each word is spoken (estimated within its take), on the slide it's shown under
+for (const s of all) s._words = []
+for (const s of all) {
+  let c = s.astart
+  for (const k of s.takes) {
+    c += k.gap
+    const ws = wordTimes(k.text, takeLen(k), c)
+    if (!k.parts) s._words.push(...ws)
+    else {
+      let n = 0
+      for (const p of k.parts) {
+        const cnt = wordTimes(p.text, 1).length
+        p.s._words.push(...ws.slice(n, n + cnt))
+        n += cnt
+      }
+    }
+    c += takeLen(k)
+  }
+}
+// an overlay's or a pin change's `at`: a word of the slide's voiceover (when it's spoken; checked before the
+// voice) or seconds after the slide starts; kept inside the slide
+const atFor = (s, at) => {
+  if (at == null) return 0
+  let sec = at
+  if (typeof at === 'string') {
+    const i = findWord(s._words, at)
+    sec = i < 0 ? 0 : s._words[i].at - s.start
+  }
+  return Math.round(Math.max(0, Math.min(sec, s.dur - 0.3)) * 1000) / 1000
+}
+for (const s of all) {
+  s._over = [].concat(s.over ?? []).map((o) => ({ ...o, _at: atFor(s, o.at) }))
+  s._pins = (s._pinList || []).map((p) => ({ ...p, _at: p._changed ? atFor(s, p.at) : 0 }))
+}
+// a slide with something popping in or a pin changing is filmed, even with animations off
+const overMoves = (s) => s._over.length > 0 || s._pins.some((p) => p._changed)
+const filmed = (s) => animated(s) || overMoves(s)
+if (all.some(overMoves)) moving = true
 const fmt = (sec) => {
   sec = Math.round(sec)
   return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')
@@ -710,17 +868,18 @@ const fadeOut = (i) => {
   const b = frames[i + 1]
   if (!b || P.fade === 0) return 0
   if (a.s === b.s) return 0
-  if (P.punch && (P.punch.includes(a.s.layout) || P.punch.includes(b.s.layout))) return 0
+  if (punchy(a.s) || punchy(b.s)) return 0
   return P.fade
 }
-// `filmed` = the slide's own camera moves it for the whole slot (slide.html), so no push-in on top
+// `filmed` = the slide's own camera moves it for the whole slot (slide.html), so no push-in on top. A slide that
+// draws pins has no push-in either: a pin stays steady across the cuts instead of zooming with each slide.
 const plan = (i, filmed = false) => {
   const fr = frames[i]
   const T = fadeOut(i)
   const n = Math.max(1, Math.round((fr.dur + T) * FPS))
-  const punch = P.punch && P.punch.includes(fr.s.layout)
+  const punch = punchy(fr.s)
   const z =
-    !filmed && pushes(fr.s)
+    !filmed && pushes(fr.s) && !fr.s._pins?.length
       ? punch
         ? `1+${P.zoom * 1.6}*min(on/12\\,1)+${P.zoom * 0.4}*on/${n}`
         : `1+${P.zoom}*on/${n}`
@@ -772,6 +931,8 @@ const animTemplate = createHash('sha1')
   .digest('hex')
 async function animClip(fr, i, spec) {
   const { n, vf } = plan(i)
+  // animations off: only the overlays and pins move (they pop in at their word)
+  const overOnly = !animated(fr.s)
   const key = createHash('sha1')
     .update(
       [
@@ -781,7 +942,9 @@ async function animClip(fr, i, spec) {
         fr.dur.toFixed(2),
         n,
         vf,
-        VERT ? 'anim1v' : 'anim1'
+        VERT ? 'anim1v' : 'anim1',
+        overOnly ? 'over' : '',
+        CAPBAND ? 'cap' : ''
       ].join('|')
     )
     .digest('hex')
@@ -793,17 +956,22 @@ async function animClip(fr, i, spec) {
   mkdirSync(clipsDir, { recursive: true })
   // dur = the clip's length: the camera and particles (if any) run over all of it
   const dur = n / FPS
-  let info = await page.evaluate(([S, fps, dur]) => window.anim(S, { fps, dur }), [spec, FPS, dur])
+  let info = await page.evaluate(
+    ([S, fps, dur, overOnly]) => window.anim(S, { fps, dur, overOnly }),
+    [spec, FPS, dur, overOnly]
+  )
   if (!info.intro && !info.loop && !info.full) {
     writeFileSync(none, '')
     return null
   }
-  // a short slide plays its entrance faster: it never takes more than 60 % of the time on screen
+  // a short slide plays its entrance faster: it never takes more than 60 % of the time on screen (overlays
+  // keep their word timing: `entrance` leaves them out)
   const room = fr.dur * 0.6
-  if (info.intro > room)
+  const entrance = info.entrance ?? info.intro
+  if (entrance > room)
     info = await page.evaluate(
-      ([S, fps, speed, dur]) => window.anim(S, { fps, speed, dur }),
-      [spec, FPS, info.intro / room, dur]
+      ([S, fps, speed, dur, overOnly]) => window.anim(S, { fps, speed, dur, overOnly }),
+      [spec, FPS, entrance / room, dur, overOnly]
     )
   const intro = Math.round(info.intro * FPS)
   const L = info.loop && fr.dur > info.intro + 0.6 ? Math.round(info.loop * FPS) : 0
@@ -861,6 +1029,7 @@ const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 await page.goto(pathToFileURL(pagePath).href)
 if (VERT) await page.evaluate(() => document.documentElement.classList.add('vertical'))
+if (CAPBAND) await page.evaluate(() => document.documentElement.classList.add('capband'))
 await page.evaluate(() => document.fonts.ready)
 let failed = false
 for (const fr of frames) {
@@ -873,6 +1042,19 @@ for (const fr of frames) {
     beatEnd: undefined,
     takes: undefined,
     tones: undefined,
+    over: undefined,
+    pin: undefined,
+    unpin: undefined,
+    _words: undefined,
+    _pinList: undefined,
+    _glued: undefined,
+    glueNext: undefined,
+    _over: fr.f == null && s._over.length ? s._over : undefined,
+    _pins: s._pins.length
+      ? fr.f == null
+        ? s._pins
+        : s._pins.map((p) => ({ ...p, _changed: false, _enter: false }))
+      : undefined,
     _frame: fr.f ?? undefined,
     _camera: cameraFor(s)
   }
@@ -957,7 +1139,7 @@ for (const fr of frames) {
   await page.screenshot({ path: fr.png })
   // animated slide: film it now, while it's on the page (cached by content, so re-renders are quick)
   const i = frames.indexOf(fr)
-  if (fr.f == null && animated(s) && (!onlySlides || preview.has(s.id)))
+  if (fr.f == null && filmed(s) && (!onlySlides || preview.has(s.id)))
     fr.animFile = await animClip(fr, i, spec)
 }
 rmSync(pagePath, { force: true })
@@ -981,7 +1163,7 @@ for (const s of tooLong) {
   const cells = frames
     .map(
       (fr) =>
-        `<figure><img src="${pathToFileURL(fr.png).href}"><figcaption>${fr.s.id}${fr.f == null ? '' : '.' + (fr.k + 1)} · ${fmt(fr.start)} · ${fr.dur.toFixed(1)}s · ${fr.s.layout}${animated(fr.s) ? ' ▶' : ''}${fr.s.dur > P.max && fr.s.say.length && fr.s.layout !== 'end' ? ' ⚠' : ''}</figcaption></figure>`
+        `<figure><img src="${pathToFileURL(fr.png).href}"><figcaption>${fr.s.id}${fr.f == null ? '' : '.' + (fr.k + 1)} · ${fmt(fr.start)} · ${fr.dur.toFixed(1)}s · ${fr.s.layout}${filmed(fr.s) ? ' ▶' : ''}${fr.s.dur > P.max && fr.s.say.length && fr.s.layout !== 'end' ? ' ⚠' : ''}</figcaption></figure>`
     )
     .join('')
   const sheetHtml = join(vdir, '.sheet.html')
@@ -998,11 +1180,12 @@ for (const s of tooLong) {
   rmSync(sheetHtml, { force: true })
   console.log(`wrote ${join(vdir, 'sheet.png')}`)
 }
-// captions for a Short: one transparent PNG per 2–4-word chunk (this ffmpeg may lack libass/drawtext, so the
-// page draws them in the video's fonts), laid over the video as one track when muxing
+// burned-in captions: one transparent PNG per 2–4-word chunk (karaoke: per word), drawn by the page in the
+// video's fonts (this ffmpeg may lack libass/drawtext), laid over the video as one track when muxing
 const capDir = join(vdir, 'captions')
 let capList = null
-if (CAPTIONS && !onlySlides && !failed) capList = await renderCaptions(captionCues())
+if (CAPTIONS && !onlySlides && !failed)
+  capList = await renderCaptions(CAPTIONS === 'karaoke' ? karaokeCues() : captionCues())
 await browser.close()
 if (failed) stop('fix the slide problems above and re-run.', 2)
 
@@ -1115,6 +1298,136 @@ ff([
 ])
 mkdirSync(dirname(outFile), { recursive: true })
 
+// ---------- sound effects and music bed (overlays.mjs; only when style.json asks) ----------
+// Sound effects: a whoosh on each new slide ("on"), a punch on `word` slides, a pop / tick when an overlay or a
+// pin comes in, a ding when a meter lands; a cue's `"sfx"` (false or a name) and an overlay's own `sfx` win.
+// Laid on up to 3 lanes (a sound that would overlap all three is dropped), each a track as long as the video.
+// The music loops under everything, fades in and out, and ducks while the voice speaks.
+const METER_FILL = 1.1 // seconds from a meter's pop to its bar landing (slide.html › meters)
+function sfxEvents() {
+  const ev = []
+  const push = (name, at) => {
+    if (name && at >= 0 && at < total) ev.push({ name, at })
+  }
+  frames.forEach((fr, i) => {
+    const s = fr.s
+    if (fr.k !== 0) return
+    let name = null
+    if (typeof s.sfx === 'string') name = s.sfx
+    else if (s.sfx === false) name = null
+    else if (s.layout === 'word') name = 'punch'
+    else if (SFX === 'on' && i > 0 && !s._cont) name = 'whoosh'
+    push(name, fr.start)
+    for (const o of s._over || []) {
+      if (o.sfx === false) continue
+      const at = s.start + o._at
+      push(o.sfx || { sticker: 'pop', chip: 'tick', card: 'pop', meter: 'pop' }[o.type], at)
+      if (o.type === 'meter' && o.sfx == null) push('ding', at + METER_FILL)
+    }
+    for (const pn of s._pins || []) {
+      if (!pn._changed || pn.sfx === false) continue
+      const at = s.start + pn._at
+      push(pn.sfx || (pn._enter ? 'pop' : 'tick'), at)
+      if (pn.type === 'meter' && pn.sfx == null && pn._from !== pn.value)
+        push('ding', at + METER_FILL)
+    }
+  })
+  return ev.sort((a, b) => a.at - b.at)
+}
+let audioFile = join(tmp, 'voice.wav')
+{
+  const events = SFX === 'off' ? [] : sfxEvents()
+  if (events.length || MUSIC) {
+    const sil48 = (sec) => {
+      const ms = Math.max(1, Math.round(sec * 1000))
+      const p = join(tmp, `sil48-${ms}.wav`)
+      if (!existsSync(p))
+        ff([
+          '-f',
+          'lavfi',
+          '-i',
+          'anullsrc=r=48000:cl=mono',
+          '-t',
+          String(ms / 1000),
+          '-c:a',
+          'pcm_s16le',
+          p
+        ])
+      return p
+    }
+    const lanes = []
+    let dropped = 0
+    for (const e of events) {
+      const start = Math.max(0, e.at - sfxLead(e.name))
+      let lane = lanes.find((l) => l.end <= start + 0.001)
+      if (!lane && lanes.length < 3) lanes.push((lane = { end: 0, items: [] }))
+      if (!lane) {
+        dropped++
+        continue
+      }
+      lane.items.push({ file: sfxFile(join(vdir, 'sfx'), e.name), start, len: sfxLen(e.name) })
+      lane.end = start + sfxLen(e.name)
+    }
+    const laneFiles = lanes.map((l, li) => {
+      const list = []
+      let at = 0
+      for (const it of l.items) {
+        if (it.start - at > 0.001) list.push(sil48(it.start - at))
+        list.push(it.file)
+        at = it.start + it.len
+      }
+      if (total - at > 0.001) list.push(sil48(total - at))
+      const txt = join(tmp, `sfx-${li}.txt`)
+      writeFileSync(txt, list.map((p) => `file '${p}'`).join('\n'))
+      const out = join(tmp, `sfx-${li}.wav`)
+      ff([
+        '-f',
+        'concat',
+        '-safe',
+        '0',
+        '-i',
+        txt,
+        '-ar',
+        '48000',
+        '-ac',
+        '1',
+        '-c:a',
+        'pcm_s16le',
+        out
+      ])
+      return out
+    })
+    const inputs = ['-i', audioFile]
+    const fc = [
+      `[0:a]aresample=48000,aformat=channel_layouts=mono${MUSIC ? ',asplit=2[v][key]' : '[v]'}`
+    ]
+    const ins = ['[v]']
+    laneFiles.forEach((f, li) => {
+      inputs.push('-i', f)
+      fc.push(`[${li + 1}:a]volume=${SFX_VOL}[s${li}]`)
+      ins.push(`[s${li}]`)
+    })
+    if (MUSIC) {
+      const mi = laneFiles.length + 1
+      inputs.push('-stream_loop', '-1', '-i', MUSIC)
+      fc.push(
+        `[${mi}:a]aresample=48000,aformat=channel_layouts=mono,atrim=0:${total.toFixed(3)},asetpts=N/SR/TB,volume=${MUSIC_VOL},afade=t=in:d=1.5,afade=t=out:st=${Math.max(0, total - 2.5).toFixed(3)}:d=2.5[m0]`,
+        '[m0][key]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=350[m]'
+      )
+      ins.push('[m]')
+    }
+    fc.push(
+      `${ins.join('')}amix=inputs=${ins.length}:normalize=0:duration=first:dropout_transition=0[out]`
+    )
+    const mix = join(tmp, 'mix.wav')
+    ff([...inputs, '-filter_complex', fc.join(';'), '-map', '[out]', '-c:a', 'pcm_s16le', mix])
+    audioFile = mix
+    console.log(
+      `sound: ${events.length ? `${events.length - dropped} effects (sfx ${SFX})` : 'no effects'}${MUSIC ? `, music bed ${MUSIC}` : ''}${dropped ? ` (${dropped} dropped: too many at once)` : ''}`
+    )
+  }
+}
+
 // ---------- video ----------
 const silent = join(tmp, 'video.mp4')
 if (!moving) {
@@ -1225,13 +1538,13 @@ if (!moving) {
   )
 }
 
-console.log(capList ? 'muxing voice and captions…' : 'muxing voice…')
+console.log(capList ? 'muxing sound and captions…' : 'muxing sound…')
 ff(
   [
     '-i',
     silent,
     '-i',
-    join(tmp, 'voice.wav'),
+    audioFile,
     ...(capList
       ? [
           '-f',
@@ -1300,15 +1613,69 @@ function timedPieces(split) {
   return out
 }
 const sentencesOf = (text) =>
-  (text.match(/[^.!?]+[.!?]+["')]?|[^.!?]+$/g) || []).map((x) => x.trim()).filter(Boolean)
+  (text.replace(/\*\*/g, '').match(/[^.!?]+[.!?]+["')]?|[^.!?]+$/g) || [])
+    .map((x) => x.trim())
+    .filter(Boolean)
 // caption chunks: up to 3 words or ~16 characters, and a chunk always ends at punctuation
+// (function declarations: the captions are drawn before this point in the file runs)
+function chunkEnds(cur, w) {
+  return cur.length >= 3 || cur.join(' ').length >= 16 || /[,.!?;:…]["')]?$/.test(w)
+}
+function escHtml(x) {
+  return String(x).replace(
+    /[&<>"]/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
+  )
+}
+// karaoke: the same chunks, each shown word by word (the words said so far, the spoken one in the accent
+// colour, `**emphasis**` boxed), one state per word at its estimated time (overlays.mjs › wordTimes)
+function karaokeCues() {
+  const out = []
+  for (const s of all) {
+    let c = s.astart
+    for (const k of s.takes) {
+      c += k.gap
+      const ws = wordTimes(k.text, takeLen(k), c)
+      c += takeLen(k)
+      const chunks = []
+      let cur = []
+      for (const w of ws) {
+        cur.push(w)
+        if (
+          chunkEnds(
+            cur.map((x) => x.word),
+            w.word
+          )
+        ) {
+          chunks.push(cur)
+          cur = []
+        }
+      }
+      if (cur.length) chunks.push(cur)
+      for (const ch of chunks)
+        ch.forEach((w, i) =>
+          out.push({
+            at: w.at,
+            end: i === ch.length - 1 ? w.end : ch[i + 1].at,
+            html: ch
+              .map(
+                (x, j) =>
+                  `<span class="${[j > i ? 'later' : '', j === i ? 'now' : '', x.emph ? 'em' : ''].join(' ').trim()}">${escHtml(x.word)}</span>`
+              )
+              .join(' ')
+          })
+        )
+    }
+  }
+  return out
+}
 function captionCues() {
   return timedPieces((text) => {
     const chunks = []
     let cur = []
     for (const w of text.replace(/\*\*/g, '').split(/\s+/).filter(Boolean)) {
       cur.push(w)
-      if (cur.length >= 3 || cur.join(' ').length >= 16 || /[,.!?;:…]["')]?$/.test(w)) {
+      if (chunkEnds(cur, w)) {
         chunks.push(cur.join(' '))
         cur = []
       }
@@ -1317,20 +1684,33 @@ function captionCues() {
     return chunks
   })
 }
-// draws each caption chunk on a transparent 1080×1920 page (the video's display font, white with a thick
-// outline in the theme's ink, centred at y ≈ 1340: under the slide text, above YouTube's title overlay) and
-// writes an ffmpeg concat list that shows each one for its time and nothing in between
+// draws each caption on a transparent page (the video's display font, white with a thick outline in the theme's
+// ink; a Short: centred at y ≈ 1340, under the slide text, above YouTube's title overlay; a long video: a band
+// at the bottom, y ≈ 900–1030, which the slides keep clear) and writes an ffmpeg concat list that shows each one
+// for its time and nothing in between. A cue is {at, end, text} (chunk) or {at, end, html} (karaoke).
 async function renderCaptions(cues) {
   rmSync(capDir, { recursive: true, force: true })
   mkdirSync(capDir, { recursive: true })
   const ink = style.theme?.second || '#111'
+  const acc = style.theme?.accent || '#eaa73d'
+  const [box, FS, SW] = VERT
+    ? ['left:90px;right:120px;top:1270px;height:170px', 76, 16]
+    : ['left:240px;right:240px;top:900px;height:130px', 62, 13]
   const p = await browser.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: 1 })
   await p.setContent(
     `<!doctype html><meta charset="utf-8"><style>${fontsCss(style)}
     html,body{margin:0;width:${VW}px;height:${VH}px;background:transparent}
-    #c{position:absolute;left:90px;right:120px;top:1270px;height:170px;display:flex;align-items:center;justify-content:center;text-align:center;
-      font-family:${fam.display || 'sans-serif'};font-weight:800;font-size:76px;line-height:1.05;color:#fff;
-      -webkit-text-stroke:16px ${ink};paint-order:stroke fill;letter-spacing:.01em}</style><div id="c"></div>`
+    #c{position:absolute;${box};display:flex;align-items:center;justify-content:center;text-align:center;flex-wrap:wrap;column-gap:.28em;
+      font-family:${fam.display || 'sans-serif'};font-weight:800;font-size:${FS}px;line-height:1.05;color:#fff;
+      -webkit-text-stroke:${SW}px ${ink};paint-order:stroke fill;letter-spacing:.01em}
+    #c span{-webkit-text-stroke:${SW}px ${ink};paint-order:stroke fill}
+    #c .later{visibility:hidden}
+    #c .now{color:${acc}}
+    #c .em{position:relative;display:inline-block;padding:0 .14em;margin:0 -.04em;outline:.07em solid ${acc};outline-offset:.04em;border-radius:.06em}
+    #c .em::before,#c .em::after{content:'';position:absolute;width:.16em;height:.16em;border-radius:50%;background:#fff;border:.04em solid ${acc}}
+    #c .em::before{left:-.17em;top:-.17em}
+    #c .em::after{right:-.17em;bottom:-.17em}
+    #c .em.later::before,#c .em.later::after{visibility:hidden}</style><div id="c"></div>`
   )
   await p.evaluate(() => document.fonts.ready)
   const blank = join(capDir, 'blank.png')
@@ -1340,17 +1720,24 @@ async function renderCaptions(cues) {
   for (const [i, c] of cues.entries()) {
     if (c.at - t > 0.001) list.push(`file '${blank}'`, `duration ${(c.at - t).toFixed(3)}`)
     const png = join(capDir, `c${String(i + 1).padStart(4, '0')}.png`)
-    await p.evaluate((txt) => {
-      const e = document.getElementById('c')
-      e.textContent = txt
-      // one or two lines: shrink a long chunk until it fits
-      let fs = 76
-      e.style.fontSize = fs + 'px'
-      while (fs > 48 && (e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth)) {
-        fs -= 4
+    await p.evaluate(
+      ([cue, FS]) => {
+        const e = document.getElementById('c')
+        if (cue.html != null) e.innerHTML = cue.html
+        else e.textContent = cue.text
+        // one or two lines: shrink a long chunk until it fits
+        let fs = FS
         e.style.fontSize = fs + 'px'
-      }
-    }, c.text)
+        while (
+          fs > Math.round(FS * 0.63) &&
+          (e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth)
+        ) {
+          fs -= 4
+          e.style.fontSize = fs + 'px'
+        }
+      },
+      [c, FS]
+    )
     await p.screenshot({ path: png, omitBackground: true })
     list.push(`file '${png}'`, `duration ${(c.end - c.at).toFixed(3)}`)
     t = c.end
@@ -1405,7 +1792,7 @@ if (!VERT && !FIRST) {
 const endSlide = all[all.length - 1]
 const mb = (statSync(outFile).size / 1048576).toFixed(1)
 console.log(
-  `wrote ${outFile}  (${VW}×${VH}, ${fmt(total)}, ${mb} MB, MP4 · H.264 + AAC, pace ${PACE}, voice ${VOICE}${capList ? ', captions' : ''})`
+  `wrote ${outFile}  (${VW}×${VH}, ${fmt(total)}, ${mb} MB, MP4 · H.264 + AAC, pace ${PACE}, voice ${VOICE}${capList ? `, ${CAPTIONS} captions` : ''}${SFX !== 'off' ? `, sfx ${SFX}` : ''}${MUSIC ? ', music' : ''})`
 )
 console.log(
   FIRST

@@ -41,6 +41,7 @@ Third: ship small, and ship often.
 | `points`       | lists, roadmaps, steps                                                       | `title`, `points` (≤ 5; `**bold**` ok), `current` (index to highlight, others dimmed), `done` (first n ticked)                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `flow`         | a diagram: how things connect, a process, a loop, a concept and its parts    | `title`, `nodes` (≤ 7: a string or `{text, sub?, id?, tone?: "accent"\|"dark"}`), `links` (`[from, to, label?]` by id or index; default: a chain), `shape` (`auto` · `cycle` · `hub`), `direction` (`row` · `column`), `on` (ids to highlight), `arrows: false`, `dots: false`, `bg` (a scene background), `reveal: "build"`; see "Diagrams"                                                                                                                                                                                             |
 | `number`       | one real number, or a before → after                                         | `value`, `from`, `label`, `title`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `meter`        | bars that fill: credits left, a score, before vs after                       | `title`, `meters: [{label, value, from, max, suffix, tone, icon}]` (≤ 4), `sub`; Overlays and pins below                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `table`        | real rows from a sheet, a checklist                                          | `title`, `columns`, `rows` (≤ 8; a cell `"[text]"` renders as a pill), `mark` / `cut` (row indexes), `note`, `textSize`                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `doc`          | real text: a file, a prompt, instructions                                    | `title`, `file` (label in the window bar), `lines` (≤ 10), `on` (line indexes to highlight; others fade)                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `fields`       | a real record: CMS fields, settings                                          | `title`, `fields: [{k, v, n?, bad?}]` (`n` = a note like "51 chars ✓")                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -58,17 +59,20 @@ Third: ship small, and ship often.
 | `end`          | the outro, leaves room for YouTube end-screen elements                       | `text` (top line only); held ≥ 20 s                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `chapter`      | automatic before each idea; don't write it                                   |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
-## Pace (1–5)
+## Pace (1–6)
 
 Chosen in §1b, stored as `pace` in `style.json` (`--pace` overrides). It sets how densely you write cues, and how the renderer cuts and moves:
 
-| Pace | Feel                   | Max s a slide | How to write cues                                                                                    | Transition                        | Motion                                                         |
-| ---- | ---------------------- | ------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------- |
-| 1    | lecture                | 20            | a cue per 1–3 spoken lines                                                                           | cut                               | none                                                           |
-| 2    | calm (the first draft) | 15            | a cue per 1–2 lines; lists as one `points` slide stepping `current`                                  | cut                               | none                                                           |
-| 3    | balanced               | 10            | lists as `reveal:"build"`; a `statement` for each turn                                               | 0.25 s crossfade                  | slow push-in on statement, chapter, quote, word, point, number |
-| 4    | lively                 | 7             | a cue per line; lists as `reveal:"one"`; a dark `word` at each catch                                 | 0.2 s crossfade                   | slow push-in on every slide                                    |
-| 5    | fast                   | 5             | a visual per sentence; a `word` or `number` pattern break every ~30 s; artifacts split across slides | 0.15 s crossfades, cuts on `word` | push-in, punch-in on `word`                                    |
+| Pace | Feel                   | Max s a slide | How to write cues                                                                                                   | Transition                        | Motion                                                         |
+| ---- | ---------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------- |
+| 1    | lecture                | 20            | a cue per 1–3 spoken lines                                                                                          | cut                               | none                                                           |
+| 2    | calm (the first draft) | 15            | a cue per 1–2 lines; lists as one `points` slide stepping `current`                                                 | cut                               | none                                                           |
+| 3    | balanced               | 10            | lists as `reveal:"build"`; a `statement` for each turn                                                              | 0.25 s crossfade                  | slow push-in on statement, chapter, quote, word, point, number |
+| 4    | lively                 | 7             | a cue per line; lists as `reveal:"one"`; a dark `word` at each catch                                                | 0.2 s crossfade                   | slow push-in on every slide                                    |
+| 5    | fast                   | 5             | a visual per sentence; a `word` or `number` pattern break every ~30 s; artifacts split across slides                | 0.15 s crossfades, cuts on `word` | push-in, punch-in on `word`                                    |
+| 6    | overload               | 2.5           | a visual per clause: a new cue every 1.5–2.5 s, mid-sentence too; `over` / `pin` on the slides that carry the story | cuts                              | punch-in on every slide (none on a slide with a pin)           |
+
+**Pace 6 (overload)** cuts mid-sentence, so a slide whose voiceover stops before the sentence ends (no `.`, `!`, `?` or `…` at the end of its last line) is **voiced together with the next slide**: one take for the whole sentence, so it keeps its natural flow, and each slide gets its share of the take by word timing. Only inside a section, with the same `> TONE`, never across a `> BEAT`; a run is never cut by `--first`. The checker warns about slides under ≈ 0.6 s (too quick to read). A slide with a pin has no push-in, so the pin stays steady across the cuts.
 
 In Story teller mode the sentence sets the cut instead (Story teller mode, below). A slide over the max is a warning; at pace 3+ over 1.3× the max exits 2 (split it). Higher pace never means more words: the script is the same length; it's cut into more pictures. The subscribe and end slides are exempt.
 
@@ -326,6 +330,58 @@ Marks, particles and the camera are **drawings over an illustration**, not data:
 - `--first [30]` renders the video's opening (the slides that start in the first 30 seconds, cut at a slide boundary) with the real voice, look, pace and animations to `$W/out/first-30s.mp4`: the preview the user approves before the full render (SKILL.md §5b). Its voice takes and clips are cached, so the full render reuses them.
 - Animated clips are cached in `$W/video/clips/` by content; with the brand look's progress bar, a timing change upstream re-films the slides after it.
 
+## Overlays and pins
+
+Optional, per cue, the same in a long video and a Short (`scripts/overlays.mjs` checks them; `script-stats.mjs` runs the same checks before any render). They're how a slide gets the layered, "overloaded" feel: things popping in over the picture while the voice says them, and a value that stays on screen across the cuts.
+
+**`over`**: one item or a list, drawn over the slide, each popping in at `at`: a word (or a few) of that slide's own voiceover (the moment it's spoken, estimated from the voice's real length) or seconds after the slide starts; without `at`, with the slide.
+
+```text
+> SLIDE {"layout":"statement","text":"Give it a **folder**.","over":{"type":"sticker","text":"Way fewer credits","sub":"same video","pos":"right","at":"folder"}}
+> SLIDE {"layout":"scene","bg":"desk","cast":["robot:think"],"over":[{"type":"chip","text":"Attempt 2","icon":"🔁","pos":"top-right","at":"tries"}]}
+```
+
+| `type`    | Draws                                                                  | Fields                                                                                                                                                        |
+| --------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sticker` | a tilted callout in the accent colour that bounces in: the punchline   | `text`, `sub`, `tilt` (degrees, default −6)                                                                                                                   |
+| `chip`    | a pill tag: a step, a state, a label                                   | `text`, `icon` (an emoji or a short symbol)                                                                                                                   |
+| `card`    | a dark card that rises in: a definition, a rule, a quick aside         | `title`, `text`, `icon`                                                                                                                                       |
+| `meter`   | a bar that fills while its number counts: credits, a score, a progress | `label`, `value`, `from` (0), `max` (100), `suffix` (`%` when max is 100), `prefix`, `tone`, `icon`, `vs` ({label, value}: a second bar to compare), `framed` |
+
+Every item also takes `pos`: `center` (default) · `top` · `bottom` · `left` · `right` · `top-left` · `top-right` · `bottom-left` · `bottom-right` (inside the frame's safe area: a Short's column, above a long video's captions band, clear of any pins), or `[x, y]` from 0 to 1 of the whole frame. A meter's `tone` is `auto` (red under a third, the accent colour up to two thirds, green above; it changes as the bar fills) or `accent` · `main` · `good` · `bad`. Overlays may cover the slide's text (popping over is their job); keep them off the words the viewer must read.
+
+**`pin`**: an item with an `id` that **stays on screen from its cue until `unpin`**, across slides (chapter cards, subscribe and end don't show it). Pins stack at the top (default) or the bottom (`pos`). A later `pin` with the same `id` changes only what it gives, at its own `at`: a meter fills from its last value to the new one, anything else pulses.
+
+```text
+> SLIDE {"layout":"scene","bg":"night","cast":["person:think"],"pin":{"id":"credits","type":"meter","label":"Your AI credits","icon":"🪙","value":13,"at":"credits"}}
+> SLIDE {"layout":"scene","bg":"desk","cast":["robot:think"],"pin":{"id":"credits","value":45,"at":"again"}}
+> SLIDE {"layout":"statement","text":"Done.","unpin":"credits"}
+```
+
+`unpin` takes an id, a list of ids, or `true` (all). A pin never covers the slide's heading, the label or the wordmark (the render stops and says so: pin it at the other edge or shorten the text).
+
+**Rendering.** A slide with an overlay, or a pin that comes in or changes, is filmed frame by frame like an animated slide, even with animations off (then only the overlays move). Overlays keep their word timing: they don't speed up with a short slide's entrance. Pins that just stay on screen are part of the still picture. With `"sfx"` on, they come with their own sounds (Sound, below).
+
+## Captions
+
+Burned into the video, drawn by the page in the look's display font (white, outlined in the theme's ink). `style.json` `"captions"`, off by default in a long video:
+
+| Value     | What                                                                                                                                |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `auto`    | the default: `chunk` in a Short, none in a long video                                                                               |
+| `chunk`   | 2–4 words at a time (up to 3 words or ≈ 16 characters, always ending at punctuation)                                                |
+| `karaoke` | the same chunks, word by word: the words said so far, the spoken one in the accent colour, and `**emphasis**` from the script boxed |
+| `off`     | none (`false` works too)                                                                                                            |
+
+A Short shows them in the band under the slide (y ≈ 1270–1440). A long video shows them in a band at the bottom (y ≈ 900–1030), and its slides keep clear of it (the content box ends higher). For karaoke, wrap the words to box in `**…**` in the spoken line (`So I give it a **folder**.`): the voice reads the line without the marks, and the `.srt` never shows them. Word timing is an estimate (each take's real length shared out by characters, a little longer after commas and full stops), the same for every voice.
+
+## Sound
+
+Off by default; each its own setting, mixed under the voice before the loudness pass:
+
+- **`"sfx"`**: `off` · `light` (a pop when a sticker, card or meter comes in, a tick for a chip or a pin that changes, a ding when a meter lands, a low punch on `word` slides) · `on` (also a whoosh on every new slide, peaking on the cut; best at pace 5–6). A cue's own `"sfx"` wins: `false` keeps that slide's start silent, or a name (`whoosh` · `pop` · `ding` · `tick` · `punch`) plays it there; an overlay or pin takes `"sfx"` the same way. The sounds are synthesised with ffmpeg (original, nothing to license), cached in `$W/video/sfx/`. Up to three at once; one more is dropped (the render says how many). `"sfxVolume"` (0.5; 0–2).
+- **`"music"`**: `off` or a file the user supplies (path relative to `$W`, or absolute): looped under the whole video, faded in (1.5 s) and out (2.5 s), and ducked while the voice speaks (a sidechain compressor keyed on the voice). `"musicVolume"` (0.15; 0–1). Only a track the user has the rights to (their own, licensed, or royalty-free for YouTube).
+
 ## Subscribe and end screen
 
 - **`subscribe`** draws today's YouTube channel row in dark mode, from `channel.md`'s name, handle and avatar:
@@ -354,7 +410,7 @@ Kokoro (82M, Apache-2.0 weights; fine for a monetised channel), running offline.
 | Flag            | Default                     | Notes                                                                                            |
 | --------------- | --------------------------- | ------------------------------------------------------------------------------------------------ |
 | `--voice`       | `style.json` → `af_heart`   | see the candidates below; any Kokoro voice works (`bm_george`, `bf_emma` for British)            |
-| `--pace`        | `style.json` → `2`          | 1–5, table above                                                                                 |
+| `--pace`        | `style.json` → `2`          | 1–6, table above                                                                                 |
 | `--speed`       | `0.92` Kokoro · `1.1` cloud | `voices.mjs`: Kokoro reads ≈ 185 wpm at 0.92, OpenAI ≈ 170 at 1.1 (bought at 1.0, sped up after) |
 | `--gap`         | `style.json` → `0.1`        | silence after each slide's voice (`gap`)                                                         |
 | `--section-gap` | `style.json` → `0.3`        | extra silence at a section change (`sectionGap`)                                                 |

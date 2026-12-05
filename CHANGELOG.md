@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.1 (2026-12-05)
+
+A denser, louder edit when you want one: an overload pace, things that pop in on the word that says them, a meter pinned across the cuts, karaoke captions, sound effects and a music bed. Each is its own setting, off by default, in long videos and Shorts alike; a video that uses none of them renders exactly as before, and no look turns them on.
+
+- **Pace 6, overload** (video playbook › Pace): a new visual every 1.5–2.5 s, hard cuts and a punch-in on every slide. A slide whose line stops mid-sentence is voiced together with the next one, as one take, so the sentence keeps its flow while the picture cuts under it; each slide gets its share by word timing. `script-stats.mjs` checks the 2.5 s limit and warns about slides too quick to read.
+- **Overlays** (`over` on any cue; video playbook › Overlays and pins): a `sticker` (tilted callout), a `chip` (pill tag), a `card` (dark aside) or a `meter` (a bar that fills while its number counts, its colour following the value), placed by name (`center`, `top-right`, …) or `[x, y]`, popping in at `at`: a word of the slide's voiceover or seconds into the slide. They keep their word timing however short the slide.
+- **Pins** (`pin` / `unpin`): an overlay with an `id` that stays on screen across slides until unpinned; a later `pin` with the same id changes it, and a meter fills from its last value. Pins stack at the top or bottom, skip chapter cards, keep the slide still (no push-in) so they don't jump, and never cover the heading, label or wordmark (the render stops and says so).
+- **`meter` layout**: up to four bars on a slide.
+- **Captions** (`"captions"`): `auto` (chunks in a Short, none in a long video, as before) · `chunk` · `karaoke` (word by word, the spoken word in the accent colour, `**emphasis**` from the script boxed) · `off`. A long video now can have them too, in a band at the bottom its slides keep clear of. The voice reads karaoke lines without the `**` marks, and the `.srt` never shows them.
+- **Sound** (`"sfx"`, `"music"`): sound effects `off` · `light` (pops, ticks, a ding when a meter lands, a punch on `word` slides) · `on` (also a whoosh on every cut), synthesised with ffmpeg, so nothing to license; a cue or overlay can silence or pick its own. A music bed from a file you supply, looped, faded and ducked under the voice. `sfxVolume` and `musicVolume` adjust them.
+- Settings: `captions`, `sfx` and `music` in the settings summary (§1a), with their own §1b question and a "captions or sound" change at the 30-second preview; pace 1–6. A style preset can't set them. **`scripts/overlays.mjs`** holds the checks, pins, word timing and sounds, shared by the renderer and the checker.
+- README: the overload edit in What it does; the roadmap marks it shipped.
+
 ## 0.11.0 (2026-12-05)
 
 Optional scheduling with Zernio: the finished video goes to YouTube, then its Shorts go to YouTube, TikTok and Instagram, after you say yes.
