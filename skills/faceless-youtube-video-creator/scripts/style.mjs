@@ -39,7 +39,8 @@ export const DEFAULTS = {
     promise: '',
     audience: '',
     pillars: [],
-    language: 'en'
+    language: 'en',
+    languages: []
   },
   look: {
     preset: 'clean',
@@ -435,6 +436,45 @@ export function channel(style) {
   }
   if (!avatar && style.brand && style.logo) avatar = dataUrl(style.logo)
   return { name, handle: handle ? '@' + handle.replace(/^@/, '') : '', avatar }
+}
+
+/** A BCP-47 language tag as YouTube takes it: en, es, pt-BR, es-419, zh-Hant. */
+export const LANGUAGE_TAG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
+/**
+ * The tag YouTube gets for a video in `lang` (its video language and its title and description language): the
+ * channel's own tag for that language when it has one (`es` → `es-ES` when the channel lists es-ES), else `lang`.
+ */
+export function youtubeLanguage(lang, languages = []) {
+  const want = String(lang || languages[0] || '').trim()
+  if (!want) return null
+  const base = (t) => t.split('-')[0].toLowerCase()
+  return (
+    languages.find((t) => t.toLowerCase() === want.toLowerCase()) ||
+    languages.find((t) => base(t) === base(want)) ||
+    want
+  )
+}
+/** A list of language tags from an array or a comma-separated string, blanks and duplicates out. */
+const tagList = (v) => [
+  ...new Set(
+    (Array.isArray(v) ? v : String(v || '').split(','))
+      .map((t) => String(t).replace(/`/g, '').trim())
+      .filter(Boolean)
+  )
+]
+/**
+ * The languages the channel publishes in, as YouTube language tags: the config's `identity.languages`
+ * (`["en-US", "es-ES"]`), else channel.md's "YouTube languages" row, else `identity.language`.
+ */
+export function channelLanguages(start) {
+  const config = loadConfig(start)
+  const own = tagList(config.identity.languages)
+  if (own.length) return own
+  const md =
+    config.channelMd && existsSync(config.channelMd) ? readFileSync(config.channelMd, 'utf8') : ''
+  const m = md.match(/^\|\s*YouTube languages\s*\|\s*(.*?)\s*\|/im)
+  const row = m ? tagList(m[1].split(/\s+\(/)[0]).filter((t) => t !== '-' && !/[<>]/.test(t)) : []
+  return row.length ? row : tagList(config.identity.language)
 }
 
 /** Playwright: the skill's own install (`npm install` in the skill folder), the project's, or the global one. */

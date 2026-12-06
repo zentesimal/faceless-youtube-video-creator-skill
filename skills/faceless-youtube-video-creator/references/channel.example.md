@@ -6,16 +6,17 @@ The one place that says what the channel is about. The script's channel reminder
 
 ## Identity
 
-| Field         | Value                                                                                                                                                                                             |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Channel name  | My Channel                                                                                                                                                                                        |
-| Handle        | `<handle>` (without the @; shown on the Subscribe slide and in the footer link)                                                                                                                   |
-| Avatar        | - (optional path, relative to your project, to the channel's profile picture; brand look falls back to the logo, story look to the channel's initial)                                             |
-| Narrator      | an AI voice (picked at the start of each video; `af_heart` by default) reading the script over slides (your brand look, or the no-branding story look), in first person: "I tested…", "we built…" |
-| Promise       | Practical AI, tested on real work: how LLMs really work, how to use them well, where they break, and the hacks that save real time.                                                               |
-| Audience      | people who use ChatGPT, Claude, Gemini & co. at work and want to get more out of them: operators, support and ops leads, founders, curious builders. Not ML researchers.                          |
-| Language      | Asked per video: English (default) or Spanish                                                                                                                                                     |
-| Upload rhythm | say "every week" only if the user confirms it; otherwise "regularly"                                                                                                                              |
+| Field             | Value                                                                                                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Channel name      | My Channel                                                                                                                                                                                             |
+| Handle            | `<handle>` (without the @; shown on the Subscribe slide and in the footer link)                                                                                                                        |
+| Avatar            | - (optional path, relative to your project, to the channel's profile picture; brand look falls back to the logo, story look to the channel's initial)                                                  |
+| Narrator          | an AI voice (picked at the start of each video; `af_heart` by default) reading the script over slides (your brand look, or the no-branding story look), in first person: "I tested…", "we built…"      |
+| Promise           | Practical AI, tested on real work: how LLMs really work, how to use them well, where they break, and the hacks that save real time.                                                                    |
+| Audience          | people who use ChatGPT, Claude, Gemini & co. at work and want to get more out of them: operators, support and ops leads, founders, curious builders. Not ML researchers.                               |
+| Language          | Asked per video: English (default) or Spanish                                                                                                                                                          |
+| YouTube languages | - (optional: the languages the channel publishes in, as YouTube language tags, e.g. `en-US, es-ES`; the config's `identity.languages` wins over this row, and without either it's `identity.language`) |
+| Upload rhythm     | say "every week" only if the user confirms it; otherwise "regularly"                                                                                                                                   |
 
 ## Content pillars
 

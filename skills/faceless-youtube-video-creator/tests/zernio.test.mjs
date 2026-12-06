@@ -223,3 +223,125 @@ describe('zernio.mjs check', () => {
     assert.match(r.stdout, /topic bank: status published · youtube_url https:/)
   })
 })
+
+/** A video planned with Zernio but not sent yet, in a channel that publishes in `languages`. */
+function planned(languages, yt = {}) {
+  return {
+    'faceless-youtube.config.json': { identity: { language: 'en', languages } },
+    'video/style.json': { voice: 'af_heart', language: 'es' },
+    'video/out/video.mp4': 'not a real video',
+    'video/youtube.json': { title: 'Cómo leen los LLM', description: 'd', language: 'es', ...yt },
+    'video/shorts/1-tokens/out/short.mp4': 'not a real video',
+    'video/shorts/1-tokens/youtube.json': { title: 'Tokens', description: 'd', language: 'es' },
+    'video/publish.json': {
+      version: 1,
+      via: 'zernio',
+      profileId: 'p1',
+      timezone: 'Europe/Madrid',
+      long: {
+        folder: '.',
+        mode: 'at',
+        date: '2030-01-10',
+        time: '18:00',
+        visibility: 'public',
+        title: 'Cómo leen los LLM',
+        thumbnail: null,
+        subtitles: null,
+        firstComment: false,
+        accounts: { youtube: 'yt1' },
+        postId: null,
+        urls: {}
+      },
+      shorts: [
+        {
+          n: 1,
+          folder: 'shorts/1-tokens',
+          title: 'Tokens',
+          days: 2,
+          time: null,
+          cover: null,
+          subtitles: null,
+          accounts: { youtube: 'yt1' },
+          skipped: [],
+          postId: null
+        }
+      ],
+      uploads: {}
+    }
+  }
+}
+const youtubeData = (body) =>
+  body.platforms.find((p) => p.platform === 'youtube').platformSpecificData
+
+describe('zernio.mjs: the video language on YouTube', () => {
+  test("the long video gets the channel's tag for its language", (t) => {
+    const dir = tmpProject(planned(['en-US', 'es-ES']), t)
+    const r = run('zernio.mjs', ['long', 'video', '--dry-run'], { cwd: dir })
+    assert.equal(r.code, 0, r.stderr)
+    const psd = youtubeData(r.json())
+    assert.equal(psd.defaultLanguage, 'es-ES')
+    assert.equal(psd.defaultAudioLanguage, 'es-ES')
+  })
+
+  test("youtube.json's own defaultLanguage wins (an English title on a Spanish video)", (t) => {
+    const dir = tmpProject(planned(['en', 'es'], { defaultLanguage: 'en' }), t)
+    const psd = youtubeData(run('zernio.mjs', ['long', 'video', '--dry-run'], { cwd: dir }).json())
+    assert.equal(psd.defaultLanguage, 'en')
+    assert.equal(psd.defaultAudioLanguage, 'es')
+  })
+
+  test('a Short on YouTube gets it too', (t) => {
+    const files = planned(['es-419'])
+    Object.assign(files['video/publish.json'].long, {
+      postId: 'post-long',
+      urls: { youtube: 'https://www.youtube.com/watch?v=x' }
+    })
+    const dir = tmpProject(files, t)
+    const r = run('zernio.mjs', ['shorts', 'video', '--dry-run'], { cwd: dir })
+    assert.equal(r.code, 0, r.stderr)
+    const body = JSON.parse(r.stdout.slice(r.stdout.indexOf('{')))
+    assert.equal(youtubeData(body).defaultAudioLanguage, 'es-419')
+  })
+
+  test('the summary asks to check the language in Studio', (t) => {
+    const files = published()
+    files['faceless-youtube.config.json'] = { identity: { languages: ['en-US'] } }
+    files['video/youtube.json'].language = 'en'
+    const dir = tmpProject(files, t)
+    const r = run('zernio.mjs', ['summary', 'video'], { cwd: dir })
+    assert.match(
+      r.stdout,
+      /Studio › Details › Language: video language en-US, title and description language en-US/
+    )
+  })
+})
+
+describe('style.mjs: channel languages', async () => {
+  const S = await import('../scripts/style.mjs')
+  test('youtubeLanguage: exact tag, then the same language, else the code itself', () => {
+    assert.equal(S.youtubeLanguage('es', ['en-US', 'es-ES']), 'es-ES')
+    assert.equal(S.youtubeLanguage('es-419', ['es-ES', 'es-419']), 'es-419')
+    assert.equal(S.youtubeLanguage('fr', ['en-US']), 'fr')
+    assert.equal(S.youtubeLanguage(null, ['en-US', 'es-ES']), 'en-US')
+    assert.equal(S.youtubeLanguage(null, []), null)
+  })
+
+  test("channelLanguages: the config's identity.languages, else channel.md's row, else identity.language", (t) => {
+    const a = tmpProject(
+      { 'faceless-youtube.config.json': { identity: { languages: ['en-US', 'es-ES'] } } },
+      t
+    )
+    assert.deepEqual(S.channelLanguages(a), ['en-US', 'es-ES'])
+    const b = tmpProject(
+      {
+        'faceless-youtube.config.json': { identity: { language: 'pt' } },
+        'channel/channel.md':
+          '| Field | Value |\n| --- | --- |\n| YouTube languages | `pt-BR, en` (note) |\n'
+      },
+      t
+    )
+    assert.deepEqual(S.channelLanguages(b), ['pt-BR', 'en'])
+    const c = tmpProject({ 'faceless-youtube.config.json': { identity: { language: 'pt' } } }, t)
+    assert.deepEqual(S.channelLanguages(c), ['pt'])
+  })
+})

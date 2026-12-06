@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.0 (2026-12-06)
+
+Your channel's languages, and each video's language set on YouTube when it's uploaded.
+
+- **Channel languages**: `identity.languages` in `faceless-youtube.config.json`, the languages the channel publishes in as YouTube language tags (`["en"]`, or `["en-US", "es-ES"]` for a bilingual channel with regional tags). Without it, a `YouTube languages` row in `channel.md`, else `identity.language`. The first-run setup asks for them with the channel's name and handle.
+- **The video's language on YouTube** (`scripts/zernio.mjs`): the long video and each Short on YouTube now go out with `defaultLanguage` (the title and description language) and `defaultAudioLanguage` (the video language), the channel's tag for the video's language (`es` → `es-ES` when the channel lists `es-ES`). `youtube.json` can set either one itself when it differs, such as an English title on a Spanish video. TikTok and Instagram have no language setting, so nothing changes there.
+- `plan` shows the language, stops on a tag YouTube doesn't take, and warns when the video's language isn't one of the channel's (the wrong channel, or a language to add). The publish summary asks to check it in Studio.
+- **Uploading by hand**: `youtube-meta.mjs` prints the language to set in Studio (Details › Language and captions), and SKILL.md §8 lists that step.
+- Tests: the language in the `long` and `shorts` bodies (`--dry-run`), `youtube.json`'s own fields, the summary line, and `channelLanguages` / `youtubeLanguage` in `style.mjs`.
+- README: `identity.languages` in the config table. Roadmap: channel languages shipped, and **scheduling with the YouTube API directly** (no third party, more of YouTube's fields) as next.
+
 ## 0.12.0 (2026-12-06)
 
 A publish summary after every Zernio upload: what went where, its link, and what's left to check by hand. Nothing changes in how videos are made or scheduled.

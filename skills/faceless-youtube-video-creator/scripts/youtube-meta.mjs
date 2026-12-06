@@ -7,7 +7,9 @@
 // $W/youtube.json (written in the skill's packaging step):
 //   title (≤ 100, ≤ 60 recommended) · titleOptions · description (≤ 5,000 bytes, chapters from out/chapters.txt) ·
 //   tags (≤ 500 characters together) · categoryId ("28" Science & Technology, "27" Education) · language ("en",
-//   "es") · madeForKids (false) · containsSyntheticMedia (YouTube's altered or synthetic content disclosure: true
+//   "es"; YouTube gets the channel's tag for it, from the channel's languages: "es" → "es-ES" when the channel lists
+//   es-ES) · defaultLanguage / defaultAudioLanguage (optional: YouTube's title-and-description and video language,
+//   when they differ from that tag) · madeForKids (false) · containsSyntheticMedia (YouTube's altered or synthetic content disclosure: true
 //   whenever the video uses AI, i.e. an AI voiceover (every video but a presenter's) or generated illustrations;
 //   false on such a video fails) ·
 //   thumbnails (["thumbs/thumb-A.png", "thumbs/thumb-B.png"], plus "thumbs/thumb-C.png" when there is one) · captions ("out/video.srt") · pinnedComment (the
@@ -68,6 +70,34 @@ const d = {
 const problems = []
 const warnings = []
 const len = (s) => [...s].length
+
+// YouTube's language fields: the channel's tag for the video's language (style.mjs), unless youtube.json sets them
+let langTag = d.language || null
+let channelLangs = []
+try {
+  const S = await import('./style.mjs')
+  channelLangs = S.channelLanguages(W)
+  langTag = S.youtubeLanguage(d.language, channelLangs)
+} catch {}
+const ytLang = {
+  video: d.defaultAudioLanguage || langTag,
+  text: d.defaultLanguage || langTag
+}
+for (const [k, v] of [
+  ['defaultAudioLanguage', ytLang.video],
+  ['defaultLanguage', ytLang.text]
+])
+  if (v && !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(v))
+    problems.push(`${k} "${v}" isn't a language tag YouTube takes (en, es, pt-BR, es-419)`)
+const langBase = (t) => String(t).split('-')[0].toLowerCase()
+if (
+  ytLang.video &&
+  channelLangs.length &&
+  !channelLangs.some((t) => langBase(t) === langBase(ytLang.video))
+)
+  warnings.push(
+    `the video is in "${ytLang.video}", which isn't one of the channel's languages (${channelLangs.join(', ')})`
+  )
 const title = String(d.title || '').trim()
 if (!title) problems.push('no title')
 if (len(title) > 100) problems.push(`title is ${len(title)} characters (max 100)`)
@@ -265,6 +295,9 @@ if (SHORT)
     console.log(
       `${key.padEnd(11)} ${social[key] ? `${social[key].chars} characters · ${social[key].hashtags} hashtags · AI label: ${social[key].aiLabel ?? '—'}` : '—'}`
     )
+console.log(
+  `language    ${d.language} → YouTube: video language ${ytLang.video || '—'} · title and description ${ytLang.text || '—'}`
+)
 console.log(`subtitles   ${d.captions || '—'} (${d.language})`)
 console.log(
   `pinned      ${pinned ? `${pinnedType || 'untyped'} · ${len(pinned)} characters · ${pinnedLinks.length} link${pinnedLinks.length === 1 ? '' : 's'}` : '—'}`

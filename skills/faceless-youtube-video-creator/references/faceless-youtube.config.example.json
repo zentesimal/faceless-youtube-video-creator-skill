@@ -7,7 +7,8 @@
     "promise": "Practical AI, tested on real work.",
     "audience": "people who use AI at work and want more out of it",
     "pillars": ["How it works", "How to use it", "Where it breaks", "Hacks"],
-    "language": "en"
+    "language": "en",
+    "languages": ["en"]
   },
   "look": {
     "preset": "clean",

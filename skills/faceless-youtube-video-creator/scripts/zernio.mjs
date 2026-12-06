@@ -347,6 +347,46 @@ function aiDisclosure(dir, yt) {
     st.mode === 'storyteller'
   )
 }
+// the channel's languages as YouTube language tags (style.mjs: the config's identity.languages, or channel.md)
+const CHANNEL_LANGS = S.channelLanguages ? S.channelLanguages(W || undefined) : []
+/**
+ * YouTube's language fields for the video in `dir`: `defaultLanguage` (its title and description) and
+ * `defaultAudioLanguage` (what's spoken). youtube.json's own fields win; otherwise both are the channel's tag for
+ * the video's language (youtube.json › language, else style.json's). TikTok and Instagram take no language.
+ */
+function languageFields(dir, yt) {
+  const st = readJson(join(dir, 'style.json'), null) || readJson(join(W, 'style.json'), {})
+  const lang = yt.language || st.language
+  const tag = S.youtubeLanguage ? S.youtubeLanguage(lang, CHANNEL_LANGS) : lang || null
+  const out = {}
+  if (yt.defaultLanguage || tag) out.defaultLanguage = yt.defaultLanguage || tag
+  if (yt.defaultAudioLanguage || tag) out.defaultAudioLanguage = yt.defaultAudioLanguage || tag
+  return out
+}
+/** The language fields' problems (not a tag YouTube takes) and warnings (a language the channel doesn't list). */
+function checkLanguage(fields, label, problems) {
+  const tagRe = S.LANGUAGE_TAG || /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/
+  for (const [k, v] of Object.entries(fields))
+    if (!tagRe.test(v))
+      problems.push(
+        `${label}: ${k} "${v}" isn't a language tag YouTube takes (en, es, pt-BR, es-419)`
+      )
+  const base = (t) => String(t).split('-')[0].toLowerCase()
+  if (
+    fields.defaultAudioLanguage &&
+    CHANNEL_LANGS.length &&
+    !CHANNEL_LANGS.some((t) => base(t) === base(fields.defaultAudioLanguage))
+  )
+    warn(
+      `${label} is in "${fields.defaultAudioLanguage}", which isn't one of the channel's languages (${CHANNEL_LANGS.join(', ')}): right channel? Add it to the channel's languages if it is`
+    )
+}
+const languageLine = (f) =>
+  !f.defaultLanguage && !f.defaultAudioLanguage
+    ? 'language: not set (youtube.json has no language)'
+    : f.defaultLanguage === f.defaultAudioLanguage
+      ? `language: ${f.defaultLanguage} (YouTube's video language and title and description language)`
+      : `language: video ${f.defaultAudioLanguage || '—'} · title and description ${f.defaultLanguage || '—'}`
 const withSubs = (item, url) =>
   url ? { subtitles: [{ url, language: item.subtitles.language }] } : {}
 function duration(file) {
@@ -443,7 +483,8 @@ function longBody(pub, yt, videoUrl, thumbUrl, subsUrl) {
     visibility: L.visibility,
     categoryId: String(yt.categoryId || '28'),
     madeForKids: !!yt.madeForKids,
-    containsSyntheticMedia: aiDisclosure(W, yt)
+    containsSyntheticMedia: aiDisclosure(W, yt),
+    ...languageFields(W, yt)
   }
   if (L.playlistId) psd.playlistId = L.playlistId
   if (L.firstComment && yt.pinnedComment) psd.firstComment = yt.pinnedComment
@@ -497,7 +538,8 @@ function shortBody(pub, s, yt, videoUrl, coverUrl, url, subsUrl) {
         visibility: vis,
         categoryId: String(yt.categoryId || '28'),
         madeForKids: !!yt.madeForKids,
-        containsSyntheticMedia: aiDisclosure(join(W, s.folder), yt)
+        containsSyntheticMedia: aiDisclosure(join(W, s.folder), yt),
+        ...languageFields(join(W, s.folder), yt)
       }
     })
   if (A.tiktok && String(yt.tiktok?.caption || '').trim())
@@ -699,6 +741,11 @@ function summarize(pub) {
     )
     if (aiDisclosure(W, yt))
       todo.push('**Long video** · Studio › Details: "Altered or synthetic content" says Yes')
+    const lf = languageFields(W, yt)
+    if (lf.defaultAudioLanguage)
+      todo.push(
+        `**Long video** · Studio › Details › Language: video language ${lf.defaultAudioLanguage}, title and description language ${lf.defaultLanguage || lf.defaultAudioLanguage}`
+      )
     if (yt.pinnedComment)
       todo.push(
         L.firstComment
@@ -931,6 +978,7 @@ if (cmd === 'status') {
     if (thumb && !existsSync(join(W, thumb))) problems.push(`${thumb} doesn't exist`)
     problems.push(...metaProblems(W, false).map((x) => `youtube.json: ${x}`))
     if (String(yt.title || '').length > 100) problems.push('the title is over 100 characters')
+    checkLanguage(languageFields(W, yt), 'the long video', problems)
   }
   const secs = !keepLong && existsSync(video) ? duration(video) : null
   if (secs && secs > 15 * 60)
@@ -981,6 +1029,7 @@ if (cmd === 'status') {
     }
     const off = offsets[i] || offsets[offsets.length - 1]
     if (!offsets[i]) warn(`${rel}: more Shorts than offsets; it reuses ${off.label}`)
+    checkLanguage(languageFields(dir, sy), rel, problems)
     const sp = metaProblems(dir, !ytUrl(sy.longVideo))
     problems.push(...sp.map((x) => `${rel}/youtube.json: ${x}`))
     const cover = sy.cover || 'cover/cover.png'
@@ -1116,11 +1165,12 @@ if (cmd === 'status') {
     console.log(
       `                AI disclosure (altered or synthetic content): ${aiDisclosure(W, yt) ? 'yes' : 'no'}`
     )
+  if (!keepLong) console.log(`                ${languageLine(languageFields(W, yt))}`)
   for (const s of shorts) {
     const at = `+${s.days}d after the long video${s.time ? ` at ${s.time}` : ''}`
     const to = Object.keys(s.accounts)
     console.log(
-      `Short ${s.n}         ${at} → ${to.length ? to.join(' + ') : 'nowhere'} · "${s.title}"${s.subtitles ? ` · subtitles ${s.subtitles.language} (YouTube)` : ''}${s.skipped.length ? `\n                skipped: ${s.skipped.join('; ')}` : ''}`
+      `Short ${s.n}         ${at} → ${to.length ? to.join(' + ') : 'nowhere'} · "${s.title}"${s.accounts.youtube ? ` · ${languageLine(languageFields(join(W, s.folder), readJson(join(W, s.folder, 'youtube.json'), {}))).replace(/ \(.*\)$/, '')} (YouTube)` : ''}${s.subtitles ? ` · subtitles ${s.subtitles.language} (YouTube)` : ''}${s.skipped.length ? `\n                skipped: ${s.skipped.join('; ')}` : ''}`
     )
   }
   console.log(
