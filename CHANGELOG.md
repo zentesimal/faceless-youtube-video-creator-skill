@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.1 (2026-12-06)
+
+A one-time, plain request at setup to credit the skill in your videos' descriptions. Nothing changes in how videos are made.
+
+- **First-run setup asks once** (SKILL.md §0): after the four setup questions, one separate question asks whether each long video's description may end with a one-line credit to this skill. It says why (the skill is free and open source, and that line is how other creators find it), shows the exact line, and says everything works the same either way. `Yes, add the credit line` or `No thanks`, saved as `"credit"` in the config. It's never asked again or mentioned in later videos; only "reset setup" brings it back.
+- **The credit line** goes last in long videos' descriptions only, never in Shorts, in the video's language (a Spanish version for Spanish videos), with the plain repo link and no tracking.
+- **`youtube-meta.mjs`** warns (it doesn't fail) when the credit is on but the description lacks the link, so a "yes" isn't lost along the way.
+- Projects set up before this version keep their current setting: the credit stays on unless the config says `"credit": false`.
+- README: what the credit is and how to change it. Tests: `tests/youtube-meta.test.mjs`.
+
 ## 0.13.0 (2026-12-06)
 
 Your channel's languages, and each video's language set on YouTube when it's uploaded.

@@ -134,6 +134,12 @@ Look for `faceless-youtube.config.json` in the working folder (or a parent). **I
 
    After the answers, if no profile picture or logo was given, ask once, in one line, for a path (an 800×800 PNG is best); without one the Subscribe slide shows the channel's initial, and say so in the summary.
 
+   **Then one kind request, the credit line** (a separate `AskUserQuestion`, once, after the four questions: it is a favour, not a setting to slip in). Ask it plainly and honestly:
+   - The question: "One small favour: can your published videos credit this skill with one line at the end of the description? The skill is free and open source; that line is how other creators find it, and it helps us keep improving it. Everything works exactly the same either way, and you can change it any time (`credit` in the config)."
+   - Show the exact line it adds, in the question (the §6 credit line, in the channel's language), so there's no surprise.
+   - Options: `Yes, add the credit line (recommended)` · `No thanks`. Nothing else: no follow-up, no "are you sure", no reminder later.
+   - Save the answer as `"credit": true` or `"credit": false` in the config (written even when it's the default, so it's on record that they were asked). **Never ask again**, in this project or in later videos, and never mention it in a final message; "reset setup" is the only time it comes back. With `No thanks`, thank them in the setup summary like any other answer and move on.
+
 3. **Write** `faceless-youtube.config.json` in the project from `references/faceless-youtube.config.example.json`, keeping only what differs from the defaults, and the **channel kit**, one folder for everything about the channel:
    - `channel/channel.md` from `references/channel.example.md`, with the name, handle, promise, audience, pillars and reminder lines rewritten for this channel, and **Links to offer** filled with any newsletter, free resource, repo or product the user named (empty otherwise; it feeds the pinned comment);
    - `channel/logo.<ext>` and `channel/avatar.<ext>`: copies of the files the user named (then leave `look.logo` and `identity.avatar` out of the config: the kit is found by itself);
@@ -610,11 +616,19 @@ Verify:
 
 Write `$W/youtube.md`, in the video's language and at the viewer level (plain outcome words in titles at 0–2, the precise technical term at 4–5): 3 title options (≤ 60 chars, recommended first), the description (2-line promise with the main search phrase from the CSV, what's inside, the chapters from `out/chapters.txt`, links mentioned in the video, a **Sources** list when §2b ran (`research.md`'s numbered sources that the final script uses, as `[n] Title — URL`); with a source (§2c): `own` puts a link to it in the description's first lines ("The full guide: <url>"), `third-party` puts `Based on: <title> by <author> — <url>` first in the Sources list, then the footer from `channel.md`, then, unless the config has `"credit": false`, the credit line below), 5–10 tags from the CSV, the pinned comment (below), and the end-screen pointer (the video or playlist to send viewers to next).
 
-Credit line (one line, last in the description; the only mention of the tool in the output; `"credit": false` removes it):
+Credit line (one line, last in the description of each long video, in the video's language; the only mention of the tool in the output; only when the user said yes at setup (§0) or the config has no `credit`; `"credit": false` removes it; Shorts' short descriptions don't carry it). Use the exact link, with no tracking added:
 
 ```
 Made with the free Faceless YouTube Video Creator by Zentesimal: https://github.com/zentesimal/faceless-youtube-video-creator-skill
 ```
+
+In Spanish:
+
+```
+Hecho con Faceless YouTube Video Creator, gratis y de código abierto, de Zentesimal: https://github.com/zentesimal/faceless-youtube-video-creator-skill
+```
+
+`youtube-meta.mjs` warns when the credit is on and the description lacks the link.
 
 **Pinned comment (the user picks it).** Draft one comment per type in [script playbook › Pinned comment](references/script-playbook.md#pinned-comment) (`question`, `resource`, `next`, `vote`), in the video's language and specific to this video, and offer the best three in one `AskUserQuestion` ("Pinned comment: which one goes first under the video?"), recommended first. Each option's label is its type and a few words ("Resource: the prompt from 6:40"), its description the full comment. Offer a `resource` only with a real link: one said or shown in the video, a source from `research.md`, or one from channel.md › Links to offer that fits the topic; never invent a URL. Offer `next` only when the end-screen video is already published. Say in the question that "Other" takes edits or a comment of their own. Write the pick in `youtube.md` under **Pinned comment** (its type, then the text, then the other two under "Alternatives") and in `youtube.json` as `pinnedComment` and `pinnedCommentType`.
 

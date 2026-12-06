@@ -108,6 +108,15 @@ else if (len(title) > (SHORT ? 70 : 60))
 for (const t of d.titleOptions || [])
   if (len(t) > 100) problems.push(`title option "${t.slice(0, 30)}…" is over 100 characters`)
 const desc = String(d.description || '')
+// the credit line (open-source copy: the config's "credit", asked once at setup): on, but the link isn't there
+const CREDIT_URL = 'github.com/zentesimal/faceless-youtube-video-creator-skill'
+try {
+  const S = await import('./style.mjs')
+  if (!SHORT && S.loadConfig && S.loadConfig(W).credit !== false && !desc.includes(CREDIT_URL))
+    warnings.push(
+      `the credit is on ("credit" in the config) but the description has no credit line: add it last (SKILL.md §6), or set "credit": false`
+    )
+} catch {}
 if (!desc.trim()) problems.push('no description')
 if (Buffer.byteLength(desc) > 5000)
   problems.push(`description is ${Buffer.byteLength(desc)} bytes (max 5,000)`)

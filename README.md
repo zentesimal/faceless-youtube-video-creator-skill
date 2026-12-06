@@ -151,7 +151,7 @@ flowchart TD
 | `paths.workspace`, `topics`, `kit`, `channel`                | `./videos`, `./youtube-topics.csv`, `./channel`, `./channel/channel.md` | where things live                                                                                                                                                             |
 | `models.image`                                               | `gpt-image-2.5-sunburst`                                                | the image model for generated illustrations                                                                                                                                   |
 | `screens.redact`                                             | `[]`                                                                    | redactions before every product screenshot (e.g. `{"host": "app.example.com", "selector": ".account-name", "text": "Demo Account"}`)                                          |
-| `credit`                                                     | `true`                                                                  | the one-line credit at the end of generated descriptions (`false` removes it)                                                                                                 |
+| `credit`                                                     | `true`                                                                  | the one-line credit at the end of each long video's description, asked once at setup (`false` removes it)                                                                     |
 | `integrations.zentesimal`                                    | `false`                                                                 | topics from your customers' real questions (below)                                                                                                                            |
 
 Per video, `videos/<…>/style.json` overrides the length, look, pace, voice, extras and the `script` moves.
@@ -280,7 +280,7 @@ Ideas we're considering for upcoming versions. Want one sooner, or have another?
 
 What in this repo points back to us, and how to turn it off:
 
-- **The credit line** at the end of each generated description: set `"credit": false`.
+- **The credit line** at the end of each long video's description, a single link to this repo. The first-run setup asks you once whether to add it (it's a favour: the skill is free, and that line is how other creators find it); it never asks again. Change your answer any time with `"credit": true` or `false` in the config.
 - **The ghost** is our mascot: the default character in scenes (set `look.mascot` to `person` or `robot`) and on thumbnails (set `"mascot": "none"` in a thumbnail spec, or use your own `photo`). A generated thumbnail with `"character": "mascot"` draws your mascot from `channel/mascot.png` when you add one, so your own character can stand in for your face.
 - **Topics from your customers**: if you use Zentesimal, set `"integrations": { "zentesimal": true }` and connect the Zentesimal MCP connector. The skill then pulls the questions your customers actually ask (Voice of Customer, Internal Q&A) as video topics, and drafts your channel setup from your company knowledge. Off by default; everything else works without it.
 - [`examples/zentesimal.config.json`](examples/zentesimal.config.json) is the config we use for our channel.
