@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.0 (2026-12-06)
+
+A publish summary after every Zernio upload: what went where, its link, and what's left to check by hand. Nothing changes in how videos are made or scheduled.
+
+- **The table** (`scripts/zernio.mjs`): `long`, `shorts` and `check` now end with one row per resource and platform: the long video on YouTube, then each Short on YouTube Shorts, TikTok and Instagram Reels. Each row says when it goes out (in the profile's timezone), its status (`scheduled`, `published`, `failed: <Zernio's reason>`, `skipped: <why>`, `not scheduled yet`) and its link once the platform has one. Platforms not connected in Zernio are named once below the table. The columns are padded, so the Markdown table reads well in a terminal and renders as a table in chat.
+- **Manual checks**: a checklist under the table, problems first (a platform that failed, a video or Short not scheduled yet), then the long video in Studio (title, thumbnail and go-live time, the AI disclosure, pinning the first comment, subtitles when `uploadSubtitles` is off, the end screen, Test & compare), then each Short (Related video, the long video's link in its description, the comment to post and pin, the cover and AI label on each platform), then when to run `check` and the topic sheet values.
+- **`zernio.mjs summary <$W>`** prints it again at any time from `publish.json`, offline and without a key; `--json` gives `rows`, `notes`, `todo` and the topic values. Each run also saves it as `$W/publish-summary.md`. `check --json` includes it as `summary`.
+- SKILL.md §8b and §9b: the agent shows the table and the checklist as they are after scheduling the video and the Shorts, and again after `check`. `references/zernio.md` has a Publish summary section.
+- Tests: `tests/zernio.test.mjs` covers the table, the checklist, the saved file, `--json`, a run with no key and no network, and `check` refreshing the links (stubbed fetch).
+- README: the summary in What it does; the roadmap row.
+
 ## 0.11.2 (2026-12-05)
 
 A test suite, so fixed bugs stay fixed. Nothing changes in how videos are made.

@@ -25,6 +25,11 @@
 //        refreshes every post's status and URLs in publish.json; once the long video's URL exists, links it from
 //        the Shorts (youtube.json, and the YouTube description of a Short already published). Prints the topic
 //        bank values (status, youtube_url, related_links).
+//   node zernio.mjs summary <$W> [--json]
+//        the publish summary, from publish.json only (no Zernio call): a table of every resource (the long video,
+//        each Short on each platform) with when it goes out, its status and its link, then the manual checks left
+//        (problems first: Studio steps Zernio can't do, comments to pin, the Shorts' Related video, the topic bank).
+//        `long`, `shorts` and `check` print it at the end too, and each run saves it as $W/publish-summary.md.
 //   node zernio.mjs cancel <$W> --confirm [--long | --short <n>]
 //        deletes posts that haven't gone out yet (all of them by default) and clears them from publish.json.
 //
@@ -577,6 +582,229 @@ const errorsOf = (post) =>
     .filter((p) => p.status === 'failed' && p.errorMessage)
     .map((p) => `${p.platform}: ${p.errorMessage}`)
 
+// ---------- the summary after an upload: every resource with its link, and what's left to check by hand ----------
+/** The topic bank values publish.json gives: status, youtube_url, related_links. */
+function topicValues(pub) {
+  const live = pub.long.status === 'published' || pub.long.manual
+  return {
+    status: live ? 'published' : pub.long.postId ? 'scheduled' : null,
+    youtube_url: pub.long.urls?.youtube || null,
+    related_links: pub.shorts.flatMap((s) => Object.values(s.urls || {})).join(';')
+  }
+}
+const clip = (s, n) => {
+  const t = String(s ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return t.length > n ? t.slice(0, n - 1) + '…' : t
+}
+const PLATFORM_NAME = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram Reels' }
+/**
+ * {rows, notes, todo}: one row per resource and platform (the long video, then each Short on each platform it goes
+ * to or was skipped on) with when, status and link; and the manual checks left, problems first. Reads publish.json
+ * and the youtube.json files only: no Zernio call (`check` refreshes the statuses and links first).
+ */
+function summarize(pub) {
+  const L = pub.long
+  const rel = relative(process.cwd(), W)
+  const w = !rel ? '.' : rel.startsWith('..') ? W : rel
+  const $W = /\s/.test(w) ? `"${w}"` : w
+  const yt = readJson(join(W, 'youtube.json'), {})
+  const longUrl = L.urls?.youtube || null
+  const statusOf = (it, pf) => {
+    const ps = it.platformStatus?.[pf]
+    if (ps && ps !== 'pending') return ps
+    return it.status || ps || (it.postId ? 'sent' : 'not scheduled yet')
+  }
+  const rows = [
+    {
+      resource: `Long video: ${clip(L.title || yt.title, 50)}`,
+      platform: 'YouTube',
+      when: L.date ? `${L.date} ${L.time}` : '—',
+      status: L.manual ? 'uploaded by hand' : statusOf(L, 'youtube'),
+      link: longUrl || '—'
+    }
+  ]
+  const notes = []
+  const notConnected = new Set()
+  const shorts = pub.shorts.map((s) => ({
+    s,
+    sy: readJson(join(W, s.folder, 'youtube.json'), {}),
+    name: `Short ${s.n}`
+  }))
+  for (const { s, sy, name } of shorts) {
+    const resource = `${name}: ${clip(s.title || sy.title, 40)}`
+    const when = s.date
+      ? `${s.date} ${s.time}`
+      : `${s.offset || `+${s.days}d`} after the long video`
+    for (const pf of Object.keys(s.accounts || {}))
+      rows.push({
+        resource,
+        platform: pf === 'youtube' ? 'YouTube Shorts' : PLATFORM_NAME[pf],
+        when,
+        status: statusOf(s, pf),
+        link: s.urls?.[pf] || '—'
+      })
+    for (const sk of s.skipped || []) {
+      const [pf, ...why] = sk.split(': ')
+      if (/not connected/.test(sk)) notConnected.add(PLATFORM_NAME[pf] || pf)
+      else
+        rows.push({
+          resource,
+          platform: pf === 'youtube' ? 'YouTube Shorts' : PLATFORM_NAME[pf] || pf,
+          when: '—',
+          status: `skipped: ${why.join(': ')}`,
+          link: '—'
+        })
+    }
+  }
+  if (notConnected.size)
+    notes.push(`Not connected in Zernio, so not posted there: ${[...notConnected].join(', ')}.`)
+
+  const todo = []
+  // problems first: a platform that failed
+  for (const it of [L, ...pub.shorts]) {
+    const label = it === L ? 'Long video' : `Short ${it.n}`
+    const errs = it.errors?.length
+      ? it.errors
+      : Object.entries(it.platformStatus || {})
+          .filter(([, st]) => /fail/.test(String(st)))
+          .map(([pf, st]) => `${pf}: ${st}`)
+    for (const e of errs) {
+      const [pf, ...rest] = e.split(': ')
+      const why = rest.join(': ').replace(/^failed(: )?/, '')
+      const where =
+        it === L && pf === 'youtube'
+          ? 'YouTube'
+          : pf === 'youtube'
+            ? 'YouTube Shorts'
+            : PLATFORM_NAME[pf] || pf
+      todo.push(
+        `**${label}** failed on ${where}${why ? ` (${why})` : ''}: fix it, then retry it in Zernio (or \`zernio.mjs cancel\` and plan again)`
+      )
+    }
+  }
+  // the long video, in YouTube Studio
+  if (!L.postId && !L.manual)
+    todo.push(
+      `**Long video** isn't scheduled yet: show the plan, then \`zernio.mjs long ${$W} --confirm\` (§8b)`
+    )
+  if (L.postId) {
+    const at =
+      L.mode === 'now'
+        ? 'is live'
+        : `goes ${L.visibility} at ${human(L.date, L.time, pub.timezone)}`
+    todo.push(
+      `**Long video** · Studio › Content: title, description, tags and thumbnail match \`youtube.json\`, and it ${at}`
+    )
+    if (aiDisclosure(W, yt))
+      todo.push('**Long video** · Studio › Details: "Altered or synthetic content" says Yes')
+    if (yt.pinnedComment)
+      todo.push(
+        L.firstComment
+          ? `**Long video** · pin the first comment (Zernio posts it, it can't pin it): "${clip(yt.pinnedComment, 70)}"`
+          : `**Long video** · post and pin the comment: "${clip(yt.pinnedComment, 70)}"`
+      )
+    if (!L.subtitles)
+      todo.push(`**Long video** · Studio › Subtitles: upload \`${yt.captions || 'out/video.srt'}\``)
+    todo.push("**Long video** · Studio › Editor › End screen: add it (Zernio can't)")
+    const thumbs = yt.thumbnails || []
+    if (thumbs.length > 1)
+      todo.push(
+        `**Long video** · Studio › Test & compare: add the thumbnails (${thumbs.map((t) => basename(t, '.png').replace('thumb-', '')).join(' / ')}); Zernio set only ${L.thumbnail || thumbs[0]}`
+      )
+  }
+  // the Shorts
+  const unscheduled = shorts.filter(({ s }) => !s.postId && Object.keys(s.accounts || {}).length)
+  if (unscheduled.length)
+    todo.push(
+      `**${unscheduled.map((x) => x.name).join(', ')}** not scheduled yet: \`zernio.mjs plan ${$W}\`, show it, then \`zernio.mjs shorts ${$W} --confirm\` (§9b)`
+    )
+  for (const { s, sy, name } of shorts) {
+    if (!s.postId) continue
+    const A = s.accounts || {}
+    if (A.youtube) {
+      todo.push(
+        `**${name}** · Studio › the Short › Related video: the long video${longUrl ? ` (${longUrl})` : ''} (no API sets it)`
+      )
+      if (!s.linked)
+        todo.push(
+          `**${name}** · its YouTube description doesn't link the long video yet: run \`zernio.mjs check ${$W}\` once the long video is out`
+        )
+    }
+    const commentOn = ['youtube', 'tiktok'].filter((pf) => A[pf]).map((pf) => PLATFORM_NAME[pf])
+    if (sy.pinnedComment && commentOn.length)
+      todo.push(
+        `**${name}** · post and pin the comment on ${commentOn.join(' and ')}: "${clip(sy.pinnedComment, 70)}"`
+      )
+    const labelled = [
+      A.tiktok && sy.tiktok?.aiLabel === true && 'TikTok\'s "AI-generated content"',
+      A.instagram && sy.instagram?.aiLabel === true && 'Instagram\'s "AI info"'
+    ].filter(Boolean)
+    const on = Object.keys(A).map((pf) => (pf === 'youtube' ? 'YouTube Shorts' : PLATFORM_NAME[pf]))
+    todo.push(
+      `**${name}** · check the cover on ${on.join(' and ')} (the right picture, not a random frame)${labelled.length ? ` and that ${labelled.join(' and ')} label is on` : ''}`
+    )
+  }
+  // the topic bank and the links still to come
+  const pending = [L, ...pub.shorts].filter(
+    (it) => it.postId && it.status !== 'published' && it.status !== 'deleted'
+  )
+  if (pending.length) {
+    const last = pending
+      .filter((it) => it.date)
+      .map((it) => `${it.date} ${it.time}`)
+      .sort()
+      .pop()
+    todo.push(
+      `After ${last ? `${last} (${pub.timezone})` : 'they go out'}: \`zernio.mjs check ${$W}\` for the live links, then the topic bank row`
+    )
+  }
+  const topic = topicValues(pub)
+  if (topic.status)
+    todo.push(
+      `Topic bank row: status \`${topic.status}\`${topic.youtube_url ? `, youtube_url ${topic.youtube_url}` : ''}${topic.related_links ? `, related_links ${topic.related_links}` : ''}`
+    )
+  return { rows, notes, todo }
+}
+/** The summary as Markdown: a padded table (readable raw or rendered) and the checklist. */
+function renderSummary(pub, sum) {
+  const cols = [
+    ['Resource', 'resource'],
+    ['Platform', 'platform'],
+    [`Goes out (${pub.timezone})`, 'when'],
+    ['Status', 'status'],
+    ['Link', 'link']
+  ]
+  const cell = (v) => clip(v, 200).replace(/\|/g, '\\|')
+  const table = sum.rows.map((r) =>
+    cols.map(([, k]) => cell(k === 'status' ? clip(r[k], 45) : r[k]))
+  )
+  const w = cols.map(([h], i) => Math.max(h.length, ...table.map((r) => r[i].length)))
+  const line = (vals) => `| ${vals.map((v, i) => v.padEnd(w[i])).join(' | ')} |`
+  return [
+    `## Publish summary: ${pub.long.title || ''}`,
+    '',
+    `Zernio profile ${pub.profileName || pub.profileId} · updated ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`,
+    '',
+    line(cols.map(([h]) => h)),
+    `|${w.map((n) => '-'.repeat(n + 2)).join('|')}|`,
+    ...table.map(line),
+    ...(sum.notes.length ? ['', ...sum.notes] : []),
+    '',
+    '### Manual checks',
+    '',
+    ...(sum.todo.length ? sum.todo.map((t) => `- [ ] ${t}`) : ['Nothing left to check by hand.']),
+    ''
+  ].join('\n')
+}
+/** Prints the summary and saves it as $W/publish-summary.md. */
+function printSummary(pub) {
+  const md = renderSummary(pub, summarize(pub))
+  writeFileSync(join(W, 'publish-summary.md'), md)
+  console.log('\n' + md)
+}
+
 // =============================================================================================================
 if (cmd === 'status') {
   needKey()
@@ -956,6 +1184,7 @@ if (cmd === 'status') {
   for (const [pf, st] of Object.entries(L.platformStatus || {}))
     if (/fail/.test(String(st))) console.error(`PROBLEM: ${pf}: ${st}`)
   warnings.forEach((w) => console.warn('warning: ' + w))
+  printSummary(pub)
 } else if (cmd === 'shorts') {
   needW()
   needConfirm()
@@ -1027,6 +1256,7 @@ if (cmd === 'status') {
       "The long video's URL isn't known yet: the Shorts' YouTube descriptions get it from `check` once it is."
     )
   warnings.forEach((w) => console.warn('warning: ' + w))
+  if (!DRY) printSummary(pub)
 } else if (cmd === 'check') {
   needW()
   const pub = loadPub()
@@ -1074,26 +1304,30 @@ if (cmd === 'status') {
     errors: it.errors || []
   })
   const rows = [row('long video', pub.long), ...pub.shorts.map((s) => row(`Short ${s.n}`, s))]
-  const live = pub.long.status === 'published' || pub.long.manual
-  const topic = {
-    status: live ? 'published' : pub.long.postId ? 'scheduled' : null,
-    youtube_url: url,
-    related_links: pub.shorts.flatMap((s) => Object.values(s.urls || {})).join(';')
-  }
-  if (JSON_OUT) console.log(JSON.stringify({ rows, topic, warnings }, null, 2))
-  else {
-    for (const r of rows) {
-      console.log(`${r.label.padEnd(11)} ${r.status.padEnd(10)} ${r.when}`)
-      for (const [pf, u] of Object.entries(r.urls)) console.log(`${''.padEnd(12)}${pf}: ${u}`)
-      for (const e of r.errors) console.error(`PROBLEM: ${r.label} ${e}`)
-    }
+  const topic = topicValues(pub)
+  if (JSON_OUT) {
+    const summary = summarize(pub)
+    writeFileSync(join(W, 'publish-summary.md'), renderSummary(pub, summary))
+    console.log(JSON.stringify({ rows, topic, summary, warnings }, null, 2))
+  } else {
+    for (const r of rows) for (const e of r.errors) console.error(`PROBLEM: ${r.label} ${e}`)
+    printSummary(pub)
     if (topic.status)
       console.log(
-        `\ntopic bank: status ${topic.status}${url ? ` · youtube_url ${url}` : ''}${topic.related_links ? ` · related_links ${topic.related_links}` : ''}`
+        `topic bank: status ${topic.status}${url ? ` · youtube_url ${url}` : ''}${topic.related_links ? ` · related_links ${topic.related_links}` : ''}`
       )
     warnings.forEach((w) => console.warn('warning: ' + w))
   }
   if (rows.some((r) => r.errors.length)) process.exit(2)
+} else if (cmd === 'summary') {
+  needW()
+  const pub = loadPub()
+  if (!pub) stop('no publish.json here: nothing was planned with Zernio')
+  const summary = summarize(pub)
+  if (JSON_OUT) {
+    writeFileSync(join(W, 'publish-summary.md'), renderSummary(pub, summary))
+    console.log(JSON.stringify({ ...summary, topic: topicValues(pub) }, null, 2))
+  } else printSummary(pub)
 } else if (cmd === 'cancel') {
   needW()
   needConfirm()
@@ -1127,7 +1361,7 @@ if (cmd === 'status') {
 } else {
   console.error(
     'usage: zernio.mjs status | plan <$W> (--at "YYYY-MM-DD HH:mm" | --queue | --now) | long <$W> --confirm |\n' +
-      '       shorts <$W> --confirm [--after <url>] | check <$W> | cancel <$W> --confirm  (header comment: every flag)'
+      '       shorts <$W> --confirm [--after <url>] | check <$W> | summary <$W> | cancel <$W> --confirm  (header comment: every flag)'
   )
   process.exit(1)
 }

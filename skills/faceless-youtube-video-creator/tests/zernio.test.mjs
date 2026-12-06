@@ -1,0 +1,225 @@
+// scripts/zernio.mjs: the publish summary printed after an upload (a table of every resource with its link, then
+// the manual checks). `summary` reads publish.json only; `check` runs against a stubbed fetch
+// (tests/fixtures/fetch-stub.mjs), so nothing reaches Zernio.
+import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, test } from 'node:test'
+import { read, run, tmpProject } from './helpers.mjs'
+
+const LONG_URL = 'https://www.youtube.com/watch?v=long123'
+
+/** A video folder after `long` and `shorts`: the long video scheduled, two Shorts, one TikTok post failed. */
+function published() {
+  return {
+    'faceless-youtube.config.json': {},
+    'video/style.json': { voice: 'af_heart', format: 'faceless' },
+    'video/youtube.json': {
+      title: 'How LLMs read | a prompt',
+      description: 'd',
+      pinnedComment: 'Which tip will you try first?',
+      thumbnails: ['thumbs/thumb-A.png', 'thumbs/thumb-B.png'],
+      containsSyntheticMedia: true
+    },
+    'video/shorts/1-tokens/youtube.json': {
+      title: 'Tokens are not words',
+      pinnedComment: 'Did you know this?',
+      tiktok: { caption: 'c', aiLabel: true }
+    },
+    'video/shorts/2-context/youtube.json': { title: 'The context window, fast' },
+    'video/publish.json': {
+      version: 1,
+      via: 'zernio',
+      profileId: 'p1',
+      profileName: 'My channel',
+      timezone: 'Europe/Madrid',
+      long: {
+        folder: '.',
+        mode: 'at',
+        date: '2030-01-10',
+        time: '18:00',
+        tz: 'Europe/Madrid',
+        visibility: 'public',
+        title: 'How LLMs read | a prompt',
+        thumbnail: 'thumbs/thumb-A.png',
+        subtitles: null,
+        firstComment: true,
+        accounts: { youtube: 'yt1' },
+        postId: 'post-long',
+        status: 'scheduled',
+        platformStatus: { youtube: 'pending' },
+        urls: { youtube: LONG_URL }
+      },
+      shorts: [
+        {
+          n: 1,
+          folder: 'shorts/1-tokens',
+          title: 'Tokens are not words',
+          offset: '+2d',
+          days: 2,
+          date: '2030-01-12',
+          time: '18:00',
+          accounts: { youtube: 'yt1', tiktok: 'tt1' },
+          skipped: ['instagram: not connected'],
+          postId: 'post-s1',
+          status: 'partial',
+          platformStatus: { youtube: 'pending', tiktok: 'failed: video too short' },
+          urls: {},
+          linked: true
+        },
+        {
+          n: 2,
+          folder: 'shorts/2-context',
+          title: 'The context window, fast',
+          offset: '+4d',
+          days: 4,
+          accounts: { youtube: 'yt1' },
+          skipped: ['tiktok: no tiktok.caption in youtube.json', 'instagram: not connected'],
+          postId: null
+        }
+      ],
+      uploads: {}
+    }
+  }
+}
+
+describe('zernio.mjs summary', () => {
+  test('a table row per resource and platform, with when, status and link', (t) => {
+    const dir = tmpProject(published(), t)
+    const r = run('zernio.mjs', ['summary', 'video'], { cwd: dir })
+    assert.equal(r.code, 0, r.stderr)
+    const rows = r.stdout
+      .split('\n')
+      .filter((l) => l.startsWith('| ') && !l.startsWith('| Resource'))
+    assert.equal(rows.length, 5, r.stdout)
+    assert.match(
+      rows[0],
+      /Long video: How LLMs read \\\| a prompt +\| YouTube +\| 2030-01-10 18:00 +\| scheduled +\| https:\/\/www\.youtube\.com\/watch\?v=long123/
+    )
+    assert.match(
+      rows[1],
+      /Short 1: Tokens are not words +\| YouTube Shorts +\| 2030-01-12 18:00 +\| partial +\| —/
+    )
+    assert.match(rows[2], /Short 1: .* \| TikTok +\| .* \| failed: video too short/)
+    assert.match(
+      rows[3],
+      /Short 2: .* \| YouTube Shorts +\| \+4d after the long video \| not scheduled yet/
+    )
+    assert.match(
+      rows[4],
+      /Short 2: .* \| TikTok +\| — +\| skipped: no tiktok\.caption in youtube\.json/
+    )
+    assert.match(r.stdout, /Not connected in Zernio, so not posted there: Instagram Reels\./)
+    // every row has the same width: the table reads well raw too
+    assert.equal(new Set(rows.map((l) => l.length)).size, 1)
+  })
+
+  test('the manual checks: problems first, then Studio, the Shorts and the topic bank', (t) => {
+    const dir = tmpProject(published(), t)
+    const r = run('zernio.mjs', ['summary', 'video'], { cwd: dir })
+    const todo = r.stdout
+      .split('### Manual checks')[1]
+      .split('\n')
+      .filter((l) => l.startsWith('- [ ] '))
+    assert.match(todo[0], /\*\*Short 1\*\* failed on TikTok \(video too short\)/)
+    const all = todo.join('\n')
+    assert.match(all, /pin the first comment .*"Which tip will you try first\?"/)
+    assert.match(all, /Studio › Subtitles: upload `out\/video\.srt`/)
+    assert.match(all, /End screen/)
+    assert.match(all, /Test & compare: add the thumbnails \(A \/ B\)/)
+    assert.match(all, /"Altered or synthetic content" says Yes/)
+    assert.match(all, /\*\*Short 2\*\* not scheduled yet: `zernio\.mjs plan video`/)
+    assert.match(
+      all,
+      /\*\*Short 1\*\* · Studio › the Short › Related video: the long video \(https:/
+    )
+    assert.match(
+      all,
+      /\*\*Short 1\*\* · post and pin the comment on YouTube and TikTok: "Did you know this\?"/
+    )
+    assert.match(all, /and that TikTok.s "AI-generated content" label is on/)
+    assert.match(all, /After 2030-01-12 18:00 \(Europe\/Madrid\): `zernio\.mjs check video`/)
+    assert.match(todo.at(-1), /Topic bank row: status `scheduled`, youtube_url https:/)
+  })
+
+  test('saved as publish-summary.md; --json gives rows, notes, todo and the topic values', (t) => {
+    const dir = tmpProject(published(), t)
+    const r = run('zernio.mjs', ['summary', 'video', '--json'], { cwd: dir })
+    assert.equal(r.code, 0, r.stderr)
+    const j = r.json()
+    assert.equal(j.rows.length, 5)
+    assert.equal(j.rows[0].link, LONG_URL)
+    assert.ok(j.todo.length > 5)
+    assert.equal(j.topic.status, 'scheduled')
+    assert.match(read(dir, 'video/publish-summary.md'), /## Publish summary: How LLMs read/)
+  })
+
+  test('works without a key and calls nobody', (t) => {
+    const dir = tmpProject(published(), t)
+    const log = join(dir, 'fetch.log')
+    writeFileSync(log, '')
+    const r = run('zernio.mjs', ['summary', 'video'], {
+      cwd: dir,
+      stub: true,
+      env: { FETCH_LOG: log }
+    })
+    assert.equal(r.code, 0, r.stderr)
+    assert.equal(readFileSync(log, 'utf8'), '')
+  })
+
+  test('no publish.json: says nothing was planned (exit 2)', (t) => {
+    const dir = tmpProject({ 'video/youtube.json': {} }, t)
+    const r = run('zernio.mjs', ['summary', 'video'], { cwd: dir })
+    assert.equal(r.code, 2)
+    assert.match(r.stderr, /PROBLEM: no publish\.json/)
+  })
+})
+
+describe('zernio.mjs check', () => {
+  test('refreshes the posts, then prints the summary with the live links', (t) => {
+    const files = published()
+    files['video/publish.json'].shorts.pop()
+    const dir = tmpProject(files, t)
+    const post = (id, platforms) => ({ post: { _id: id, status: 'published', platforms } })
+    const rules = [
+      [
+        '/posts/post-long',
+        200,
+        post('post-long', [{ platform: 'youtube', status: 'published', platformPostUrl: LONG_URL }])
+      ],
+      [
+        '/posts/post-s1',
+        200,
+        post('post-s1', [
+          {
+            platform: 'youtube',
+            status: 'published',
+            platformPostUrl: 'https://youtube.com/shorts/s1'
+          },
+          {
+            platform: 'tiktok',
+            status: 'published',
+            platformPostUrl: 'https://www.tiktok.com/@me/video/1'
+          }
+        ])
+      ]
+    ]
+    const r = run('zernio.mjs', ['check', 'video'], {
+      cwd: dir,
+      stub: true,
+      env: { ZERNIO_API_KEY: 'test-key', FETCH_STUB: JSON.stringify(rules) }
+    })
+    assert.equal(r.code, 0, r.stderr)
+    assert.match(
+      r.stdout,
+      /\| YouTube Shorts +\| 2030-01-12 18:00 +\| published +\| https:\/\/youtube\.com\/shorts\/s1/
+    )
+    assert.match(
+      r.stdout,
+      /\| TikTok +\| .* \| published +\| https:\/\/www\.tiktok\.com\/@me\/video\/1/
+    )
+    assert.doesNotMatch(r.stdout, /failed/)
+    assert.match(r.stdout, /Topic bank row: status `published`/)
+    assert.match(r.stdout, /topic bank: status published · youtube_url https:/)
+  })
+})

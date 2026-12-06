@@ -21,6 +21,7 @@ Cost: Zernio bills per connected account, not per post. The first accounts are f
 §8b  plan $W --at "…" ──▶ show it, ask ──▶ long $W --confirm      (long video scheduled, URL when Zernio uploads it)
 §9b  plan $W (again, Shorts made) ──▶ show, ask ──▶ shorts $W --confirm   (each at the long video's time + offset)
 later  check $W  (statuses, URLs; links the long video from the Shorts; topic bank values)
+any time  summary $W  (the publish summary again, from publish.json, no Zernio call)
 ```
 
 - **When:** `--at "YYYY-MM-DD HH:mm"` in the profile's timezone (or `--tz`), `--queue` (the next free slot) or `--now`. Public by default; Zernio uploads a scheduled video early, as private, and YouTube releases it at that time.
@@ -28,6 +29,15 @@ later  check $W  (statuses, URLs; links the long video from the Shorts; topic ba
 - **The long video's link in the Shorts:** a Short's `youtube.json` keeps its placeholder (`"longVideo": "[URL of the long video]"`, the same text in the description) until the URL exists. `shorts` writes the URL in when it already exists (Zernio has uploaded the long video). Otherwise the Short goes out without that line, and `check` adds the link to its YouTube description once both are up.
 - **Subtitles (optional, `uploadSubtitles`, off by default):** each video's subtitle file (`youtube.json` › `captions`: `out/video.srt`, a Short's `out/short.srt`) is uploaded and attached as `mediaItems[0].subtitles: [{url, language}]`, in `youtube.json`'s `language`. YouTube gets the track; TikTok and Instagram ignore it (Zernio warns, and the Shorts have their captions burned in anyway). `--subtitles` / `--no-subtitles` override the setting for one `plan`. Zernio rejects a file over 1 MB or with no timed cues (`INVALID_SUBTITLES`); `plan` checks both first. If YouTube refuses the track at publish time, the video still goes out, without it.
 - **Safe to re-run:** `publish.json` keeps every post id. A post already with Zernio is never created twice. `plan` after the long video is scheduled re-plans only the Shorts. `cancel` deletes posts that haven't gone out yet.
+
+## The publish summary
+
+`long`, `shorts` and `check` end with it, `summary $W` prints it again (offline, from `publish.json`), and each run saves it as `$W/publish-summary.md`. `--json` gives the same as `rows`, `notes` and `todo`.
+
+- **The table:** one row per resource and platform: the long video on YouTube, then each Short on YouTube Shorts, TikTok and Instagram Reels. Each row has when it goes out (in the profile's timezone; a Short not scheduled yet shows its offset), its status (`scheduled`, `published`, `failed: <Zernio's reason>`, `skipped: <why>`, `not scheduled yet`) and its link (once the platform has one; `check` fills them in). Platforms not connected in Zernio are named once under the table instead of on every Short.
+- **Manual checks:** a checklist, problems first (a platform that failed, a video not scheduled yet), then what Zernio can't do for the long video (Studio check of the title, thumbnail and go-live time, the AI disclosure, pinning the first comment, subtitles when `uploadSubtitles` is off, the end screen, Test & compare), then for each Short (Related video, the long video's link in its description, the comment to post and pin, the cover and AI label on each platform), then when to run `check` and the topic bank values.
+
+The agent shows both as they are. Padded columns keep the table readable in a terminal too.
 
 ## What each field becomes
 
