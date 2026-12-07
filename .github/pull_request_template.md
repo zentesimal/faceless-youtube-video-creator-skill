@@ -1,3 +1,5 @@
+<!-- Adding your channel to "Channels made with it"? Your row in README.md is all we need (see "Get your channel listed"). Replace this template with the link to a video that carries the credit line. -->
+
 **What this changes and why:**
 
 **How I tested it:**

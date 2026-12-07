@@ -274,13 +274,31 @@ Ideas we're considering for upcoming versions. Want one sooner, or have another?
 | Pillars as a warning                         | An off-pillar topic gets a warning instead of a stop                                                                                                                                                                                                                                                                                                                                                                 | 🤔 Considering      |
 | Optional channel asks                        | Turn off subscribe asks and channel reminders for course lessons, onboarding, training or client videos                                                                                                                                                                                                                                                                                                              | 🤔 Considering      |
 
+## Channels made with it
+
+Channels that make their videos with this skill and keep [the credit line](#built-by-zentesimal) in their descriptions. Every channel here was checked by us: its published videos link back to this repo. It's our thank-you, and a free way for people who find the skill to find your channel too.
+
+| Channel                     | Language | What it's about | A video with the credit |
+| --------------------------- | -------- | --------------- | ----------------------- |
+| _Yours could be the first._ |          |                 |                         |
+
+### Get your channel listed
+
+1. Keep the credit line on (`"credit": true`, the default when you said yes at setup) and publish at least one long video with it in the description.
+2. Ask us, either way:
+   - **By email** to [hello@zentesimal.com](mailto:hello@zentesimal.com) with your channel's link, its language, one line on what it's about, and the link to a video that carries the credit.
+   - **By pull request**: add your row to the table above (alphabetical by channel name), with the same four things. Only the row; the PR checklist doesn't apply.
+3. We watch the video, check the link is in its description, and add or merge your row, usually within a week.
+
+The small print: the channel must be public, and its videos must be its own work. We don't list spam, re-uploads, or videos that mislead or harm people, and we may say no. If the credit line is later removed from your videos, we take the row out; ask again whenever it's back.
+
 ## Built by Zentesimal
 
 [Zentesimal](https://zentesimal.com/?utm_source=github&utm_medium=oss&utm_campaign=faceless-youtube-video-creator-skill) builds AI agents that answer and resolve customer support tickets. We made this skill to run our own YouTube channel, and we open-sourced it because making a good explainer video shouldn't need a studio.
 
 What in this repo points back to us, and how to turn it off:
 
-- **The credit line** at the end of each long video's description, a single link to this repo. The first-run setup asks you once whether to add it (it's a favour: the skill is free, and that line is how other creators find it); it never asks again. Change your answer any time with `"credit": true` or `false` in the config.
+- **The credit line** at the end of each long video's description, a single link to this repo. The first-run setup asks you once whether to add it (it's a favour: the skill is free, and that line is how other creators find it); it never asks again. Change your answer any time with `"credit": true` or `false` in the config. Keep it, and you can ask to have your channel listed in [Channels made with it](#channels-made-with-it).
 - **The ghost** is our mascot: the default character in scenes (set `look.mascot` to `person` or `robot`) and on thumbnails (set `"mascot": "none"` in a thumbnail spec, or use your own `photo`). A generated thumbnail with `"character": "mascot"` draws your mascot from `channel/mascot.png` when you add one, so your own character can stand in for your face.
 - **Topics from your customers**: if you use Zentesimal, set `"integrations": { "zentesimal": true }` and connect the Zentesimal MCP connector. The skill then pulls the questions your customers actually ask (Voice of Customer, Internal Q&A) as video topics, and drafts your channel setup from your company knowledge. Off by default; everything else works without it.
 - [`examples/zentesimal.config.json`](examples/zentesimal.config.json) is the config we use for our channel.

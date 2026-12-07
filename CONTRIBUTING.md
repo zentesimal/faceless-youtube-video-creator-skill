@@ -34,3 +34,7 @@ The tests live in `skills/faceless-youtube-video-creator/tests/` and use Node's 
 - Keep the skill generic: anything specific to one channel goes in the config, a preset or a `channel.md`, not in the code.
 - No new network calls without saying why in the README's Requirements, and nothing that phones home.
 - New fonts or assets need their licence file next to them and a row in `THIRD_PARTY.md`.
+
+## Get your channel listed
+
+Made videos with the skill and kept the credit line in their descriptions? You can have your channel listed in the README's [Channels made with it](README.md#channels-made-with-it): email [hello@zentesimal.com](mailto:hello@zentesimal.com) or open a pull request that adds your row to the table (the rules are in [Get your channel listed](README.md#get-your-channel-listed)). A listing PR is just the row: no tests or checklist needed.
