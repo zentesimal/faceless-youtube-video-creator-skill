@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.15.0 (2026-12-08)
+
+A channel review: which of your own videos and Shorts beat your channel's median, what they were made with, how they compare with your niche, published ranges, your ICPs and keywords, and what to change. It runs when you ask ("what's working on my channel?"), works with whatever is connected, and changes nothing without your yes.
+
+- **Channel review** (SKILL.md §11, `references/champions-playbook.md`): sources → your numbers → join to the settings → champions and laggards → compare → `report.md` → one question for the changes and ideas you want. Each review is a dated folder, `videos/.champions/<date>/`.
+- **Your numbers from Zernio** (`scripts/champions.mjs fetch`, same `ZERNIO_API_KEY` as scheduling):
+  - Every post of the profile on YouTube, TikTok and Instagram, including the ones not posted through Zernio (API v2 post metrics).
+  - Each YouTube video's first 30 days: views, average view %, subscribers gained (v1 daily views, until v2 has an equivalent).
+  - It needs Zernio's analytics: included in usage-based plans, an add-on on older ones. A 402 says so, and a daily-views error keeps the post metrics.
+- **Other sources, same rows after** (`champions.mjs import`):
+  - the Zernio MCP's saved answer (`--kind zernio`)
+  - a YouTube connector's listing of your channel, such as Manifold (`--kind manifold`)
+  - your uploads through the free YouTube API (`trends.mjs fetch --channels @you --no-keywords`, then `--kind trends`)
+  - a YouTube Studio export (`--kind studio`), the only source of impressions and click-through rate
+- **Champions and laggards** (`champions.mjs score` → `sheet.md`):
+  - Each platform and format is ranked against your own median, on 30-day views when every video has them, otherwise on views a day.
+  - Champion: ≥ 1.5× the median and in the top quarter. Laggard: ≤ 0.67×.
+  - Fewer than 6 videos in a group is an "early read": notes per video, no conclusions about settings.
+- **Joined to how each video was made** (`champions.mjs join`): links each video to its folder through `publish.json` or the topic sheet, then reads:
+  - the settings (`style.json`)
+  - the title's shape (`youtube.json`: number, curiosity gap, only the topic)
+  - the thumbnail angles and the Test & compare winner
+  - the real length and slides a minute
+
+  The sheet lists what 2+ champions share, against the laggards, as a correlation to test.
+
+- **Compared with the niche, ranges, ICPs and keywords**:
+  - The niche: a trend scan at most 7 days old is reused for free; otherwise a connector's listing of the watched channels.
+  - Published ranges: each cited with its source and date, never from memory.
+  - ICP fit: champions that fit no ICP or pillar get an "audience drift" warning.
+  - Keyword demand and gaps: with a keyword tool such as Manifold, after a cost estimate and under the config's `review.maxCredits`.
+- **Proposals where they belong**: settings into a `champion` profile or the config's `video` defaults; the look into `look`; hooks into `script`; titles, thumbnails and Shorts into the playbooks. Ideas go into the topic sheet through `trends.mjs ideas --dir <review>`, with each champion's × in `notes`. One change at a time, each naming the video that will test it.
+- **The topic sheet's 30-day columns** (`champions.mjs fill`, `--dry-run` first): `views_30d`, `avg_view_pct_30d` and `subs_gained_30d` from Zernio, and `ctr_30d` from a Studio export. Only values a source gave, never over a filled cell (`--overwrite` when asked); CRLF sheets keep CRLF.
+- Config: an optional `review` block (`minAgeDays` 7, `windowDays` 365, `maxDaily` 50, `maxCredits` 25). `trends.mjs fetch --no-keywords` lists only channels.
+- Follow-up: `zernio.mjs` scheduling still uses Zernio's API v1, supported until 2027-03-07.
+- Tests:
+  - `tests/champions.test.mjs`: import, join, score (champions, laggards, the early read, young videos, Shorts apart), merging sources, the Studio export, `fill` (dry run, never over a filled cell, `--overwrite`, CRLF), and `fetch` through a stubbed Zernio (first 30 days, a 402 on post metrics and on daily views, no key, the dry run)
+  - the channel review's ideas in `trends.mjs ideas`
+  - `--no-keywords` in `tests/trends.test.mjs`
+- README: the channel review in What you get, What it does, the flow diagram (the 30-day results edge is now real), Requirements and the Roadmap.
+
 ## 0.14.0 (2026-12-08)
 
 Titles that sell the payoff, TikTok captions written like the niche's best posts, posts kept apart on each network, and four new looks you can try in seconds. Built on a study of what works on TikTok and YouTube right now (December 2026, top posts and fast-growing faceless channels; no channel copied).

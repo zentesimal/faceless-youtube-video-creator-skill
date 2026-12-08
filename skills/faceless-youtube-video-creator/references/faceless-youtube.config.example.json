@@ -73,6 +73,12 @@
       "instagram": { "minGap": "20h", "maxPerDay": 1 }
     }
   },
+  "review": {
+    "minAgeDays": 7,
+    "windowDays": 365,
+    "maxDaily": 50,
+    "maxCredits": 25
+  },
   "credit": true,
   "integrations": {
     "zentesimal": false

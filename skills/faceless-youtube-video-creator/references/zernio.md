@@ -102,6 +102,22 @@ A platform is skipped (and `plan` says why) when its account isn't connected, th
 - Pin the first comment (the comment's ⋮ › Pin).
 - Set each Short's Related video to the long video. No API sets it.
 
+## Analytics (channel review, SKILL.md §11)
+
+`champions.mjs fetch` reads your numbers with the same key. Nothing is posted or changed.
+
+- **Post metrics:** API v2, `GET https://api.zernio.com/v2/metrics/posts`. It reads every post of the profile on YouTube, TikTok and Instagram over `review.windowDays` (365; Zernio allows 366). That includes posts that didn't go through Zernio (`postId` is null for those). It returns views, likes, comments, shares, saves, engagement rate and, where the platform gives it, average watch time and completion rate.
+- **A YouTube video's first 30 days:** API v1, `GET /analytics/youtube/daily-views` (`videoId`, `accountId`, at most 90 days at a time). It returns views, average view %, and subscribers gained and lost per day. It is read for up to `review.maxDaily` (50) videos at least 33 days old, because YouTube's numbers arrive about 3 days late. `fetch` sums those days into the topic sheet's `views_30d`, `avg_view_pct_30d` and `subs_gained_30d`.
+- **Not available from Zernio:** impressions click-through rate (the YouTube Analytics API doesn't expose it), and subscribers per video beyond the daily rows. For CTR, use a YouTube Studio export: `champions.mjs import <file> --kind studio`.
+- **Plan:** analytics are included in Zernio's usage-based plans; older plans need the Analytics add-on (otherwise HTTP 402). Follower counts need analytics too. Reads cost no credits; rate limits apply: per team, and 120 calls an hour per account on account-level routes.
+- **Errors in `fetch`:**
+  - A 402 or 403 on post metrics stops with the reason.
+  - On daily views:
+    - a 402, or a 412 (Zernio lacks YouTube Analytics permission: reconnect the YouTube account in Zernio), keeps the post metrics and leaves the 30-day columns empty
+    - a 429 does the same; it also happens when the shared YouTube quota ran out
+- **API versions:** Zernio's v1 is supported until 2027-03-07. Post metrics already use v2; daily views stay on v1 until v2 documents an equivalent.
+- **The Zernio MCP** (connected in the session) can read the same post metrics: save its answer as JSON and `champions.mjs import <file> --kind zernio`.
+
 ## Errors
 
 `PROBLEM:` lines say what to do. The common ones:

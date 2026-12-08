@@ -36,7 +36,12 @@ description: >-
   (Shorts and long, from a watchlist of keywords and channels: outliers against their own
   channel, what's new or accelerating since the last scan), reads the top ones, adds the
   ideas you pick to your topic sheet and proposes playbook changes (hooks, titles,
-  thumbnails, Shorts, pace) to apply when you approve them. First
+  thumbnails, Shorts, pace) to apply when you approve them. On demand, reviews your own
+  channel: with Zernio (or a YouTube connector, key or Studio export) finds your champions (the
+  videos and Shorts that beat your own median), joins each to the settings it was made with,
+  compares them with your niche (a connector such as Manifold), published benchmark ranges, your
+  ICPs and target keywords, fills the topic sheet's 30-day columns and proposes changes to
+  content, settings, imagery and packaging to apply when you approve them. First
   run asks a few questions (channel, topic area, look) and saves them in
   faceless-youtube.config.json. Use when someone asks for a YouTube video, a
   faceless or long-form video, a video from a blog post, article, web page, doc, PDF or transcript, a video script, video ideas from a CSV or
@@ -93,6 +98,7 @@ Read before writing:
 - [`references/video-ideas.example.csv`](references/video-ideas.example.csv): 12 example video ideas laid out in the script structure, with titles and thumbnail angles; a model for the brief.
 - [`references/thumbnail-playbook.md`](references/thumbnail-playbook.md): the messaging angles (explain, desire, fear, curiosity…), how A and B differ, readability rules, the spec.
 - [`references/trends-playbook.md`](references/trends-playbook.md) (for a trend scan, §10): what counts as viral, how to read a viral video, patterns into playbook proposals, videos into ideas.
+- [`references/champions-playbook.md`](references/champions-playbook.md) (for a channel review, §11): what makes a champion, the comparisons, benchmark ranges, where each proposal goes.
 
 ## Workflow
 
@@ -117,6 +123,8 @@ Read before writing:
 ```
 
 A trend scan (§10) is its own run, on demand: watchlist → fetch or import → score → diff → deep read → report → the user picks ideas (→ topic sheet) and playbook changes (→ applied).
+
+A channel review (§11) is its own run too, on demand: sources → fetch or import your numbers → join to the settings → score (champions, laggards) → compare (your laggards, the niche, benchmark ranges, ICPs and keywords) → report → the user picks changes (→ config, profiles, playbooks) and ideas (→ topic sheet); the 30-day columns are filled.
 
 ### 0. First run: setup
 
@@ -815,11 +823,34 @@ What is viral in the niche right now, why, and what to take from it: Shorts and 
 
 Never copy a creator's lines, titles or thumbnails into a script, a row or a playbook: take the move, not the content.
 
+### 11. Channel review (on demand)
+
+What works on **your** channel, why, and what to change: your videos and Shorts ranked against your own median, the champions joined to the settings they were made with, then compared with your laggards, your niche, published benchmark ranges, your ICPs and your target keywords. It runs when asked ("what's working on my channel", "analyse my best videos", "review my channel", "why did this one do well"), not on a schedule; each run is a dated folder. Read [`references/champions-playbook.md`](references/champions-playbook.md) first. `$C` = `<workspace>/.champions/<YYYY-MM-DD>/`. Scripts: `node ${CLAUDE_SKILL_DIR}/scripts/champions.mjs <command>` (below: `champions.mjs`).
+
+1. **Sources.** `champions.mjs sources` says what the project has (the Zernio and YouTube keys, the video folders, the topic sheet, the latest trend scan and its age); the session's tools say which connectors are there (Zernio, and a marketing-data one such as Manifold). Use what is there, in this order, and say in the report what was skipped and what would unlock it:
+   - **Your numbers.** `ZERNIO_API_KEY`: `champions.mjs fetch --dry-run`, then `fetch` (every post of the profile on YouTube, TikTok and Instagram, also the ones not posted through Zernio, and each YouTube video's first 30 days). A Zernio connector instead: its post metrics for the profile over the last year, saved to `$C/in/zernio.json`, then `import $C/in/zernio.json --kind zernio`. Neither: `YOUTUBE_API_KEY` (`trends.mjs fetch --channels @<your handle> --no-keywords --since 365 --dir $C/yt`, then `champions.mjs import $C/yt/raw/api-channel-*.json --kind trends`; your latest uploads' public views, likes and comments only), or a YouTube connector's listing of your own channel (Manifold `youtube_get_videos`, `sort: "latest"`; saved, then `--kind manifold`). Nothing: say what would unlock it and stop.
+   - **Impressions and click-through rate**: no API gives them. Offer once: "export YouTube Studio › Analytics › Advanced mode (Content, the range you want) › Export › CSV" → `import <file> --kind studio`. Without it, CTR stays empty.
+   - **The niche.** A trend scan (§10) at most 7 days old: reuse it for free (`trends.mjs latest`). Older or none: with a YouTube connector, list the watchlist channels' latest uploads (their medians per format) the way §10 step 2 does, or run §10 if the user wants the whole scan. Without either, only the benchmark ranges (playbook).
+   - **ICPs and keywords**: the config's `identity` (`audience`, `pillars`), the topic sheet's `main_keyword` and volumes, an ICP CSV if the user has one (§2). With a keyword tool (Manifold `seo_get_keyword_metrics` and the like): the champions' and laggards' main keywords plus the 5–10 keywords the ideas would target, in one call.
+   - **Paid calls** (any connector that bills): estimate first (`dry_run`) and tell the user the total in one line; pass the cap (`max_credits`) from the config's `review.maxCredits` (default 25); with `checkpoints` autonomy, ask before spending. Never required: a review without them says what they would add.
+2. **Join.** `champions.mjs join` links each video to the folder it was made in (`publish.json` URLs, then the topic sheet's `youtube_url` and `video_folder`) and reads its settings (`style.json`), title (`youtube.json`), thumbnail angles and the Test & compare winner (`thumbs/spec.json`, `thumbnail_winner`) and real length and slides a minute (`out/timeline.json`). Videos made elsewhere keep their numbers, without settings.
+3. **Score.** `champions.mjs score` → `$C/sheet.md` (per platform and format: every video with its outlier ×, ★ champions, ▽ laggards, average view %, engagement and what it was made with; then what 2+ champions share, against the laggards) and `scored.json`. Fewer than 6 videos in a format is an **early read**: notes per video, no conclusions about settings, and the report says so.
+4. **Compare and read** (playbook › Reading the comparisons): the top 3–5 champions and the 2–3 worst laggards: their thumbnails (`Read` `thumbs/rounds/…` or `https://i.ytimg.com/vi/<id>/hqdefault.jpg`), the hook (the first 80 words of `script.md`), the title, the length. Then the champions against the laggards, the niche, the benchmark ranges, the ICPs and the keywords.
+5. **Report.** `$C/report.md` in the playbook's order; post a short summary: the 3 champions and what they share, the biggest gap with the niche, the 3 strongest proposals.
+6. **Fill the topic sheet.** `champions.mjs fill --dry-run`, show the cells, then `fill` (`views_30d`, `avg_view_pct_30d`, `subs_gained_30d` from Zernio's first 30 days; `ctr_30d` from a Studio export). It writes only what a source gave and never over a filled cell (`--overwrite` only when the user asks).
+7. **Ask once.** One `AskUserQuestion` with two multiSelect questions: "Which changes should I apply?" (the proposals by number and one line each, recommended first; "Other" takes edits or "none") and "Which ideas go into the topic sheet?" (up to 4; "Other" takes numbers from the report).
+   - Changes go where the playbook's table says: settings into a profile (`champion` by default: write the settings into a `$C/champion/style.json`, then `setup.mjs save champion $C/champion`) or the config's `video` defaults; hook openings and the summary form into the config's `script`; the look and image style into the config's `look`; thumbnail, title, Shorts and pace rules into the playbooks exactly as proposed (they are the user's copy of the skill: a later skill update may overwrite them).
+   - Ideas: `$C/ideas.json` (the trends playbook's format, `evidence` = the champions behind each), `trends.mjs ideas --dir $C --dry-run`, then `trends.mjs ideas --dir $C`.
+   - **Autopilot**: fill the columns, add the top 3 ideas, apply no other change; list the proposals in the final message.
+8. **Final message:** the folder, what was read (sources, cost), the champions, the changes applied (files) and the ones left, the ideas added, and when a new review is worth it (30 days, or 3 more videos in a format).
+
+A correlation is not a cause: a proposal changes one thing at a time, so the next review can tell whether it worked (say which videos will test it). Never copy another creator's lines, titles or thumbnails: take the move, not the content.
+
 ## Keys and `.env`
 
 Every script reads its variables through `scripts/env.mjs`, always in this order: **the real environment** (shell, CI, the agent's settings) wins, then **`<project>/.env`** (the folder holding `faceless-youtube.config.json`, else the working folder). Nothing else is read, so where a value comes from is never a guess; `providers.mjs` prints it (never the value).
 
-- Variables: `OPENAI_API_KEY` (OpenAI voices and generated illustrations), `ELEVENLABS_API_KEY` (ElevenLabs voices), `YOUTUBE_API_KEY` (the trend scan, §10, for free), `ZERNIO_API_KEY` and `ZERNIO_PROFILE_ID` (optional scheduling with Zernio, §8b), `CHROMIUM_PATH` (a browser, only if Playwright finds none). The template with comments is [`references/env.example`](references/env.example).
+- Variables: `OPENAI_API_KEY` (OpenAI voices and generated illustrations), `ELEVENLABS_API_KEY` (ElevenLabs voices), `YOUTUBE_API_KEY` (the trend scan, §10, for free), `ZERNIO_API_KEY` and `ZERNIO_PROFILE_ID` (optional scheduling with Zernio, §8b, and your numbers for a channel review, §11), `CHROMIUM_PATH` (a browser, only if Playwright finds none). The template with comments is [`references/env.example`](references/env.example).
 - Syntax: `NAME=value`, `export NAME=value`, quoted values, `#` comments; the last definition wins.
 - Models: the config's `models.speech` (default `gpt-4o-mini-tts`; a video's `voiceModel` wins) and `models.image`. `providers.mjs --check` asks the provider whether the key can use them (free); `--live` also sends one tiny speech request, the only way to confirm credit before a render. The voice and image scripts give the same advice when a real request fails.
 - **Never** ask for a key in the chat, write one into a file yourself, or print one. The `.env` must be in `.gitignore`.
@@ -845,6 +876,7 @@ Every script reads its variables through `scripts/env.mjs`, always in this order
 - `scripts/trends.mjs`: the trend scan (§10): `watch`, `fetch` (YouTube Data API, `YOUTUBE_API_KEY`), `import` (a YouTube tool's saved JSON), `score` (outliers vs the channel's median or subscribers, views a day → `sheet.md`), `diff` (vs the last scan), `ideas` (`ideas.json` → topic sheet rows), `latest`. Watchlist: `trends.json` in the channel kit (template `references/trends.example.json`).
 - `scripts/csv.mjs`: the topic sheet's CSV read and write (RFC 4180), shared by `topics.mjs` and `trends.mjs`.
 - `references/trends-playbook.md`: what counts as viral, the deep read, patterns into proposals, videos into ideas, `report.md`.
+- `scripts/champions.mjs` + `references/champions-playbook.md`: the channel review (§11): `sources`, `fetch` (Zernio: post metrics and each YouTube video's first 30 days, `ZERNIO_API_KEY`), `import` (`--kind zernio | manifold | trends | studio`), `join` (each video → its folder's settings), `score` (champions and laggards against your own median → `sheet.md`), `fill` (the topic sheet's 30-day columns), `latest`. Limits in the config's `review`.
 - `scripts/source.mjs`: a video from a source (§2c): `fetch` (a URL, `.md`, `.txt`, `.html`, `.srt`, `.vtt`, `.pdf` with `pdftotext`, `.docx` with `pandoc` → `$W/source/source.md`, `meta.json`, `map.json`), `map` (the sections, figures, images, tables and the recommended length, ideas and research).
 - `scripts/outline.mjs`: the outline checkpoint (§3b): `show` (the brief's `## Outline` and what it lacks), `approve` (today's date on its **Approved:** line).
 - `scripts/script-stats.mjs`: structure + length checker, emotion checks (tones), the setup gate and the outline gate (pending outline, ideas or mid hook moved away from it); writes `teleprompter.txt` and `chapters.txt` (estimates).

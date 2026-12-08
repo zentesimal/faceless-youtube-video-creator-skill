@@ -3,11 +3,12 @@
 // the outliers stand out, compared with the last scan, and turned into topic-bank ideas.
 //
 //   node trends.mjs watch  [--lang es]                      # the watchlist (keywords, channels, window, budget)
-//   node trends.mjs fetch  [--dir T] [--keywords "a,b"] [--channels "@x,@y"] [--since 30] [--lang en] [--dry-run]
+//   node trends.mjs fetch  [--dir T] [--keywords "a,b" | --no-keywords] [--channels "@x,@y"] [--since 30] [--lang en] [--dry-run]
 //   node trends.mjs import [--dir T] <file.json>… [--query "…"] [--listing]   # a YouTube tool's saved JSON
 //   node trends.mjs score  [--dir T] [--min-views N] [--top 15]
 //   node trends.mjs diff   [--dir T] [--prev <folder>]
 //   node trends.mjs ideas  [--dir T] [--dry-run] [--file <csv>]               # $T/ideas.json → topic bank rows
+//                                                           (also a channel review's folder, champions.mjs)
 //   node trends.mjs latest                                  # the newest scan folder and its report
 //
 // T (the scan folder) defaults to today's folder in the trends folder (one folder per scan).
@@ -252,7 +253,7 @@ if (cmd === 'fetch') {
       `no YouTube API key: set ${PLACES.keyHint}, or use a connected YouTube tool and \`import\``,
       1
     )
-  const keywords = listFlag('--keywords', w.keywords)
+  const keywords = has('--no-keywords') ? [] : listFlag('--keywords', w.keywords)
   const handles = listFlag('--channels', w.channels)
   if (!keywords.length && !handles.length)
     die('nothing to fetch: no keywords or channels (watchlist or --keywords)')
@@ -755,6 +756,8 @@ if (cmd === 'ideas') {
   if (!existsSync(file)) die(`no topic bank at ${file}`, 1)
   const ideas = readJson(ideasPath)
   if (!Array.isArray(ideas)) die('ideas.json must be an array')
+  // a channel review (champions.mjs, SKILL.md §11) writes the same ideas.json in its own folder: --dir <review>
+  const FROM = basename(dirname(T)) === '.champions' ? 'channel review' : 'trend scan'
   const text = readFileSync(file, 'utf8')
   const { header, rows } = readTable(text)
   const cands = existsSync(join(T, 'candidates.json'))
@@ -821,7 +824,7 @@ if (cmd === 'ideas') {
       id: `yt-${String(next++).padStart(3, '0')}`,
       status: 'idea',
       category_slug: idea.category_slug || (idea.category ? slug(idea.category) : ''),
-      notes: [`trend scan ${basename(T)}${evText ? `: ${evText}` : ''}`, idea.notes]
+      notes: [`${FROM} ${basename(T)}${evText ? `: ${evText}` : ''}`, idea.notes]
         .filter(Boolean)
         .join('. ')
     }

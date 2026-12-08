@@ -77,7 +77,10 @@ export const DEFAULTS = {
   },
   models: { image: 'gpt-image-2.5-sunburst', speech: 'gpt-4o-mini-tts', elevenlabs: 'eleven_v4' },
   credit: true,
-  integrations: { zentesimal: false }
+  integrations: { zentesimal: false },
+  // the channel review (champions.mjs, SKILL.md §11): videos younger than minAgeDays are left out, Zernio is read
+  // windowDays back, the first 30 days are read for up to maxDaily YouTube videos, paid calls stop at maxCredits
+  review: { minAgeDays: 7, windowDays: 365, maxDaily: 50, maxCredits: 25 }
 }
 
 const MIME = {

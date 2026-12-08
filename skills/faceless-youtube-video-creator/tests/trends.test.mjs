@@ -279,6 +279,19 @@ describe('trends.mjs fetch', () => {
     assert.equal(readFileSync(log, 'utf8'), '', 'no request was made')
   })
 
+  test('--no-keywords lists only the channels (a channel review of your own uploads)', (t) => {
+    const dir = tmpProject(
+      { 'faceless-youtube.config.json': {}, 'channel/trends.json': { keywords: ['ai prompts'] } },
+      t
+    )
+    const r = trends(['fetch', '--channels', '@me', '--no-keywords', '--dry-run'], dir, {
+      stub: true
+    })
+    assert.equal(r.code, 0, r.stderr)
+    assert.doesNotMatch(r.stdout, /search\?/)
+    assert.match(r.stdout, /channels\?.*forHandle=%40me/)
+  })
+
   test('without a key or a dry run it says how to get data', (t) => {
     const r = trends(['fetch', '--keywords', 'x'], tmpProject({}, t))
     assert.equal(r.code, 1)
