@@ -26,7 +26,11 @@
 //                       ends mid-sentence is voiced together with the next one (one take, cut by word timing)
 //   `over` / `pin`      cue keys: stickers, chips, cards and meters that pop over the slide at a word, or stay
 //                       on screen across slides (a pinned meter keeps its value and fills when it changes)
-//   "captions"          "auto" (chunks in a Short, none in a long video) · "chunk" · "karaoke" · "off"
+//   "captions"          "auto" (chunks in a Short, none in a long video) · "chunk" · "karaoke" · "pill" · "off"
+//   "steps"             "off" · "auto" (a long video: a stepper pinned at the top, one chip per idea, ticked off)
+//   "sidekick"          "off" · "on" (the look's mascot) · ghost · person · robot: a character in a corner that
+//                       reacts (a cue's `react`, else its line's tone)
+//   `grid` / `versus`   layouts: a wall of cards that pulls a few into focus; an A/B split (`focusAt` = the word)
 //   "sfx"               "off" · "light" (overlays, meters, `word` punches) · "on" (also a whoosh on every cut)
 //   "music"             "off" or a music file the user supplies, looped and ducked under the voice
 //
@@ -46,15 +50,23 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
+  addSidekick,
+  addSteps,
+  captionPage,
   captionStyle,
+  chunkEnds,
   cueProblems,
   findWord,
   musicFile,
+  reactOf,
   resolvePins,
   sfxFile,
   sfxLead,
   sfxLen,
   sfxMode,
+  sidekickOf,
+  stepsMode,
+  wordStates,
   wordTimes
 } from './overlays.mjs'
 import { loadScreen } from './screens.mjs'
@@ -104,8 +116,17 @@ const onlySlides = args.includes('--slides') || preview.size > 0
 // a Short: 1080×1920 (slide.html › vertical), its own sections and checks
 const VERT = args.includes('--vertical') || style.format === 'short'
 const [VW, VH] = VERT ? [1080, 1920] : [1920, 1080]
-// burned-in captions: chunks (2–4 words) or karaoke (word by word); a Short has chunks unless told otherwise
+// burned-in captions: chunks (2–4 words), karaoke or pill (word by word); a Short has chunks unless told otherwise
 const CAPTIONS = captionStyle(style.captions, VERT)
+const WORDCAPS = CAPTIONS === 'karaoke' || CAPTIONS === 'pill'
+// the stepper (a long video's ideas, pinned at the top) and the sidekick (a character reacting in a corner)
+const STEPS = !VERT && stepsMode(style.steps) === 'auto'
+if (VERT && stepsMode(style.steps) === 'auto')
+  console.warn(
+    'note: "steps": "auto" builds the stepper from ideas; a Short pins its own (type "steps")'
+  )
+const SIDEKICK = sidekickOf(style.sidekick, style.mascot)
+let stepsOn = false
 // a long video with captions keeps its slide content above the captions band (slide.html › capband)
 const CAPBAND = !VERT && !!CAPTIONS
 // sound effects and a music bed under the voice (both off unless style.json asks)
@@ -395,9 +416,11 @@ const label = (s) =>
         OUTRO: ''
       }[s.tag] ??
       (s.tag === 'IDEA'
-        ? style.story
-          ? s.title
-          : `${T.idea} ${s.n} ${T.of} ${ideas.length} · ${s.title}`
+        ? stepsOn
+          ? ''
+          : style.story
+            ? s.title
+            : `${T.idea} ${s.n} ${T.of} ${ideas.length} · ${s.title}`
         : s.tag))
 const all = []
 let lastSec = null
@@ -558,7 +581,15 @@ all.forEach((s, i) => {
     s._cont = true
 })
 // pins: what stays on screen across slides (overlays.mjs › resolvePins); chapter cards, subscribe and end show none
-const pinRes = resolvePins(all, (s) => ['chapter', 'subscribe', 'end'].includes(s.layout))
+const noPins = (s) => ['chapter', 'subscribe', 'end'].includes(s.layout)
+// the stepper replaces the "Idea n of N" label it would collide with
+if (STEPS) {
+  const r = addSteps(all)
+  if (r.skip) console.warn('warning: ' + r.skip)
+  else stepsOn = true
+}
+if (SIDEKICK) addSidekick(all, SIDEKICK, noPins)
+const pinRes = resolvePins(all, noPins)
 if (pinRes.problems.length) {
   for (const { i, msg } of pinRes.problems)
     console.error(`PROBLEM: line ${all[i].line ?? '?'}: ${msg}`)
@@ -578,6 +609,8 @@ all.forEach((s, i) => (s._pinList = pinRes.pins[i]))
     }
     ;[].concat(s.over ?? []).forEach((o, j) => check(o?.at, `over[${j}]`))
     ;[].concat(s.pin ?? []).forEach((p, j) => check(p?.at, `pin[${j}]`))
+    check(s.focusAt, 'focusAt')
+    check(reactOf(s)?.at, 'react')
   }
   if (bad.length) {
     bad.forEach((m) => console.error('PROBLEM: ' + m))
@@ -666,7 +699,7 @@ if (!onlySlides) {
     s.takes.map((k) => {
       const d = k.tone ? delivery(k.tone, { scale: EXPRESSIVE, maxPause: MAX_PAUSE }) : null
       // karaoke captions read `**emphasis**` from the script: the voice gets the words without the marks
-      const text = CAPTIONS === 'karaoke' ? k.text.replace(/\*\*/g, '') : k.text
+      const text = WORDCAPS ? k.text.replace(/\*\*/g, '') : k.text
       if (!d) return { id: k.id, text }
       const line = {
         id: k.id,
@@ -798,6 +831,8 @@ const atFor = (s, at) => {
 for (const s of all) {
   s._over = [].concat(s.over ?? []).map((o) => ({ ...o, _at: atFor(s, o.at) }))
   s._pins = (s._pinList || []).map((p) => ({ ...p, _at: p._changed ? atFor(s, p.at) : 0 }))
+  // grid / versus: when the focus pull (or the winner) lands
+  if (s.focusAt != null) s._focusAt = atFor(s, s.focusAt)
 }
 // a slide with something popping in or a pin changing is filmed, even with animations off
 const overMoves = (s) => s._over.length > 0 || s._pins.some((p) => p._changed)
@@ -1030,7 +1065,11 @@ page.on('pageerror', (e) => errors.push(e.message))
 await page.goto(pathToFileURL(pagePath).href)
 if (VERT) await page.evaluate(() => document.documentElement.classList.add('vertical'))
 if (CAPBAND) await page.evaluate(() => document.documentElement.classList.add('capband'))
-await page.evaluate(() => document.fonts.ready)
+// web fonts load on first use, so a heading sized while its font was still loading was fitted with the
+// system fallback (narrower on Linux) and overflowed once the real font arrived: load every face up front
+const loadFonts = (pg) =>
+  pg.evaluate(() => Promise.all([...document.fonts].map((f) => f.load().catch(() => null))))
+await loadFonts(page)
 let failed = false
 for (const fr of frames) {
   const s = fr.s
@@ -1185,7 +1224,7 @@ for (const s of tooLong) {
 const capDir = join(vdir, 'captions')
 let capList = null
 if (CAPTIONS && !onlySlides && !failed)
-  capList = await renderCaptions(CAPTIONS === 'karaoke' ? karaokeCues() : captionCues())
+  capList = await renderCaptions(WORDCAPS ? wordCues(CAPTIONS) : captionCues())
 await browser.close()
 if (failed) stop('fix the slide problems above and re-run.', 2)
 
@@ -1321,11 +1360,27 @@ function sfxEvents() {
     for (const o of s._over || []) {
       if (o.sfx === false) continue
       const at = s.start + o._at
-      push(o.sfx || { sticker: 'pop', chip: 'tick', card: 'pop', meter: 'pop' }[o.type], at)
+      push(
+        o.sfx ||
+          {
+            sticker: 'pop',
+            chip: 'tick',
+            card: 'pop',
+            meter: 'pop',
+            steps: 'tick',
+            character: 'pop'
+          }[o.type],
+        at
+      )
       if (o.type === 'meter' && o.sfx == null) push('ding', at + METER_FILL)
     }
+    // a grid's focus pull whooshes, a versus winner dings (only at a word or time the cue gives)
+    if (s._focusAt != null && s.sfx !== false && ['grid', 'versus'].includes(s.layout))
+      push(s.layout === 'grid' ? 'whoosh' : 'ding', s.start + s._focusAt)
     for (const pn of s._pins || []) {
       if (!pn._changed || pn.sfx === false) continue
+      // a sidekick changing pose is silent unless the pin asks for a sound
+      if (!pn._enter && pn.type === 'character' && !pn.sfx) continue
       const at = s.start + pn._at
       push(pn.sfx || (pn._enter ? 'pop' : 'tick'), at)
       if (pn.type === 'meter' && pn.sfx == null && pn._from !== pn.value)
@@ -1616,55 +1671,16 @@ const sentencesOf = (text) =>
   (text.replace(/\*\*/g, '').match(/[^.!?]+[.!?]+["')]?|[^.!?]+$/g) || [])
     .map((x) => x.trim())
     .filter(Boolean)
-// caption chunks: up to 3 words or ~16 characters, and a chunk always ends at punctuation
-// (function declarations: the captions are drawn before this point in the file runs)
-function chunkEnds(cur, w) {
-  return cur.length >= 3 || cur.join(' ').length >= 16 || /[,.!?;:…]["')]?$/.test(w)
-}
-function escHtml(x) {
-  return String(x).replace(
-    /[&<>"]/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]
-  )
-}
-// karaoke: the same chunks, each shown word by word (the words said so far, the spoken one in the accent
-// colour, `**emphasis**` boxed), one state per word at its estimated time (overlays.mjs › wordTimes)
-function karaokeCues() {
+// karaoke / pill: the same chunks, each shown word by word (overlays.mjs › wordStates): the words said so far,
+// the spoken one in the accent colour (pill: in an accent pill, popping in), `**emphasis**` marked
+function wordCues(mode) {
   const out = []
   for (const s of all) {
     let c = s.astart
     for (const k of s.takes) {
       c += k.gap
-      const ws = wordTimes(k.text, takeLen(k), c)
+      out.push(...wordStates(wordTimes(k.text, takeLen(k), c), mode))
       c += takeLen(k)
-      const chunks = []
-      let cur = []
-      for (const w of ws) {
-        cur.push(w)
-        if (
-          chunkEnds(
-            cur.map((x) => x.word),
-            w.word
-          )
-        ) {
-          chunks.push(cur)
-          cur = []
-        }
-      }
-      if (cur.length) chunks.push(cur)
-      for (const ch of chunks)
-        ch.forEach((w, i) =>
-          out.push({
-            at: w.at,
-            end: i === ch.length - 1 ? w.end : ch[i + 1].at,
-            html: ch
-              .map(
-                (x, j) =>
-                  `<span class="${[j > i ? 'later' : '', j === i ? 'now' : '', x.emph ? 'em' : ''].join(' ').trim()}">${escHtml(x.word)}</span>`
-              )
-              .join(' ')
-          })
-        )
     }
   }
   return out
@@ -1687,7 +1703,7 @@ function captionCues() {
 // draws each caption on a transparent page (the video's display font, white with a thick outline in the theme's
 // ink; a Short: centred at y ≈ 1340, under the slide text, above YouTube's title overlay; a long video: a band
 // at the bottom, y ≈ 900–1030, which the slides keep clear) and writes an ffmpeg concat list that shows each one
-// for its time and nothing in between. A cue is {at, end, text} (chunk) or {at, end, html} (karaoke).
+// for its time and nothing in between. A cue is {at, end, text} (chunk) or {at, end, html} (karaoke, pill).
 async function renderCaptions(cues) {
   rmSync(capDir, { recursive: true, force: true })
   mkdirSync(capDir, { recursive: true })
@@ -1698,21 +1714,20 @@ async function renderCaptions(cues) {
     : ['left:240px;right:240px;top:900px;height:130px', 62, 13]
   const p = await browser.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: 1 })
   await p.setContent(
-    `<!doctype html><meta charset="utf-8"><style>${fontsCss(style)}
-    html,body{margin:0;width:${VW}px;height:${VH}px;background:transparent}
-    #c{position:absolute;${box};display:flex;align-items:center;justify-content:center;text-align:center;flex-wrap:wrap;column-gap:.28em;
-      font-family:${fam.display || 'sans-serif'};font-weight:800;font-size:${FS}px;line-height:1.05;color:#fff;
-      -webkit-text-stroke:${SW}px ${ink};paint-order:stroke fill;letter-spacing:.01em}
-    #c span{-webkit-text-stroke:${SW}px ${ink};paint-order:stroke fill}
-    #c .later{visibility:hidden}
-    #c .now{color:${acc}}
-    #c .em{position:relative;display:inline-block;padding:0 .14em;margin:0 -.04em;outline:.07em solid ${acc};outline-offset:.04em;border-radius:.06em}
-    #c .em::before,#c .em::after{content:'';position:absolute;width:.16em;height:.16em;border-radius:50%;background:#fff;border:.04em solid ${acc}}
-    #c .em::before{left:-.17em;top:-.17em}
-    #c .em::after{right:-.17em;bottom:-.17em}
-    #c .em.later::before,#c .em.later::after{visibility:hidden}</style><div id="c"></div>`
+    captionPage({
+      fonts: fontsCss(style),
+      width: VW,
+      height: VH,
+      box,
+      size: FS,
+      stroke: SW,
+      family: fam.display || 'sans-serif',
+      ink,
+      accent: acc,
+      mode: CAPTIONS
+    })
   )
-  await p.evaluate(() => document.fonts.ready)
+  await loadFonts(p)
   const blank = join(capDir, 'blank.png')
   await p.screenshot({ path: blank, omitBackground: true })
   const list = []

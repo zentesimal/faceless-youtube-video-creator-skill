@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.16.0 (2026-12-08)
+
+Motion borrowed from listicle Reels, where a wall of options narrows to the few that matter, a stepper shows how much is left and a character reacts to every line. Each piece is its own choice: two new layouts the script uses where the content fits, and three settings that stay off unless you pick them.
+
+- **`grid` layout** (`references/video-playbook.md` › Layouts): a wall of 4–24 cards fills one by one while a counter counts ("12 repos"). At `focusAt` (a word of the voiceover, or seconds) the `focus` cards step forward with a ring pulse, the rest blur and dim, and the counter turns to "4 of 12". Titles shrink together to fit their column.
+- **`versus` layout**: two sides side by side (stacked in a Short). Each has a label, a value that counts up or a line, and an optional demo: a ball crossing its track with the side's easing (`linear`, `smooth`, `bounce`, `back`), or a bar filling. `win` lights one side and ticks it; the other dims.
+- **`steps` items** (Overlays and pins): a stepper with done chips ticked, the current one glowing and the rest numbered. Pinned, it steps on with `current`: the new chip bounces and the finished one gets its tick. Too wide for the frame, only the current chip keeps its label, then only it shows, after "n/N".
+- **`character` items**: the mascot, a person or a robot drawn with the scene library, in a pose. Pinned, it sits in a corner and acts each new pose. The old pose holds until the change's word.
+- **`"steps": "auto"`** (off by default; a long video): one chip per idea, pinned from the first idea to the last and kept through the mid hook. It replaces the "Idea n of N" label. Needs 2–8 ideas.
+- **`"sidekick"`** (off by default; `on` = the look's mascot, or `ghost` · `person` · `robot`): a character in a corner of every slide.
+  - It reacts to a cue's `react` (a pose, or `{pose, at}`), else to the slide's first toned line (surprise → shock, excited → cheer, suspense → think…). A big reaction lasts one slide, then it settles.
+  - It finds a free corner (in a long video, then a smaller seat in the right margin) and sits out slides with no room or with characters of their own.
+- **`"captions": "pill"`**: word by word, each word popping in as it's spoken, the spoken one in an accent pill.
+- **Sound** (with `sfx` on): a whoosh at a grid's focus pull and a ding when a versus winner lights up, both only with a `focusAt`. The stepper ticks when it steps on; the sidekick pops in and changes pose silently.
+- **`script-stats.mjs` checks a Short's cues** the way the renderer does: overlays, pins, `focusAt` and `react` words, grid and versus fields. Before, a Short's mistakes only showed at render time.
+- `setup.mjs`: `steps` and `sidekick` are in the settings summary. The request phrases map to them ("with a progress bar" → `steps=auto`, "a robot sidekick" → `sidekick=robot`, "word pop captions" → `captions=pill`). A look can't turn either on.
+- `scenes.js`: `window.figure(who, pose)` draws one character on its own.
+- **Fix: headings sized with the wrong font.** Web fonts load on first use, so a slide whose font wasn't loaded yet had its heading fitted with the system fallback. On Linux the fallback is narrower, so the heading kept a large size and overflowed once the real font arrived ("text does not fit even at 64px"). `render-video.mjs` now loads every font before the first slide and before the captions.
+- Tests:
+  - `tests/motion.test.mjs`: the checks, `addSteps` and `addSidekick`, word states for karaoke and pill, and the settings through `setup.mjs` and `script-stats.mjs`.
+  - `tests/motion-page.test.mjs`, in the real slide page: the stepper's chips, compact and mini; the sidekick's seat, corners, sitting out and pose crossfade; grid and versus stills and their timing; scene characters still acting (their act is now shared with the sidekick); the pill caption page; and `render-video.mjs --slides` with every new setting on, in 16:9 and a Short.
+
 ## 0.15.1 (2026-12-08)
 
 Shorts titles and length, from the first 46 Shorts of a Spanish AI-tips channel, and Zernio's API v2 for scheduling and the channel review.

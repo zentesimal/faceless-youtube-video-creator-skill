@@ -9,6 +9,7 @@
 //
 //   window.scene(spec, { textMode: 'none' | 'left' | 'top' }) →
 //     { svg, dark, ground, cast: [{ who, pose, x, headTop, say }] }
+//   window.figure(who, pose) → { svg, who, pose }: one character framed on its own (the sidekick)
 //   window.SCENE = { backgrounds, characters, poses, props }
 ;(function () {
   const LINE = 'var(--sc-line)'
@@ -809,6 +810,30 @@
       layered: !!bg.layers,
       ground,
       cast: placed
+    }
+  }
+  // one character on its own (the sidekick: slide.html › character pins): a small SVG framed around the figure,
+  // with the same groups as in a scene (.fig > .pop > .act > .bob, .arm, .eyes, .x) so it acts the same way.
+  // The viewBox starts at 0 0 and a translate puts the feet in, as in a scene (arms turn on view-box origins).
+  window.figure = function (who, poseName) {
+    const w = CHAR[who] ? who : 'ghost'
+    const pn = POSES[poseName] ? poseName : 'neutral'
+    const pose = { ...POSES[pn] }
+    const c = CHAR[w](pose, {})
+    const ex = pose.extra ? extra(pose.extra, c.top, c.hw) : ''
+    const pad = 64
+    const width = Math.round(2 * (c.hw + pad))
+    const height = Math.round(-c.top + pad + (c.float ? 14 : 0) + 24)
+    const tx = width / 2
+    const ty = height - 24
+    return {
+      who: w,
+      pose: pn,
+      svg:
+        `<svg class="fig1" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMax meet">` +
+        `<g class="fig fig-${w}" data-act="${pose.act || ''}" data-float="${c.float ? 1 : 0}" transform="translate(${tx} ${ty})">` +
+        `<ellipse cx="0" cy="6" rx="${c.hw * 0.85}" ry="12" ${nf('rgba(0,0,0,.16)')} class="shadow"/>` +
+        `<g class="pop"><g class="act"><g class="bob"><g${c.float ? ' transform="translate(0 -14)"' : ''}>${c.art}${ex}</g></g></g></g></g></svg>`
     }
   }
   window.sceneIsDark = (S) =>

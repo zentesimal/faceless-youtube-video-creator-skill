@@ -53,7 +53,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { readOutline } from './outline.mjs'
-import { cueProblems, findWord, resolvePins, wordTimes } from './overlays.mjs'
+import { cueProblems, findWord, reactOf, resolvePins, wordTimes } from './overlays.mjs'
 import {
   STORY_MAX,
   cuePrompts,
@@ -91,6 +91,7 @@ if (args.includes('--short') || styleJson.format === 'short') {
   const problems = []
   const warnings = []
   const secs = []
+  const cues = []
   let cur = null
   let slideSeen = false
   readFileSync(file, 'utf8')
@@ -114,6 +115,7 @@ if (args.includes('--short') || styleJson.format === 'short') {
               problems.push(`line ${ln + 1}: no "${c.layout}" slide in a Short`)
             if (['table', 'doc', 'fields', 'flow'].includes(c.layout))
               warnings.push(`line ${ln + 1}: a "${c.layout}" slide is hard to read on a phone`)
+            cues.push({ spec: c, line: ln + 1, say: [] })
           } catch (e) {
             problems.push(`line ${ln + 1}: SLIDE cue is not valid JSON (${e.message})`)
           }
@@ -126,8 +128,26 @@ if (args.includes('--short') || styleJson.format === 'short') {
       }
       if (!slideSeen)
         problems.push(`line ${ln + 1}: spoken text in [${cur.tag}] before any SLIDE cue`)
+      else cues.at(-1)?.say.push(line)
       cur.lines.push(line)
     })
+  // overlays, pins, the sidekick's reactions, grid and versus: the renderer's own checks, as in a long video
+  for (const c of cues) {
+    for (const m of cueProblems(c.spec)) problems.push(`line ${c.line}: ${m}`)
+    const ws = wordTimes(c.say.join(' '), 1)
+    const at = (a, what) => {
+      if (typeof a === 'string' && findWord(ws, a) < 0)
+        problems.push(
+          `line ${c.line}: ${what} at "${a}": not a word of this slide's voiceover (use one of its words, or seconds)`
+        )
+    }
+    ;[].concat(c.spec.over ?? []).forEach((o, j) => at(o?.at, `over[${j}]`))
+    ;[].concat(c.spec.pin ?? []).forEach((pn, j) => at(pn?.at, `pin[${j}]`))
+    at(c.spec.focusAt, 'focusAt')
+    at(reactOf(c.spec)?.at, 'react')
+  }
+  for (const { i, msg } of resolvePins(cues.map((c) => c.spec)).problems)
+    problems.push(`line ${cues[i].line}: ${msg}`)
   const order = secs.map((x) => x.tag).join(' ')
   if (order !== 'HOOK PAYOFF LOOP')
     problems.push(`sections are [${order}]; a Short has [HOOK] [PAYOFF] [LOOP], in that order`)
@@ -306,6 +326,8 @@ if (slides.length) {
     }
     ;[].concat(sl.spec.over ?? []).forEach((o, j) => at(o?.at, `over[${j}]`))
     ;[].concat(sl.spec.pin ?? []).forEach((pn, j) => at(pn?.at, `pin[${j}]`))
+    at(sl.spec.focusAt, 'focusAt')
+    at(reactOf(sl.spec)?.at, 'react')
   }
   for (const { i, msg } of resolvePins(slides.map((x) => x.spec)).problems)
     problems.push(`line ${slides[i].line}: ${msg}`)

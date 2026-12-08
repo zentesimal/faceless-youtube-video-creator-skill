@@ -22,7 +22,7 @@
 // skill's channel/profiles.json. Exit code 2 = an invalid value (the message says which).
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { CAPTION_STYLES, SFX_MODES } from './overlays.mjs'
+import { CAPTION_STYLES, SFX_MODES, SIDEKICK_MODES, STEPS_MODES } from './overlays.mjs'
 import * as S from './style.mjs'
 import { providerOf, voiceWpm } from './voices.mjs'
 
@@ -96,6 +96,10 @@ const BASE = {
   captions: 'auto',
   sfx: 'off',
   music: 'off',
+  // also off by default, each its own choice: a stepper pinned at the top of a long video (one chip per idea)
+  // and a sidekick (a character in a corner that reacts to the script: on = the look's mascot, or a name)
+  steps: 'off',
+  sidekick: 'off',
   imageMode: 'day',
   generatedThumbs: null, // on when an OpenAI key is found: a generated variant C (long video) and cover C (Shorts)
   autonomy: 'checkpoints',
@@ -297,6 +301,14 @@ function merge() {
     stop(`captions must be ${CAPTION_STYLES.join(', ')}, got ${settings.captions}`)
   if (!SFX_MODES.includes(settings.sfx))
     stop(`sfx must be ${SFX_MODES.join(', ')}, got ${settings.sfx}`)
+  if (settings.steps === true) settings.steps = 'auto'
+  if (settings.steps === false) settings.steps = 'off'
+  if (!STEPS_MODES.includes(settings.steps))
+    stop(`steps must be ${STEPS_MODES.join(' or ')}, got ${settings.steps}`)
+  if (settings.sidekick === true) settings.sidekick = 'on'
+  if (settings.sidekick === false) settings.sidekick = 'off'
+  if (!SIDEKICK_MODES.includes(settings.sidekick))
+    stop(`sidekick must be ${SIDEKICK_MODES.join(', ')}, got ${settings.sidekick}`)
   if (typeof settings.music !== 'string' || !settings.music)
     stop(`music is off or a music file (path relative to the video folder), got ${settings.music}`)
   if (settings.music !== 'off') {
@@ -421,7 +433,8 @@ function estimate(s) {
         (s.pace >= 3 ? 0.3 : 0) +
         (s.pace >= 6 ? 0.4 : 0) +
         (s.animate === 'auto' ? 0.7 : 0) +
-        (s.captions === 'karaoke' ? 0.2 : 0))
+        (s.captions === 'karaoke' || s.captions === 'pill' ? 0.2 : 0) +
+        (s.sidekick !== 'off' ? 0.15 : 0))
   )
   lines.push(`render: ≈ 1 min for the 30 s preview, ≈ ${renderMin} min for the whole video`)
   if (s.publish === 'zernio')
@@ -451,6 +464,8 @@ const LABELS = {
   captions: 'captions',
   sfx: 'sound effects',
   music: 'music bed',
+  steps: 'progress stepper',
+  sidekick: 'sidekick',
   imageMode: 'pictures',
   generatedThumbs: 'AI thumbnail (C)',
   autonomy: 'autonomy',

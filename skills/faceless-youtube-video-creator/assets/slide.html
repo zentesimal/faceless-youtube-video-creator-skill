@@ -1368,7 +1368,10 @@
       svg.scene .pop,
       svg.scene .act,
       svg.scene .bob,
-      svg.scene .pin {
+      svg.scene .pin,
+      svg.fig1 .pop,
+      svg.fig1 .act,
+      svg.fig1 .bob {
         transform-box: fill-box;
         transform-origin: 50% 100%;
       }
@@ -1376,11 +1379,15 @@
       svg.scene .x,
       svg.scene .shadow,
       svg.scene .float,
-      svg.scene .bgall {
+      svg.scene .bgall,
+      svg.fig1 .eyes,
+      svg.fig1 .x,
+      svg.fig1 .shadow {
         transform-box: fill-box;
         transform-origin: 50% 50%;
       }
-      svg.scene .arm {
+      svg.scene .arm,
+      svg.fig1 .arm {
         transform-box: view-box;
         transform-origin: 0 0;
       }
@@ -2036,6 +2043,391 @@
       .vertical .ov-card,
       .vertical .ov-sticker {
         max-width: 820px;
+      }
+      /* a stepper (`steps`): one chip per item; done ones ticked, the current one glowing. Compact: only the
+         current chip keeps its label; mini: only the current chip, after "n/N" */
+      .ov-steps {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        white-space: nowrap;
+        background: color-mix(in srgb, var(--second) 90%, transparent);
+        border: 2px solid color-mix(in srgb, var(--ground) 16%, var(--second));
+        border-radius: 999px;
+        padding: 9px 10px;
+        box-shadow: 0 20px 40px -26px rgba(0, 0, 0, 0.6);
+      }
+      .ov-steps .st {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 20px 6px 7px;
+        border: 2px solid transparent;
+        border-radius: 999px;
+        font-size: 26px;
+        font-weight: 650;
+        color: color-mix(in srgb, var(--ground) 64%, var(--second));
+      }
+      .ov-steps .st .n {
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        display: inline-grid;
+        place-items: center;
+        font-size: 21px;
+        font-weight: 800;
+        background: color-mix(in srgb, var(--ground) 16%, var(--second));
+        color: var(--ground);
+      }
+      .ov-steps .st.done .n {
+        background: var(--good);
+      }
+      .ov-steps .st.now {
+        color: var(--ground);
+        border-color: var(--accent);
+        box-shadow:
+          0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent),
+          0 0 26px color-mix(in srgb, var(--accent) 50%, transparent);
+      }
+      .ov-steps .st.now .n {
+        background: var(--accent);
+        color: var(--second);
+      }
+      .ov-steps .cnt {
+        display: none;
+        padding: 0 8px 0 14px;
+        font-family: 'JetBrainsMono', ui-monospace, monospace;
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--accent);
+      }
+      .ov-steps.compact .st:not(.now) {
+        padding: 6px;
+      }
+      .ov-steps.compact .st:not(.now) .lb {
+        display: none;
+      }
+      .ov-steps.mini .st:not(.now) {
+        display: none;
+      }
+      .ov-steps.mini .cnt {
+        display: inline;
+      }
+      /* a character (`character`, the sidekick): drawn with the scene library, in a corner of the frame */
+      .hud .ov.ov-char,
+      .ovl .ov.ov-char {
+        position: absolute;
+        width: 150px;
+        height: 190px;
+      }
+      .vertical .ov.ov-char {
+        width: 160px;
+        height: 205px;
+      }
+      .ov-char svg.old {
+        opacity: 0;
+      }
+      .ov-char svg.fig1 {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+      .hud .ov-char.c-bottom-right {
+        right: 64px;
+        bottom: 44px;
+      }
+      .hud .ov-char.c-bottom-left {
+        left: 64px;
+        bottom: 44px;
+      }
+      .hud .ov-char.c-top-right {
+        right: 64px;
+        top: 118px;
+      }
+      .hud .ov-char.c-top-left {
+        left: 64px;
+        top: 118px;
+      }
+      .hud .ov.ov-char.c-margin {
+        right: 8px;
+        bottom: 110px;
+        width: 100px;
+        height: 128px;
+      }
+      .capband .hud .ov-char.c-bottom-right,
+      .capband .hud .ov-char.c-bottom-left,
+      .capband .hud .ov-char.c-margin {
+        bottom: 200px;
+      }
+      .vertical .hud .ov-char.c-bottom-right {
+        right: 130px;
+        bottom: 670px;
+      }
+      .vertical .hud .ov-char.c-bottom-left {
+        left: 96px;
+        bottom: 670px;
+      }
+      .vertical .hud .ov-char.c-top-right {
+        right: 130px;
+        top: 240px;
+      }
+      .vertical .hud .ov-char.c-top-left {
+        left: 96px;
+        top: 240px;
+      }
+      /* grid: a wall of cards; `focus` pulls some forward (the rest blur and dim). .gcard is the cell (its
+         entrance), .gin the card (the focus pull), so the two animations never fight over one element */
+      .gtop {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 30px;
+      }
+      .gtop .h {
+        flex: 1;
+      }
+      .gcount {
+        position: relative;
+        flex: none;
+        margin-left: auto;
+        font-family: 'JetBrainsMono', ui-monospace, monospace;
+        font-size: 30px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--main);
+      }
+      #stage.dark .gcount {
+        color: var(--accent);
+      }
+      .gcount .c2 {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        white-space: nowrap;
+      }
+      .gcount .hide {
+        opacity: 0;
+      }
+      .grid-wrap {
+        display: grid;
+        grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+        gap: var(--ggap, 18px);
+        width: 100%;
+      }
+      .gcard {
+        position: relative;
+        min-width: 0;
+      }
+      .gin {
+        position: relative;
+        height: 100%;
+        min-height: calc(var(--gfs) * 3.4);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 14px 18px 16px;
+        border-radius: 18px;
+        background: var(--card);
+        border: 2px solid var(--hair);
+        box-shadow: 0 14px 30px -24px rgba(0, 0, 0, 0.5);
+      }
+      #stage.dark .gin {
+        background: color-mix(in srgb, var(--second) 80%, var(--ground));
+        border-color: color-mix(in srgb, var(--ground) 18%, var(--second));
+        color: var(--ground);
+      }
+      .vertical .gin {
+        min-height: calc(var(--gfs) * 4.2);
+      }
+      .gin .gn {
+        font-family: 'JetBrainsMono', ui-monospace, monospace;
+        font-size: calc(var(--gfs) * 0.62);
+        font-weight: 700;
+        color: var(--accent);
+      }
+      .gin .gi {
+        font-size: calc(var(--gfs) * 1.3);
+        line-height: 1;
+      }
+      .gin .gt {
+        font-weight: 750;
+        font-size: var(--gfs);
+        line-height: 1.12;
+        overflow-wrap: normal;
+      }
+      .gin .gs {
+        font-size: calc(var(--gfs) * 0.78);
+        font-weight: 650;
+        color: var(--muted);
+      }
+      #stage.dark .gin .gs {
+        color: color-mix(in srgb, var(--ground) 66%, var(--second));
+      }
+      .grid-wrap.focused .gcard:not(.on) .gin {
+        filter: blur(3px);
+        opacity: 0.3;
+        transform: scale(0.95);
+      }
+      .grid-wrap.focused .gcard.on {
+        z-index: 2;
+      }
+      .grid-wrap.focused .gcard.on .gin {
+        border-color: var(--accent);
+        transform: scale(1.05);
+        box-shadow:
+          0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent),
+          0 20px 50px -14px color-mix(in srgb, var(--accent) 70%, transparent);
+      }
+      .gring {
+        position: absolute;
+        inset: -12px;
+        border: 4px solid var(--accent);
+        border-radius: 26px;
+        opacity: 0;
+        pointer-events: none;
+      }
+      /* versus: two sides compared (each a label, a value or a line, a demo), the winner lit, the loser dimmed */
+      .vs-wrap {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        align-items: stretch;
+        gap: 30px;
+        width: 100%;
+      }
+      .vertical .vs-wrap {
+        grid-template-columns: 1fr;
+        gap: 22px;
+      }
+      .vs-side {
+        position: relative;
+        min-width: 0;
+      }
+      .vs-in {
+        position: relative;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        padding: 30px 34px 34px;
+        border-radius: 26px;
+        background: var(--card);
+        border: 3px solid var(--hair);
+        box-shadow: 0 20px 44px -30px rgba(0, 0, 0, 0.55);
+      }
+      #stage.dark .vs-in {
+        background: color-mix(in srgb, var(--second) 80%, var(--ground));
+        border-color: color-mix(in srgb, var(--ground) 18%, var(--second));
+        color: var(--ground);
+      }
+      .vs-in .vl {
+        font-family: 'JetBrainsMono', ui-monospace, monospace;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      #stage.dark .vs-in .vl {
+        color: color-mix(in srgb, var(--ground) 66%, var(--second));
+      }
+      .vs-in .vv {
+        font-family: var(--display);
+        font-weight: 800;
+        font-size: 104px;
+        line-height: 1;
+        color: var(--main);
+        font-variant-numeric: tabular-nums;
+      }
+      #stage.dark .vs-in .vv {
+        color: var(--ground);
+      }
+      .vs-in .vt {
+        font-size: 36px;
+        line-height: 1.25;
+      }
+      .vs-track {
+        position: relative;
+        height: 92px;
+        border-radius: 46px;
+        background: color-mix(in srgb, var(--hair) 70%, transparent);
+      }
+      .vs-ball {
+        position: absolute;
+        left: 11px;
+        top: 11px;
+        width: 70px;
+        height: 70px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 34% 30%, #fff 0 8%, var(--muted) 60%);
+      }
+      .vs-in.win .vs-ball,
+      .vs-side.b .vs-ball {
+        background: radial-gradient(circle at 34% 30%, #fff 0 8%, var(--accent) 60%);
+      }
+      .vs-in.lose .vs-ball {
+        background: radial-gradient(circle at 34% 30%, #fff 0 8%, var(--muted) 60%);
+      }
+      .vs-bar {
+        height: 30px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: color-mix(in srgb, var(--hair) 70%, transparent);
+      }
+      .vs-bar i {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--main);
+      }
+      .vs-in.win .vs-bar i {
+        background: var(--accent);
+      }
+      .vs-mid {
+        align-self: center;
+        justify-self: center;
+        width: 96px;
+        height: 96px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-family: var(--display);
+        font-weight: 800;
+        font-size: 40px;
+        background: var(--accent);
+        color: var(--second);
+      }
+      .vertical .vs-mid {
+        width: 80px;
+        height: 80px;
+        font-size: 34px;
+      }
+      .vs-in.win {
+        border-color: var(--accent);
+        box-shadow:
+          0 0 0 5px color-mix(in srgb, var(--accent) 26%, transparent),
+          0 24px 60px -16px color-mix(in srgb, var(--accent) 65%, transparent);
+      }
+      .vs-in.lose {
+        opacity: 0.55;
+        filter: saturate(0.35);
+      }
+      .vs-badge {
+        position: absolute;
+        top: -22px;
+        right: -18px;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        font-size: 36px;
+        font-weight: 800;
+        background: var(--good);
+        color: #fff;
+        border: 4px solid var(--paper);
       }
     </style>
   </head>
@@ -2799,9 +3191,116 @@
             meterRow(o, e)
             if (o.vs) meterRow({ max: o.max, suffix: o.suffix, prefix: o.prefix, ...o.vs }, e)
             if (o.framed) e.style.setProperty('--tone', `var(--${meterTone(o)})`)
+          } else if (o.type === 'steps') {
+            const items = Array.isArray(o.items) ? o.items : []
+            const cur = stepAt(items, o.current)
+            const done = o.done != null ? Number(o.done) : cur
+            e = el('div', 'ov ov-steps', parent)
+            el('span', 'cnt', e, esc(cur + 1 + '/' + items.length))
+            items.forEach((t, i) => {
+              const tick = i < done && i !== cur
+              el(
+                'span',
+                'st' + (i === cur ? ' now' : tick ? ' done' : ''),
+                e,
+                '<span class="n">' +
+                  (tick ? '✓' : i + 1) +
+                  '</span><span class="lb">' +
+                  rich(t) +
+                  '</span>'
+              )
+            })
+            // too wide for the frame: only the current chip keeps its label, then only the current chip
+            const max = vertical() ? 860 : 1100
+            if (e.offsetWidth > max) e.classList.add('compact')
+            if (e.offsetWidth > max) e.classList.add('mini')
+          } else if (o.type === 'character' && window.figure) {
+            const who = !o.who || o.who === 'mascot' ? curMascot : o.who
+            const corner = CORNERS.includes(o.pos) ? o.pos : 'bottom-right'
+            e = el('div', 'ov ov-char c-' + corner, parent, window.figure(who, o.pose).svg)
+            // a pose that changes on this slide: the old one shows until the change (anim crossfades them)
+            if (o._changed && !o._enter && o._from && o._from !== o.pose)
+              e.insertAdjacentHTML(
+                'afterbegin',
+                window.figure(who, o._from).svg.replace('class="fig1"', 'class="fig1 old"')
+              )
           }
           if (e) e._o = o
           return e
+        }
+        // the index of a stepper's current item: a whole number from 0, or an item's label (overlays.mjs)
+        const normTxt = (x) =>
+          String(x ?? '')
+            .normalize('NFD')
+            .replace(/\p{M}/gu, '')
+            .toLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, '')
+        const stepAt = (items, v) => {
+          if (Number.isInteger(v)) return Math.max(0, Math.min(items.length - 1, v))
+          const i = items.findIndex((x) => normTxt(x) === normTxt(v))
+          return i < 0 ? 0 : i
+        }
+        const CORNERS = ['bottom-right', 'bottom-left', 'top-right', 'top-left']
+        let curMascot = 'ghost'
+        // the sidekick keeps clear of the slide: its own corner if free, else the next free one; none free (or
+        // the slide already has characters acting in it) = it sits this slide out
+        const seatCharacter = (e) => {
+          if (stage.querySelector('svg.scene .fig')) return e.remove()
+          const sr = stage.getBoundingClientRect()
+          const obstacles = []
+          const add = (x) => {
+            const r = x.getBoundingClientRect()
+            if (r.width > 1 && r.height > 1) obstacles.push(r)
+          }
+          // what's drawn in the content box: a list or a wall counts card by card (the list's own box runs lower)
+          const box = stage.querySelector(':scope > .box')
+          if (box)
+            box
+              .querySelectorAll(':scope > *')
+              .forEach((c) =>
+                c.matches('ol, ul, .grid-wrap, .vs-wrap, .meters')
+                  ? [...c.children].forEach(add)
+                  : add(c)
+              )
+          stage
+            .querySelectorAll(
+              ':scope > .label, :scope > .brand, .hud .stack, .ovl .ov, .speech, .scr-box'
+            )
+            .forEach(add)
+          const pad = 8
+          // the frame as check() sees it: 8 px in, and a Short's column clear of the buttons on the right
+          const fr = {
+            l: sr.left + 8,
+            r: vertical() ? sr.left + 980 : sr.right - 8,
+            t: sr.top + 8,
+            b: sr.bottom - 8
+          }
+          const clear = () => {
+            const r = e.getBoundingClientRect()
+            const inFrame = r.left >= fr.l && r.right <= fr.r && r.top >= fr.t && r.bottom <= fr.b
+            return (
+              inFrame &&
+              obstacles.every(
+                (o) =>
+                  r.right + pad < o.left ||
+                  r.left - pad > o.right ||
+                  r.bottom + pad < o.top ||
+                  r.top - pad > o.bottom
+              )
+            )
+          }
+          const want = CORNERS.includes(e._o.pos) ? e._o.pos : 'bottom-right'
+          // a long video also has the right margin, outside the content box: there, smaller
+          const seats = [
+            want,
+            ...CORNERS.filter((x) => x !== want),
+            ...(vertical() ? [] : ['margin'])
+          ]
+          for (const c of seats) {
+            e.className = 'ov ov-char c-' + c
+            if (clear()) return
+          }
+          e.remove()
         }
         // where an overlay goes: a named spot in the frame's safe area, or [x, y] (0–1) of the whole frame
         const ANCHOR = {
@@ -2842,10 +3341,16 @@
         // drawn last, over everything and outside a Short's picture band: pins (S._pins, from the renderer, with
         // what changed on this slide) and this slide's overlays (S._over, each with its time `_at`)
         const buildOverlays = (S) => {
+          const chars = []
           if (Array.isArray(S._pins) && S._pins.length) {
             const hud = el('div', 'hud', stage)
             const stacks = {}
             for (const p of S._pins) {
+              if (p.type === 'character') {
+                const e = overItem(p, hud)
+                if (e) chars.push(e)
+                continue
+              }
               const pos = p.pos === 'bottom' ? 'bottom' : 'top'
               stacks[pos] = stacks[pos] || el('div', 'stack ' + pos, hud)
               overItem(p, stacks[pos])
@@ -2865,6 +3370,7 @@
               if (e) place(e, o.pos || 'center', R)
             }
           }
+          return chars
         }
 
         window.show = function (S, C) {
@@ -2878,6 +3384,7 @@
           fitTargets = []
           mustFit = []
           C = C || {}
+          curMascot = C.mascot || 'ghost'
           const layout = S.layout || 'statement'
           // a look with theme "mode": "dark" draws every slide dark; `theme: "light"` is then the punch
           const allDark = (C.theme || {}).mode === 'dark'
@@ -3269,6 +3776,108 @@
             for (const m of ms) meterRow(m, el('div', 'ov ov-meter', wrap))
             if (S.sub) el('div', 'sub', box, rich(S.sub))
             mustFit.push(box)
+          } else if (layout === 'grid') {
+            // a wall of cards; `focus` (indices from 0, or titles) pulls some forward, the rest blur and dim
+            const cards = (S.cards || []).map((x) =>
+              typeof x === 'string' ? { title: x } : x || {}
+            )
+            const n = cards.length
+            const V = vertical()
+            const cols =
+              S.cols || (V ? (n <= 4 ? 2 : 3) : n <= 4 ? n : n <= 8 ? 4 : n <= 15 ? 5 : 6)
+            const rows = Math.ceil(n / cols)
+            const fs = V
+              ? rows <= 3
+                ? 40
+                : rows <= 5
+                  ? 34
+                  : 28
+              : rows <= 2
+                ? 40
+                : rows === 3
+                  ? 34
+                  : 28
+            const focus = []
+              .concat(S.focus ?? [])
+              .map((f) =>
+                Number.isInteger(f) ? f : cards.findIndex((c) => normTxt(c.title) === normTxt(f))
+              )
+            if (S.title || S.counter) {
+              const top = el('div', 'gtop', box)
+              if (S.title) fit(el('h1', 'h', top, withHl(S.title, S.highlight)), V ? 84 : 66, 40)
+              if (S.counter) {
+                const of = C.lang === 'es' ? 'de' : 'of'
+                el(
+                  'div',
+                  'gcount',
+                  top,
+                  '<span class="c1' +
+                    (focus.length ? ' hide' : '') +
+                    '"><b>' +
+                    n +
+                    '</b> ' +
+                    esc(S.counter) +
+                    '</span>' +
+                    (focus.length
+                      ? '<span class="c2"><b>' + focus.length + '</b> ' + of + ' ' + n + '</span>'
+                      : '')
+                )
+              }
+            }
+            const wrap = el('div', 'grid-wrap' + (focus.length ? ' focused' : ''), box)
+            wrap.style.setProperty('--cols', cols)
+            wrap.style.setProperty('--gfs', fs + 'px')
+            cards.forEach((c, i) => {
+              const on = focus.includes(i)
+              const cell = el('div', 'gcard' + (on ? ' on' : ''), wrap)
+              const inn = el('div', 'gin', cell)
+              el('span', 'gn', inn, String(i + 1).padStart(2, '0'))
+              if (c.icon) el('span', 'gi', inn, esc(c.icon))
+              el('span', 'gt', inn, rich(c.title || ''))
+              if (c.stat) el('span', 'gs', inn, rich(c.stat))
+              if (on) el('span', 'gring', cell)
+            })
+            // one size for every card: shrink until the longest word fits its column
+            const titles = [...wrap.querySelectorAll('.gt')]
+            let size = fs
+            while (size > fs * 0.7 && titles.some((t) => t.scrollWidth > t.clientWidth + 1)) {
+              size -= 2
+              wrap.style.setProperty('--gfs', size + 'px')
+            }
+            // a word too long even then breaks
+            for (const t of titles)
+              if (t.scrollWidth > t.clientWidth + 1) t.style.overflowWrap = 'anywhere'
+            mustFit.push(box)
+          } else if (layout === 'versus') {
+            // two sides side by side (a Short: stacked), each a label, a value or a line and an optional demo
+            // (a ball crossing a track with the side's easing, or a bar filling); `win` lights one up
+            heading(S.title, S.size || 72, 46)
+            const wrap = el('div', 'vs-wrap', box)
+            const side = (k) => {
+              const d = S[k] || {}
+              const sd = el('div', 'vs-side ' + k, wrap)
+              const inn = el('div', 'vs-in' + (S.win ? (S.win === k ? ' win' : ' lose') : ''), sd)
+              el('div', 'vl', inn, rich(d.label || ''))
+              if (d.value != null)
+                el('div', 'vv', inn, esc((d.prefix || '') + d.value + (d.suffix || '')))
+              if (d.text) el('div', 'vt', inn, rich(d.text))
+              if (d.demo === 'ball') el('span', 'vs-ball', el('div', 'vs-track', inn))
+              else if (d.demo === 'bar')
+                el('i', '', el('div', 'vs-bar', inn)).style.width =
+                  pct(Number(d.value) || 0, d.max) + '%'
+              if (S.win === k) el('div', 'vs-badge', inn, '✓')
+            }
+            side('a')
+            el('div', 'vs-mid', wrap, esc(S.vs || 'VS'))
+            side('b')
+            // the still shows each ball at the end of its track
+            wrap.querySelectorAll('.vs-track').forEach((t) => {
+              const ball = t.querySelector('.vs-ball')
+              const dist = Math.max(0, t.clientWidth - ball.offsetWidth - 22)
+              ball.dataset.dist = dist
+              ball.style.transform = `translateX(${dist}px)`
+            })
+            mustFit.push(box)
           } else if (layout === 'end') {
             const room = el('div', 'endroom', stage)
             el('div', 'v', room)
@@ -3282,8 +3891,9 @@
           fxParts = []
           if (S.fx) buildFx(S, box.parentNode === stage ? box : null)
           if (vertical()) frameVertical(S, layout, box)
-          buildOverlays(S)
-          return document.fonts.ready
+          const chars = buildOverlays(S)
+          // characters are seated once the fonts have loaded (the text's real size), clear of the overlays too
+          return document.fonts.ready.then(() => chars.forEach(seatCharacter))
         }
 
         // ---------- animation (optional) ----------
@@ -3401,6 +4011,9 @@
           // the camera move (needs the slide's length: o.dur, seconds)
           const cam = o.dur ? cameraOf(S) : null
           const loops = [] // [element, keyframes] repeated every LOOP ms after the intro
+          // word-timed moments (a grid's focus pull, a versus winner): run after the entrance is measured, with
+          // the entrance's end (ms) when the cue gives no `focusAt`; they never speed up with a short slide
+          const late = []
           // overlays keep their own time: `abs` animations never speed up with a short slide (o.speed)
           const abs = (e, kf, d, delay = 0, easing = EASE) => {
             if (!e) return
@@ -3430,6 +4043,84 @@
             })
           }
 
+          // a character acts out its pose (wave, talk, point, think, shrug, shock, hop, droop) from `at` ms; extras
+          // (? marks, lines, sparkles, a tear) pop in after it. `add`/`pop`: the slide's own, or their
+          // absolute-time twins for the sidekick (a pin keeps its word timing)
+          const actFig = (f, at, add, pop) => {
+            const act = f.querySelector('.act')
+            const arms = [...f.querySelectorAll('.arm')]
+            const ANG = (arm) => Number(arm.dataset.a)
+            const rot = (arm, deg) => `rotate(${arm.classList.contains('armL') ? deg : -deg}deg)`
+            const swing = (arm, deg) => ({ transform: rot(arm, deg) })
+            const raised = arms.slice().sort((a, b) => ANG(b) - ANG(a))[0]
+            const kind = f.dataset.act
+            const fromRest = (arm, d = 520) =>
+              add(
+                arm,
+                [
+                  swing(arm, 14),
+                  swing(arm, ANG(arm) + (ANG(arm) > 14 ? 10 : -10)),
+                  swing(arm, ANG(arm))
+                ],
+                d,
+                at
+              )
+            if (kind === 'wave' && raised)
+              add(
+                raised,
+                [0, -35, 10, -35, 0].map((dd) => swing(raised, ANG(raised) + dd)),
+                1000,
+                at,
+                'ease-in-out'
+              )
+            else if (kind === 'talk' && raised)
+              add(
+                raised,
+                [0, -22, 0, -22, 0].map((dd) => swing(raised, ANG(raised) + dd)),
+                900,
+                at,
+                'ease-in-out'
+              )
+            else if (kind === 'point' || kind === 'think')
+              raised && fromRest(kind === 'think' ? arms.find((a) => ANG(a) < 0) || raised : raised)
+            else if (kind === 'shrug' || kind === 'shock' || kind === 'hop') {
+              arms.forEach((a) => fromRest(a, kind === 'shock' ? 320 : 480))
+              const up = { shrug: -14, shock: -50, hop: -60 }[kind]
+              add(
+                act,
+                kind === 'hop'
+                  ? [
+                      { transform: 'none' },
+                      { transform: `translateY(${up}px)` },
+                      { transform: 'none' },
+                      { transform: `translateY(${up * 0.6}px)` },
+                      { transform: 'none' }
+                    ]
+                  : [
+                      { transform: 'none' },
+                      { transform: `translateY(${up}px)`, offset: 0.4 },
+                      { transform: 'none' }
+                    ],
+                kind === 'hop' ? 900 : 460,
+                at,
+                'ease-in-out'
+              )
+            } else if (kind === 'droop')
+              add(act, [{ transform: 'translateY(-10px)' }, { transform: 'none' }], 700, at)
+            f.querySelectorAll('.x').forEach((x, j) =>
+              x.classList.contains('drop')
+                ? add(
+                    x,
+                    [
+                      { opacity: 0, transform: 'translateY(-24px)' },
+                      { opacity: 1, transform: 'none' }
+                    ],
+                    600,
+                    at + 300
+                  )
+                : pop(x, at + 200 + j * 120, 420, 0.2)
+            )
+          }
           if (layout === 'statement') {
             headline(0)
             rise(sub, 260)
@@ -3637,73 +4328,7 @@
               fade(f.querySelector('.shadow'), d0, 400)
               const at = d0 + 380
               const kind = f.dataset.act
-              const fromRest = (arm, d = 520) =>
-                add(
-                  arm,
-                  [
-                    swing(arm, 14),
-                    swing(arm, ANG(arm) + (ANG(arm) > 14 ? 10 : -10)),
-                    swing(arm, ANG(arm))
-                  ],
-                  d,
-                  at
-                )
-              if (kind === 'wave' && raised)
-                add(
-                  raised,
-                  [0, -35, 10, -35, 0].map((dd) => swing(raised, ANG(raised) + dd)),
-                  1000,
-                  at,
-                  'ease-in-out'
-                )
-              else if (kind === 'talk' && raised)
-                add(
-                  raised,
-                  [0, -22, 0, -22, 0].map((dd) => swing(raised, ANG(raised) + dd)),
-                  900,
-                  at,
-                  'ease-in-out'
-                )
-              else if (kind === 'point' || kind === 'think')
-                raised &&
-                  fromRest(kind === 'think' ? arms.find((a) => ANG(a) < 0) || raised : raised)
-              else if (kind === 'shrug' || kind === 'shock' || kind === 'hop') {
-                arms.forEach((a) => fromRest(a, kind === 'shock' ? 320 : 480))
-                const up = { shrug: -14, shock: -50, hop: -60 }[kind]
-                add(
-                  act,
-                  kind === 'hop'
-                    ? [
-                        { transform: 'none' },
-                        { transform: `translateY(${up}px)` },
-                        { transform: 'none' },
-                        { transform: `translateY(${up * 0.6}px)` },
-                        { transform: 'none' }
-                      ]
-                    : [
-                        { transform: 'none' },
-                        { transform: `translateY(${up}px)`, offset: 0.4 },
-                        { transform: 'none' }
-                      ],
-                  kind === 'hop' ? 900 : 460,
-                  at,
-                  'ease-in-out'
-                )
-              } else if (kind === 'droop')
-                add(act, [{ transform: 'translateY(-10px)' }, { transform: 'none' }], 700, at)
-              f.querySelectorAll('.x').forEach((x, j) =>
-                x.classList.contains('drop')
-                  ? add(
-                      x,
-                      [
-                        { opacity: 0, transform: 'translateY(-24px)' },
-                        { opacity: 1, transform: 'none' }
-                      ],
-                      600,
-                      at + 300
-                    )
-                  : pop(x, at + 200 + j * 120, 420, 0.2)
-              )
+              actFig(f, at, add, pop)
               // idle loop
               const lift = f.dataset.float === '1' ? -14 : -4
               loops.push([
@@ -3904,6 +4529,178 @@
             )
           }
 
+          // grid: the wall fills card by card while the counter counts, then the focus pull: the other cards blur
+          // and dim, the chosen ones step forward with a ring pulse, and the counter turns to "k of n"
+          if (layout === 'grid') {
+            if (h) {
+              rise(h, 0)
+              sweep(hl, 420)
+            }
+            const cells = $$('.gcard')
+            const step = Math.min(70, 900 / Math.max(1, cells.length))
+            cells.forEach((c, i) => pop(c, 220 + i * step, 460, 0.6))
+            const c1 = $('.gcount .c1')
+            if (c1) {
+              fade($('.gcount'), 120)
+              count(c1.querySelector('b'), 220, Math.max(300, cells.length * step))
+            }
+            const wrap = $('.grid-wrap.focused')
+            if (wrap)
+              late.push((T) => {
+                const t = S._focusAt != null ? S._focusAt * 1000 : T + 250
+                const on = [...wrap.querySelectorAll('.gcard.on .gin')]
+                // the chosen cards' resting look, read with the focus taken off for a moment
+                wrap.classList.remove('focused')
+                const rest = getComputedStyle(on[0] || wrap)
+                const from = { borderColor: rest.borderColor, boxShadow: rest.boxShadow }
+                wrap.classList.add('focused')
+                wrap.querySelectorAll('.gcard:not(.on) .gin').forEach((g) =>
+                  abs(
+                    g,
+                    [
+                      { filter: 'blur(0px)', opacity: 1, transform: 'none' },
+                      { filter: 'blur(3px)', opacity: 0.3, transform: 'scale(.95)' }
+                    ],
+                    520,
+                    t
+                  )
+                )
+                on.forEach((g, k) => {
+                  const to = getComputedStyle(g)
+                  abs(
+                    g,
+                    [
+                      { transform: 'none', ...from },
+                      { transform: 'scale(1.09)', offset: 0.55 },
+                      {
+                        transform: 'scale(1.05)',
+                        borderColor: to.borderColor,
+                        boxShadow: to.boxShadow
+                      }
+                    ],
+                    560,
+                    t + k * 70
+                  )
+                })
+                wrap.querySelectorAll('.gcard.on .gring').forEach((r, k) =>
+                  abs(
+                    r,
+                    [
+                      { opacity: 0, transform: 'scale(.92)' },
+                      { opacity: 0.95, transform: 'none', offset: 0.3 },
+                      { opacity: 0, transform: 'scale(1.14)' }
+                    ],
+                    900,
+                    t + 140 + k * 70
+                  )
+                )
+                const c2 = $('.gcount .c2')
+                if (c1 && c2) {
+                  abs(c1, [{ opacity: 1 }, { opacity: 0 }], 200, t)
+                  abs(
+                    c2,
+                    [
+                      { opacity: 0, transform: 'translateY(16px)' },
+                      { opacity: 1, transform: 'none' }
+                    ],
+                    320,
+                    t + 120
+                  )
+                }
+              })
+          }
+          // versus: the sides rise in, then both demos run at once (each ball with its side's easing, bars fill,
+          // values count up), then the winner lights up and the other side dims
+          if (layout === 'versus') {
+            headline(0)
+            const sides = $$('.vs-side')
+            sides.forEach((sd, i) => rise(sd, 150 + i * 200, 50))
+            pop($('.vs-mid'), 320, 460, 0.3)
+            const D0 = 760
+            const DD = 1200
+            const EASES = {
+              linear: 'linear',
+              smooth: 'cubic-bezier(.65,0,.35,1)',
+              back: 'cubic-bezier(.34,1.56,.64,1)'
+            }
+            sides.forEach((sd) => {
+              const d = S[sd.classList.contains('a') ? 'a' : 'b'] || {}
+              const ease = d.ease || 'smooth'
+              const ball = sd.querySelector('.vs-ball')
+              if (ball) {
+                const X = (p, k = {}) => ({
+                  transform: `translateX(${(Number(ball.dataset.dist) * p).toFixed(1)}px)`,
+                  ...k
+                })
+                if (ease === 'bounce')
+                  add(
+                    ball,
+                    [
+                      X(0, { easing: 'ease-in' }),
+                      X(1, { offset: 0.45, easing: 'ease-out' }),
+                      X(0.8, { offset: 0.6, easing: 'ease-in' }),
+                      X(1, { offset: 0.75, easing: 'ease-out' }),
+                      X(0.93, { offset: 0.87, easing: 'ease-in' }),
+                      X(1)
+                    ],
+                    DD,
+                    D0,
+                    'linear'
+                  )
+                else add(ball, [X(0), X(1)], DD, D0, EASES[ease] || EASES.smooth)
+              }
+              const bar = sd.querySelector('.vs-bar i')
+              if (bar)
+                add(
+                  bar,
+                  [{ width: '0%' }, { width: bar.style.width }],
+                  DD,
+                  D0,
+                  ease === 'bounce' ? BOUNCE : EASES[ease] || EASES.smooth
+                )
+              count(sd.querySelector('.vv'), D0, DD)
+            })
+            const win = $('.vs-in.win')
+            if (win)
+              late.push((T) => {
+                const t = S._focusAt != null ? S._focusAt * 1000 : T + 200
+                win.classList.remove('win')
+                const rest = getComputedStyle(win)
+                const from = { borderColor: rest.borderColor, boxShadow: rest.boxShadow }
+                win.classList.add('win')
+                const to = getComputedStyle(win)
+                abs(
+                  win,
+                  [
+                    { transform: 'none', ...from },
+                    { transform: 'scale(1.04)', offset: 0.45 },
+                    { transform: 'none', borderColor: to.borderColor, boxShadow: to.boxShadow }
+                  ],
+                  600,
+                  t
+                )
+                abs(
+                  win.querySelector('.vs-badge'),
+                  [
+                    { opacity: 0, transform: 'scale(.3)' },
+                    { opacity: 1, transform: 'none' }
+                  ],
+                  420,
+                  t + 160,
+                  BOUNCE
+                )
+                abs(
+                  $('.vs-in.lose'),
+                  [
+                    { opacity: 1, filter: 'saturate(1)' },
+                    { opacity: 0.55, filter: 'saturate(.35)' }
+                  ],
+                  520,
+                  t
+                )
+              })
+          }
+
           // ---------- overlays and pins: each pops in at its `_at` (seconds into the slide; the renderer turned
           // the cue's word into it). With animations off (o.overOnly) they are the only thing that moves.
           if (o.overOnly) {
@@ -3915,6 +4712,7 @@
             end = 0
           }
           const entranceEnd = end
+          if (!o.overOnly) for (const f of late) f(entranceEnd)
           const enter = (e, at) => {
             const t = e._o.type
             if (t === 'sticker')
@@ -3936,6 +4734,17 @@
                   { opacity: 1, transform: 'none' }
                 ],
                 360,
+                at,
+                BOUNCE
+              )
+            else if (t === 'character')
+              abs(
+                e,
+                [
+                  { opacity: 0, transform: 'translateY(70px) scale(.6)' },
+                  { opacity: 1, transform: 'none' }
+                ],
+                520,
                 at,
                 BOUNCE
               )
@@ -3961,8 +4770,66 @@
                 BOUNCE
               )
           }
+          const absPop = (e, delay = 0, d = 520, from = 0.6) =>
+            abs(
+              e,
+              [
+                { opacity: 0, transform: `scale(${from})` },
+                { opacity: 1, transform: 'none' }
+              ],
+              d,
+              delay,
+              BOUNCE
+            )
+          // a stepper: coming in, its chips pop one by one; stepping on, the new current chip bounces and the
+          // finished one gets its tick
+          const stepsMove = (e, p, at) => {
+            const sts = [...e.querySelectorAll('.st')]
+            if (p._enter) {
+              enter(e, at)
+              sts.forEach((st, i) => absPop(st, at + 160 + i * 70, 320))
+              return
+            }
+            abs(
+              e.querySelector('.st.now'),
+              [
+                { transform: 'scale(.86)' },
+                { transform: 'scale(1.1)', offset: 0.55 },
+                { transform: 'none' }
+              ],
+              460,
+              at
+            )
+            const before = sts[stepAt(p.items || [], p._from)]
+            if (before && !before.classList.contains('now'))
+              absPop(before.querySelector('.n'), at + 120, 380, 0.3)
+          }
+          // a character: comes in and acts its pose; a new pose crossfades in and is acted out
+          const charMove = (e, p, at) => {
+            const old = e.querySelector('svg.old')
+            const cur = e.querySelector('svg.fig1:not(.old)')
+            if (p._enter) enter(e, at)
+            else if (old) {
+              abs(old, [{ opacity: 1 }, { opacity: 0 }], 140, at)
+              abs(cur, [{ opacity: 0 }, { opacity: 1 }], 140, at)
+            } else
+              abs(
+                cur,
+                [
+                  { transform: 'none' },
+                  { transform: 'scale(1.1)', offset: 0.4 },
+                  { transform: 'none' }
+                ],
+                360,
+                at
+              )
+            const f = cur && cur.querySelector('.fig')
+            if (f) actFig(f, at + (p._enter ? 380 : 120), abs, absPop)
+          }
           $$('.ovl .ov').forEach((e) => {
             const at = (e._o._at || 0) * 1000
+            if (e._o.type === 'character') return charMove(e, { ...e._o, _enter: true }, at)
+            if (e._o.type === 'steps') return stepsMove(e, { ...e._o, _enter: true }, at)
             enter(e, at)
             e.querySelectorAll('.mt-row').forEach((r) =>
               fillMeter(r, r._m.from ?? 0, at + 200, 900)
@@ -3972,6 +4839,8 @@
             const p = e._o
             if (!p._changed) return
             const at = (p._at || 0) * 1000
+            if (p.type === 'steps') return stepsMove(e, p, at)
+            if (p.type === 'character') return charMove(e, p, at)
             const rows = [...e.querySelectorAll('.mt-row')]
             if (p._enter) {
               enter(e, at)
@@ -4078,7 +4947,7 @@
               issues.push(
                 `${what} (${kind}) runs off the frame${vertical() ? ' or under the Shorts buttons' : ''}: shorten its text or move it (pos)`
               )
-            if (what !== 'pin') return
+            if (what !== 'pin' || kind === 'character') return
             if (hr && hit(r, hr))
               issues.push(
                 `pin (${kind}) covers the slide's text: pin it at the other edge (pos) or shorten the text`
