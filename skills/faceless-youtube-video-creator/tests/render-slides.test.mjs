@@ -45,3 +45,18 @@ describe('render-video.mjs --slides', { skip }, () => {
     assert.equal(existsSync(join(dir, 'videos/x/video/.slide.html')), false, 'temp page removed')
   })
 })
+
+describe('preview-style.mjs', { skip }, () => {
+  test("renders a dark look's six sample slides into one 1940×750 sheet", (t) => {
+    const dir = tmpProject({}, t)
+    const out = join(dir, 'kinetic.png')
+    const r = run('preview-style.mjs', ['kinetic-type', '--out', out], {
+      cwd: dir,
+      timeout: 120000
+    })
+    assert.equal(r.code, 0, r.stderr)
+    assert.ok(isPng(out))
+    const b = readFileSync(out)
+    assert.deepEqual([b.readUInt32BE(16), b.readUInt32BE(20)], [1940, 750])
+  })
+})

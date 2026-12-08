@@ -1,0 +1,19 @@
+{
+  "style": "story",
+  "pace": 4,
+  "gap": 0.07,
+  "sectionGap": 0.25,
+  "maxPause": 0.2,
+  "theme": {
+    "mode": "dark",
+    "ground": "#f6efdf",
+    "main": "#43c47f",
+    "second": "#0e3b2c",
+    "accent": "#f2c230",
+    "display": "Anton",
+    "body": "Inter",
+    "texture": "dots"
+  },
+  "imageStyle": "Flat infographic illustration on deep banknote green (#0e3b2c) with a faint guilloche money pattern. Small friendly cartoon people and objects (coins, houses with price tags, shop stalls, banks, phones) in clean flat colours with thin dark outlines, arranged in a left-to-right row like a timeline. Cream (#f6efdf) highlights, gold (#f2c230) for money, mint green (#43c47f) for growth. Clear and educational, with room for a headline at the top. No text, no photorealism, no real politicians or celebrities, no 3D.",
+  "imageStyleDay": "Flat infographic illustration on warm cream paper (#f6efdf) with a faint light-green guilloche money pattern. Small friendly cartoon people and objects (coins, houses with price tags, shop stalls, banks, phones) in clean flat colours with thin dark outlines, in a left-to-right row like a timeline. Deep green (#0e3b2c) for shapes, gold (#f2c230) for money, mint (#43c47f) for growth. No text, no photorealism, no real people, no 3D."
+}

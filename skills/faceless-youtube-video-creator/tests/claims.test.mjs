@@ -66,3 +66,38 @@ describe('claims.mjs', () => {
     assert.ok(has(claimWarnings(asks), /ends on a question/))
   })
 })
+
+describe('claims.mjs at each click-bait level', () => {
+  test('0–1 (informational): a topic label or a plain question is fine', () => {
+    for (const clickbait of [0, 1]) {
+      assert.deepEqual(claimWarnings({ text: 'PROMPT CACHING', claim }, { clickbait }), [])
+      assert.deepEqual(claimWarnings({ text: 'WHAT IS PROMPT CACHING?', claim }, { clickbait }), [])
+      assert.deepEqual(claimWarnings({ text: 'HOW LLMS WORK', claim }, { clickbait }), [])
+    }
+  })
+
+  test('2–3 keep the topic-label and question rules (3 is the default)', () => {
+    for (const clickbait of [2, 3]) {
+      assert.ok(has(claimWarnings({ text: 'HOW LLMS WORK', claim }, { clickbait }), /topic label/))
+      assert.ok(has(claimWarnings({ text: 'NO MEMORY?', claim }, { clickbait }), /is a question/))
+    }
+    assert.deepEqual(
+      claimWarnings({ text: 'HOW LLMS WORK', claim }),
+      claimWarnings({ text: 'HOW LLMS WORK', claim }, { clickbait: 3 })
+    )
+  })
+
+  test('4–5 (bold, clickbait): hype is fine; below that it is flagged', () => {
+    for (const clickbait of [4, 5])
+      assert.deepEqual(claimWarnings({ text: 'THE SECRET TIP', claim }, { clickbait }), [])
+    assert.ok(has(claimWarnings({ text: 'THE SECRET TIP', claim }, { clickbait: 3 }), /is hype/))
+  })
+
+  test('every level still asks for the claim the video pays off', () => {
+    for (const clickbait of [0, 3, 5])
+      assert.ok(
+        has(claimWarnings({ text: 'THE SECRET TIP' }, { clickbait }), /no "claim"/),
+        `${clickbait}`
+      )
+  })
+})

@@ -224,7 +224,8 @@ for (const [name, v] of variants) {
       (textSize ? ` at ${textSize}px` : '') +
       ')'
   )
-  for (const w of [...claimWarnings(v), ...warnings]) console.warn(`  warning [${name}]: ${w}`)
+  for (const w of [...claimWarnings(v, { clickbait: style.clickbait }), ...warnings])
+    console.warn(`  warning [${name}]: ${w}`)
   for (const i of [...missingLogos, ...issues]) console.error(`  PROBLEM [${name}]: ${i}`)
   if (issues.length || missingLogos.length) failed = true
   rendered.push({ name, file, hypothesis: v.hypothesis, layout: v.layout || 'bold', look: v.look })

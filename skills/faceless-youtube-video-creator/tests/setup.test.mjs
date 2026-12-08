@@ -185,3 +185,48 @@ describe('setup.mjs write', () => {
     assert.match(r.stderr, /sourceOwner must be own or third-party/)
   })
 })
+
+describe('setup.mjs: the click-bait level', () => {
+  test('defaults to 3; the config, a profile and --set change it, and write saves it', (t) => {
+    const empty = setup(['propose', '--json'], tmpProject({}, t))
+    assert.equal(empty.code, 0, empty.stderr)
+    assert.equal(empty.json().settings.clickbait, 3)
+    assert.equal(empty.json().source.clickbait, 'default')
+
+    const dir = tmpProject(
+      { [CONFIG]: { video: { clickbait: 1 }, profiles: { viral: { clickbait: 5 } } } },
+      t
+    )
+    const cfg = setup(['propose', '--json'], dir).json()
+    assert.deepEqual([cfg.settings.clickbait, cfg.source.clickbait], [1, 'config'])
+    const prof = setup(['propose', '--profile', 'viral', '--json'], dir).json()
+    assert.deepEqual([prof.settings.clickbait, prof.source.clickbait], [5, 'profile viral'])
+
+    const w = setup(['write', 'videos/a', '--set', 'clickbait=0'], dir)
+    assert.equal(w.code, 0, w.stderr)
+    assert.equal(readJson(dir, 'videos/a/style.json').clickbait, 0)
+  })
+
+  test('the summary shows it; anything but a whole 0–5 stops with exit 2', (t) => {
+    const dir = tmpProject({}, t)
+    assert.match(
+      setup(['propose', '--set', 'clickbait=4'], dir).stdout,
+      /click-bait level\s+4\s+request/
+    )
+    for (const bad of ['7', '-1', '2.5', 'high']) {
+      const r = setup(['propose', '--set', `clickbait=${bad}`], dir)
+      assert.equal(r.code, 2, bad)
+      assert.match(r.stderr, /clickbait must be 0–5/)
+    }
+  })
+
+  test('--last carries it from the previous video', (t) => {
+    const dir = tmpProject(
+      { [CONFIG]: {}, 'videos/old/style.json': { clickbait: 5, preset: 'clean' } },
+      t
+    )
+    const r = setup(['propose', 'videos/new', '--last', '--json'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    assert.equal(r.json().settings.clickbait, 5)
+  })
+})

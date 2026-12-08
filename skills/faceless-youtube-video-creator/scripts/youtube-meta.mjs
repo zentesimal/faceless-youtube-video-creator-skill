@@ -5,7 +5,8 @@
 //   node youtube-meta.mjs <$W>     prints the metadata summary; exit 2 on a problem
 //
 // $W/youtube.json (written in the skill's packaging step):
-//   title (≤ 100, ≤ 60 recommended) · titleOptions · description (≤ 5,000 bytes, chapters from out/chapters.txt) ·
+//   title (≤ 100, ≤ 60 recommended; warns when it sells more or less than style.json's `clickbait` level asks,
+//   packaging.mjs) · titleOptions · description (≤ 5,000 bytes, chapters from out/chapters.txt) ·
 //   tags (≤ 500 characters together) · categoryId ("28" Science & Technology, "27" Education) · language ("en",
 //   "es"; YouTube gets the channel's tag for it, from the channel's languages: "es" → "es-ES" when the channel lists
 //   es-ES) · defaultLanguage / defaultAudioLanguage (optional: YouTube's title-and-description and video language,
@@ -21,11 +22,12 @@
 // captions "out/short.srt", the description links the long video (`longVideo`: its URL, also set as the Short's
 // Related video in Studio), `#Shorts` in the title or description. It also checks the captions for the same MP4
 // on the other platforms: `instagram.caption` (Reels: ≤ 2,200 characters, ≤ 5 hashtags) and `tiktok.caption`
-// (≤ 4,000 characters), each the text to paste, with its 3–5 hashtags at the end, and `instagram.aiLabel` /
+// (≤ 4,000 characters; warns outside 200–600 and without an emoji, packaging.mjs), each the text to paste, with its 3–5 hashtags at the end, and `instagram.aiLabel` /
 // `tiktok.aiLabel`: that app's AI label, separate from YouTube's `containsSyntheticMedia`. Meta requires it on
 // realistic-sounding AI audio, so an AI voiceover (style.json `voice`) with `instagram.aiLabel: false` fails.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { tiktokWarnings, titleWarnings } from './packaging.mjs'
 
 const args = process.argv.slice(2)
 const W = args[0] && resolve(args[0])
@@ -107,6 +109,13 @@ else if (len(title) > (SHORT ? 70 : 60))
   )
 for (const t of d.titleOptions || [])
   if (len(t) > 100) problems.push(`title option "${t.slice(0, 30)}…" is over 100 characters`)
+// the click-bait level: the video's style.json (a Short's copy carries it), else the config's video default, else 3
+let clickbait = 3
+try {
+  const S = await import('./style.mjs')
+  clickbait = S.clickbaitLevel(styleJson.clickbait ?? S.loadConfig(W).video?.clickbait)
+} catch {}
+if (title) warnings.push(...titleWarnings(title, d.titleOptions || [], clickbait))
 const desc = String(d.description || '')
 // the credit line (open-source copy: the config's "credit", asked once at setup): on, but the link isn't there
 const CREDIT_URL = 'github.com/zentesimal/faceless-youtube-video-creator-skill'
@@ -245,6 +254,7 @@ if (SHORT) {
     const empty = hashtags.filter((h) => /^#(fyp|foryou|foryoupage|viral|parati)$/i.test(h))
     if (empty.length)
       warnings.push(`${key}.caption has ${empty.join(' ')}: swap for topic hashtags`)
+    if (key === 'tiktok') warnings.push(...tiktokWarnings(caption, d.language))
   }
   if (labels.length) warnings.push(`turn on the AI label when you upload: ${labels.join(', ')}`)
 }
@@ -294,6 +304,7 @@ else {
 }
 
 console.log(`title       ${title}`)
+console.log(`click-bait  ${clickbait}`)
 console.log(`description ${Buffer.byteLength(desc)} bytes · ${chapters.length} chapters`)
 console.log(`tags        ${tags.length} (${tagChars} characters)`)
 if (SHORT) console.log(`cover       ${d.cover || '—'}`)

@@ -32,6 +32,7 @@
   "video": {
     "minutes": 15,
     "pace": 3,
+    "clickbait": 3,
     "voice": "af_heart",
     "animate": "auto",
     "illustrations": false,
@@ -63,6 +64,13 @@
       "animate": "auto",
       "illustrations": false,
       "autonomy": "checkpoints"
+    }
+  },
+  "publish": {
+    "spacing": {
+      "youtube": { "minGap": "20h", "maxPerDay": 1 },
+      "tiktok": { "minGap": "8h", "maxPerDay": 2 },
+      "instagram": { "minGap": "20h", "maxPerDay": 1 }
     }
   },
   "credit": true,

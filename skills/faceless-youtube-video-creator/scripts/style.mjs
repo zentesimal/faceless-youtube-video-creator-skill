@@ -6,7 +6,8 @@
 //   { "preset": "<folder in ../styles/>", "pace": 1-5, "voice": "af_heart", "animate": "auto" | "off",
 //     "illustrations": false, "style": "brand" | "story", "inspiration": "/abs/folder",
 //     "theme": { "ground", "main", "second", "accent": "#hex", "display", "body", "fontFiles": {…},
-//                "texture": "dots" | "grain" | "paint" | "none", "paper": "#hex" }, "imageStyle": "…",
+//                "texture": "dots" | "grain" | "paint" | "none", "paper": "#hex",
+//                "mode": "dark" (every slide drawn dark, on `second`; a cue's `theme: "light"` is the punch) }, "imageStyle": "…",
 //     "imageMode": "day" | "dark" (generated pictures: light and daytime, or the look as it is; default dark), "gap", "sectionGap", "maxPause",
 //     "camera": "auto" | "off" | a move name (camera with parallax on scene and illustration slides; render-video.mjs),
 //     "mode": "slides" | "storyteller" (a generated illustration per sentence; storyteller.mjs),
@@ -56,6 +57,7 @@ export const DEFAULTS = {
   video: {
     minutes: 15,
     pace: 3,
+    clickbait: 3,
     voice: 'af_heart',
     animate: 'auto',
     illustrations: false,
@@ -203,6 +205,14 @@ export function scriptMoves(config, local = {}) {
   return { hooks: hooks.length ? hooks : [...DEFAULTS.script.hooks], summary, problems }
 }
 
+/** The click-bait level (0 informational … 5 clickbait; script playbook › Titles): a whole 0–5, else the default 3. */
+export function clickbaitLevel(v) {
+  const n = Number(v)
+  return v !== null && v !== undefined && v !== '' && Number.isInteger(n) && n >= 0 && n <= 5
+    ? n
+    : 3
+}
+
 export function loadStyle(W) {
   const config = loadConfig(W)
   const p = W && join(W, 'style.json')
@@ -218,8 +228,9 @@ export function loadStyle(W) {
         `style preset "${presetName}" not found in ${join(skill, 'styles')} (have: ${listPresets().join(', ') || 'none'})`
       )
     base = readJson(pp, `styles/${presetName}/style.json`)
-    // captions, sound effects and music are the user's choice for each video: a look never sets them
+    // captions, sound effects, music and the click-bait level are the user's choice for each video: a look never sets them
     for (const k of PER_VIDEO_KEYS) delete base[k]
+    delete base.clickbait
   }
   const s = {
     inspiration: presetDir && join(presetDir, 'images'),
@@ -248,6 +259,7 @@ export function loadStyle(W) {
   return {
     ...s,
     script: scriptMoves(config, local),
+    clickbait: clickbaitLevel(s.clickbait),
     imageStyle: s.imageStyle || L.imageStyle || null,
     imageMode: s.imageMode || L.imageMode || 'dark',
     style: story ? 'story' : 'brand',
@@ -344,6 +356,8 @@ export function fontsCss(style) {
     fontFace('Fraunces', join(bundled, 'Fraunces.woff2')),
     fontFace('Inter', join(bundled, 'Inter.woff2')),
     fontFace('JetBrainsMono', join(bundled, 'JetBrainsMono.woff2'), '100 800'),
+    fontFace('Oswald', join(bundled, 'Oswald.woff2'), '200 700'),
+    fontFace('Anton', join(bundled, 'Anton.woff2'), '400'),
     fontFace('Roboto', join(yt, 'Roboto-400.woff2'), '400'),
     fontFace('Roboto', join(yt, 'Roboto-500.woff2'), '500 700')
   ]
@@ -397,15 +411,19 @@ export function themeWarnings(style) {
     out.push(
       `ground ${t.ground} vs second ${t.second} contrast is ${c.toFixed(1)}:1 (< 4.5): text will be hard to read`
     )
-  const m = contrast(t.ground, t.main)
+  if (t.mode !== undefined && !['light', 'dark'].includes(t.mode))
+    out.push(`theme.mode is "light" or "dark", got "${t.mode}"`)
+  // in a dark look (theme "mode": "dark") slides are drawn on `second`, so bold words and highlights sit on it
+  const [bgName, bg] = t.mode === 'dark' ? ['second', t.second] : ['ground', t.ground]
+  const m = contrast(bg, t.main)
   if (m < 3)
     out.push(
-      `ground ${t.ground} vs main ${t.main} contrast is ${m.toFixed(1)}:1 (< 3): bold words and numbers will fade`
+      `${bgName} ${bg} vs main ${t.main} contrast is ${m.toFixed(1)}:1 (< 3): bold words and numbers will fade`
     )
-  const a = contrast(t.ground, t.accent)
+  const a = contrast(bg, t.accent)
   if (a < 1.5)
     out.push(
-      `ground ${t.ground} vs accent ${t.accent} contrast is ${a.toFixed(1)}:1 (< 1.5): highlights will barely show; pick a stronger accent`
+      `${bgName} ${bg} vs accent ${t.accent} contrast is ${a.toFixed(1)}:1 (< 1.5): highlights will barely show; pick a stronger accent`
     )
   return out
 }

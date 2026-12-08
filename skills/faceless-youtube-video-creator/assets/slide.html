@@ -2879,7 +2879,10 @@
           mustFit = []
           C = C || {}
           const layout = S.layout || 'statement'
+          // a look with theme "mode": "dark" draws every slide dark; `theme: "light"` is then the punch
+          const allDark = (C.theme || {}).mode === 'dark'
           const dark =
+            (allDark && S.theme !== 'light') ||
             S.theme === 'dark' ||
             layout === 'chapter' ||
             layout === 'subscribe' ||

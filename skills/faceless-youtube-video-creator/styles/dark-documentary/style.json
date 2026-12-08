@@ -1,0 +1,19 @@
+{
+  "style": "story",
+  "pace": 4,
+  "gap": 0.08,
+  "sectionGap": 0.35,
+  "maxPause": 0.25,
+  "theme": {
+    "mode": "dark",
+    "ground": "#ece6da",
+    "main": "#d63a2f",
+    "second": "#0f0e0c",
+    "accent": "#e8b931",
+    "display": "Oswald",
+    "body": "Inter",
+    "texture": "grain"
+  },
+  "imageStyle": "Dark archival documentary still: a single subject (an artifact, a building, a document, a silhouette) lit by one hard side light against near-black (#0f0e0c), heavy film grain, soft vignette, desaturated sepia and cold grey tones. One small element in deep red (#d63a2f), an optional yellow (#e8b931) evidence tag or tape. It looks like a found photograph or a piece of case-file evidence: slightly worn, never glossy. No gore, no recognisable real people, no text, no 3D render, no fantasy art.",
+  "imageStyleDay": "Archival documentary still in flat daylight on aged manila paper (#e9dcc0): a single artifact, document or place photographed like evidence, muted sepia and grey tones, fine film grain, worn edges. One small deep red (#d63a2f) mark or stamp, an optional yellow (#e8b931) evidence tag. No gore, no recognisable real people, no text, no 3D render."
+}

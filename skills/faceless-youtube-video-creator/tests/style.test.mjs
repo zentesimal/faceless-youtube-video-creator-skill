@@ -159,3 +159,65 @@ describe('style.mjs imagePrompt', () => {
     assert.match(imagePrompt('x', style, 'background'), /no people, no characters/)
   })
 })
+
+describe('style.mjs: dark looks and the shipped presets', () => {
+  test('a dark look checks main and accent against second, where they are drawn', () => {
+    const dark = {
+      mode: 'dark',
+      ground: '#ece6da',
+      second: '#0f0e0c',
+      main: '#d63a2f',
+      accent: '#e8b931'
+    }
+    assert.deepEqual(themeWarnings({ theme: dark }), [])
+    // the same colours as a light look would fail: red and yellow on bone white
+    const light = themeWarnings({ theme: { ...dark, mode: undefined } })
+    assert.ok(
+      light.some((w) => /ground #ece6da vs accent/.test(w)),
+      light.join('; ')
+    )
+    assert.ok(
+      themeWarnings({ theme: { ...dark, mode: 'dim' } }).some((w) =>
+        /theme.mode is "light" or "dark"/.test(w)
+      )
+    )
+  })
+
+  test('every shipped preset has a style.md, a preview and a theme that passes the contrast check', async () => {
+    const { existsSync, readFileSync } = await import('node:fs')
+    const { SKILL } = await import('./helpers.mjs')
+    const names = listPresets()
+    for (const n of ['dark-documentary', 'stick-figure', 'money-infographic', 'kinetic-type'])
+      assert.ok(names.includes(n), n)
+    for (const n of names) {
+      const dir = join(SKILL, 'styles', n)
+      assert.ok(existsSync(join(dir, 'style.md')), `${n}/style.md`)
+      assert.ok(existsSync(join(dir, 'preview.png')), `${n}/preview.png`)
+      const json = JSON.parse(readFileSync(join(dir, 'style.json'), 'utf8'))
+      if (json.theme?.ground) assert.deepEqual(themeWarnings({ theme: json.theme }), [], n)
+      for (const f of Object.values(json.theme?.fontFiles || {}))
+        assert.ok(existsSync(join(dir, f)), `${n}: ${f}`)
+    }
+  })
+})
+
+describe('style.mjs: the click-bait level', () => {
+  test('clickbaitLevel keeps a whole 0–5 and falls back to 3', async () => {
+    const { clickbaitLevel } = await import('../scripts/style.mjs')
+    assert.deepEqual([0, 5, '2'].map(clickbaitLevel), [0, 5, 2])
+    assert.deepEqual([undefined, null, '', 9, 2.5, 'high'].map(clickbaitLevel), [3, 3, 3, 3, 3, 3])
+  })
+
+  test("loadStyle: the video's style.json, else the config's video.clickbait; a look never sets it", (t) => {
+    const dir = tmpProject(
+      {
+        'faceless-youtube.config.json': { video: { clickbait: 1 } },
+        'a/style.json': { preset: 'kinetic-type', clickbait: 4 },
+        'b/style.json': { preset: 'kinetic-type' }
+      },
+      t
+    )
+    assert.equal(loadStyle(join(dir, 'a')).clickbait, 4)
+    assert.equal(loadStyle(join(dir, 'b')).clickbait, 1)
+  })
+})

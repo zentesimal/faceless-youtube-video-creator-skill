@@ -1,0 +1,19 @@
+{
+  "style": "story",
+  "pace": 5,
+  "gap": 0.06,
+  "sectionGap": 0.2,
+  "maxPause": 0.2,
+  "theme": {
+    "ground": "#ffffff",
+    "main": "#e0322b",
+    "second": "#141414",
+    "accent": "#2f6fe0",
+    "display": "Inter",
+    "body": "Patrick Hand",
+    "fontFiles": { "body": "fonts/PatrickHand.woff2" },
+    "texture": "none",
+    "paper": "#ffffff"
+  },
+  "imageStyle": "Minimal stick-figure illustration on a pure white background: round-headed stick or bean figures drawn with confident, slightly uneven black ink lines, expressive faces with simple eyes and eyebrows, motion and shake marks for emotion. Mostly black and grey; one figure or object picked out in blue (#2f6fe0) and at most one red (#e0322b) detail. Lots of empty space, one clear action, no background scenery, no text, no shading, no 3D, no realistic people."
+}

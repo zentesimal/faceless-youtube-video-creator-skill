@@ -21,10 +21,11 @@ const SPECIFIC =
   /[\d×%=→<>]|\b(no|not|never|can'?t|won'?t|don'?t|doesn'?t|isn'?t|stop|beats?|vs|nunca|deja|gana|sin)\b/i
 
 /**
- * Warnings for one variant's headline (`v.text`) and its `claim`. `angle` softens the question rule: a `curiosity`
+ * Warnings for one variant's headline (`v.text`) and its `claim`, at the video's click-bait level (0–1: a topic
+ * label is fine; 4–5: hype is fine, the claim still has to be there). `angle` softens the question rule: a `curiosity`
  * variant may ask, but only a question the claim answers. Returns an array of strings (empty = a direct claim).
  */
-export function claimWarnings(v = {}) {
+export function claimWarnings(v = {}, { clickbait = 3 } = {}) {
   const raw = String(headlineOf(v)).replace(/\[([\w.-]+)\]/g, '$1') // [google] logo token → google
   const text = raw.replace(/\s*\n\s*/g, ' ').trim()
   const out = []
@@ -35,17 +36,18 @@ export function claimWarnings(v = {}) {
       'no "claim": write the one sentence this headline asserts and where the video proves it ("ChatGPT miscounts letters because it reads tokens; shown in IDEA 1")'
     )
   const question = /[?¿]/.test(text)
-  if (question && v.angle !== 'curiosity')
+  if (question && v.angle !== 'curiosity' && clickbait >= 2)
     out.push(
       `"${text}" is a question: state the answer instead ("NO MEMORY?" → "IT FORGETS YOU"); only a curiosity variant asks`
     )
   else if (question && !v.claim)
     out.push('a curiosity question needs the "claim" it opens, so the video can close it')
-  if (LABEL.test(text) && !question)
+  // click-bait level 0–1 (informational) may name the topic; 4–5 may tease, as long as the `claim` pays it off
+  if (LABEL.test(text) && !question && clickbait >= 2)
     out.push(
       `"${text}" reads as a topic label: say what is true about it ("HOW LLMS WORK" → "IT ONLY PREDICTS WORDS")`
     )
-  const vague = text.match(VAGUE)
+  const vague = clickbait >= 4 ? null : text.match(VAGUE)
   if (vague)
     out.push(
       `"${vague[0]}" is hype, not a claim: name the result, the number or the mistake it stands for`
@@ -53,6 +55,7 @@ export function claimWarnings(v = {}) {
   if (
     !question &&
     !vague &&
+    clickbait >= 2 &&
     v.angle !== 'proof' &&
     !SPECIFIC.test(text) &&
     text.split(/\s+/).length <= 2

@@ -39,7 +39,7 @@ How it shapes each part:
 - **Terms**: at 0–2, say a term only if the viewer will meet it again (in the app, in an article), introduce it once ("this memory limit has a name: the context window") and keep using the same word. Never stack two new terms in one sentence. At 4–5, don't define what the viewer already knows; that reads as talking down.
 - **Depth**: lower levels go wider and shallower (fewer ideas, each with one clear win); higher levels go deeper on fewer claims (the why, the limits, the numbers). Never pad a low-level video to reach a long length: if the topic needs 15 minutes, it's probably a level-3 video.
 - **Research**: at 3–5, every number and claim gets a source (§2b recommended); at 0–2, still check facts, but put the numbers on screen sparingly (one per idea at most).
-- **Packaging**: titles and thumbnail words at the same level: outcome and plain words at 0–2 ("Why ChatGPT forgets what you said"), the precise term at 4–5 ("Context windows: why 200k tokens isn't 200k").
+- **Packaging**: titles and thumbnail words at the same level: the outcome in plain words at 0–2 ("Why ChatGPT forgets what you said after 20 messages"), the precise term with its number at 4–5 ("Context windows: why 200k tokens isn't 200k"). How hard the title sells is the click-bait level (Titles, below), a setting of its own.
 
 ### Audience: developer (solo / indie)
 
@@ -273,11 +273,55 @@ Rules:
 
 ## Title and description (`youtube.md`)
 
-- **Titles:** 3 options, ≤ 60 characters (≤ 100 hard), the payoff or the tension first. Same promise as the hook's first line and the thumbnails. No clickbait the video doesn't pay off.
+- **Titles:** 3 options, ≤ 60 characters (≤ 100 hard), the payoff or the tension first, following the rules in Titles below. Same promise as the hook's first line and the thumbnails. No clickbait the video doesn't pay off.
 - **Description:** first 2 lines (shown above "…more") restate the promise with the main search phrase from the CSV. Then 3–5 lines on what's inside, the chapters, any links mentioned in the video, then the footer from `channel.md`.
 - **Chapters:** from `chapters.txt` (first one at `0:00`, at least 3, each ≥ 10 s). These are estimates from word counts: **re-time them from the final edit** before publishing.
 - **Tags:** 5–10, from the CSV's queries; they matter little, don't spend time on them.
 - **Pinned comment:** the first comment under the video, posted from the channel and pinned. Draft three, one per type, and let the user pick (see Pinned comment below).
+
+## Titles
+
+How hard a title sells is a setting: the **click-bait level** (`"clickbait"` in `style.json`, 0–5, default 3; asked in the settings summary, SKILL.md §1a). It sets the titles, the thumbnail words (thumbnail playbook › How to use it), a Short's title and cover, and a TikTok caption's first line. Whatever the level, the video pays off what the title promises: a higher level teases harder, it never lies.
+
+| Level | Name              | Titles                                                                                           | Example                                                  |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| 0     | Informational     | name the topic plainly; a question or "explained" is fine; no hype, no `!`                       | What is prompt caching?                                  |
+| 1     | Descriptive       | the topic and what it does for the viewer, stated flat                                           | Prompt caching: pay less for repeated prompts            |
+| 2     | Benefit-led       | the payoff first, a number when there's an honest one; the topic named; never a bare topic label | Cut your API bill in half with prompt caching            |
+| 3     | Curious (default) | one option with a number, one with a curiosity gap, no topic labels (the rules below)            | The one setting that halves your prompt bill             |
+| 4     | Bold              | every option has a gap or stakes, the chosen one included; capitals on one stake word            | Stop paying TWICE for the same prompt                    |
+| 5     | Clickbait         | the subject may be withheld, emotional words, one `!` allowed; every option a gap                | The tip that will make you save money with your prompts! |
+
+At **level 3** (the default), write the three options this way; levels 2 and 4–5 keep the same spirit, softer or harder:
+
+- **Lead with what the viewer gets or avoids** (money, time, a mistake, a better result), in their words, not the topic's name. The topic's term can come second ("…with prompt caching") or stay in the description.
+- **At least one option with a number** the video proves: a cost, a time, a percentage, a count, steps ("Cut your API bill in half with one setting", "3 prompts that save an hour a day"). A real number from the script or the research, never one made up for the title.
+- **At least one option with a curiosity gap**: name the payoff, hold back the how ("The one setting that…", "Why your…", "The tip that…", "What nobody tells you about…"). The video's first 30 seconds must start closing the gap, and the thumbnail mustn't give the answer away.
+- **Never a topic label** (from level 2): no "X: what it is", "What is X?", "X explained", "Introduction to X". If the topic really is "what is X", promise the reason to care ("What ChatGPT does with your prompt before it answers").
+- **Specific beats clever**: a tool, a number or a situation the viewer recognises ("after 20 messages", "on the free plan") does more than an adjective ("amazing", "insane", "brutal").
+
+At **levels 0–1** the topic's name leads and the title says plainly what the video covers; no `!`, no "you won't believe", no withheld subject. At **level 5** the subject may be held back entirely ("The tip that…"), so the hook's first sentence names it.
+
+Formulas that carry the most-viewed faceless videos right now (a December 2026 study of fast-growing channels; 1.4–8.3M views each), for levels 2–5. Fit one to the video's real payoff:
+
+- **Number and gap together**, the number in the concrete part and the gap in the verb: "The fort where 70 people vanished", "3 prompts that cut your bill in half".
+- **Belief reversal**: "We were wrong about X", "Once you understand X, you'll stop Y". Name a belief the viewer holds, promise to break it.
+- **Benchmark**: "worse than / bigger than / cheaper than [something famous]".
+- **Compression**: "All of X in 18 minutes", "All of dark psychology explained in 20 minutes": the number is the time it costs.
+- **Paradox**: "solved by accident", "the faster model that costs less".
+- **Small list, universal win**: "5 skills to win any conversation" (3–7 items, a win everyone wants).
+- **Mechanics**: 4–9 words, capitals on at most one stake word, at most one `!`, `?` or `…`, a specific odd number over a round one (17, not 20), and a series tag (`[PART 2]`) for a multi-part topic.
+- **Saturation check**: before settling, search the exact angle. If the first page is all near-identical titles (about 20 "how the rich avoid taxes" videos sat at 12–700 views), change the angle, not just the wording.
+
+| Topic label (level 0)      | Level 3: payoff, number or curiosity                  |
+| -------------------------- | ----------------------------------------------------- |
+| Prompt caching: what it is | The one setting that halves your prompt bill          |
+| Context windows explained  | Why ChatGPT forgets what you said after 20 messages   |
+| What is RAG?               | The 3-step trick that stops AI from making up sources |
+| Introduction to AI agents  | 5 tasks an AI agent already does better than you      |
+| Temperature in LLMs        | The one setting that makes ChatGPT stop guessing      |
+
+`youtube-meta.mjs` checks the titles against the video's level (warnings only): at 0–1 a title with hype or a `!`; from 2 a title that only names the topic; at 3 none of the title and its `titleOptions` with a number or a curiosity gap; at 4–5 a chosen title with neither. Spanish videos follow the same levels, in Spanish. The same rules apply to a Short's title (shorts playbook › Packaging) and to the thumbnail's words (thumbnail playbook › How to use it).
 
 ## Pinned comment
 

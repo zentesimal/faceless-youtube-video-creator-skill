@@ -8,15 +8,17 @@
 //        accounts and the next queue slot. Read-only.
 //   node zernio.mjs plan <$W> (--at "YYYY-MM-DD HH:mm" | --queue | --now) [--tz <IANA>] [--shorts "+2d,+4d,+6d"]
 //        [--shorts-time HH:mm] [--thumb A|B|C] [--visibility public|private|unlisted] [--playlist <id>]
-//        [--no-first-comment] [--subtitles | --no-subtitles] [--account youtube=<id> …] [--json]
+//        [--no-first-comment] [--subtitles | --no-subtitles] [--account youtube=<id> …]
+//        [--spacing tiktok=8h/2,… | --no-spacing] [--json]
 //        writes $W/publish.json: the long-video post and one post per Short (times, platforms, what is skipped
 //        and why), after checking the files, youtube.json (youtube-meta.mjs) and Zernio's limits. Reads the
-//        accounts; posts nothing. With style.json "uploadSubtitles": true (or --subtitles), each video's subtitle file
+//        accounts and the profile's other posts; posts nothing. The spacing rule (spacing.mjs: a minimum gap and a
+//        cap per day on each network) moves a Short that clashes to the next day that clears it, and says so. With style.json "uploadSubtitles": true (or --subtitles), each video's subtitle file
 //        (out/video.srt, a Short's out/short.srt) goes with it as a caption track in youtube.json's language.
 //   node zernio.mjs long <$W> --confirm [--dry-run] [--force] [--wait 90]
 //        uploads out/video.mp4 + the thumbnail and creates the scheduled YouTube post; waits up to --wait seconds
 //        for YouTube's URL (Zernio uploads a scheduled video early, as private until its time).
-//   node zernio.mjs shorts <$W> --confirm [--after <youtube url>] [--dry-run] [--force]
+//   node zernio.mjs shorts <$W> --confirm [--after <youtube url>] [--dry-run] [--force] [--no-spacing]
 //        uploads each Short + its cover and creates one post per Short (YouTube Shorts, TikTok, Instagram Reels:
 //        the connected ones) at the long video's time + each offset. --after = the long video went up by hand
 //        (it's live at that URL): the offsets count from now. Writes the long video's URL into each Short's
@@ -40,7 +42,10 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import * as SP from './spacing.mjs'
 import * as S from './style.mjs'
+
+const { partsIn, utcMs, addDays } = SP
 
 const here = dirname(fileURLToPath(import.meta.url))
 const args = process.argv.slice(2)
@@ -63,7 +68,8 @@ const VALUE_FLAGS = [
   '--wait',
   '--after',
   '--short',
-  '--profile'
+  '--profile',
+  '--spacing'
 ]
 const positional = args
   .slice(1)
@@ -240,37 +246,6 @@ function pickAccounts(list) {
 const who = (a) => (a ? `${a.displayName || a.username || a._id}` : '—')
 
 // ---------- time (wall-clock times in the channel's timezone) ----------
-const pad = (n) => String(n).padStart(2, '0')
-function partsIn(ms, tz) {
-  const f = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23'
-  })
-  const o = Object.fromEntries(f.formatToParts(new Date(ms)).map((p) => [p.type, p.value]))
-  return { date: `${o.year}-${o.month}-${o.day}`, time: `${o.hour}:${o.minute}` }
-}
-function utcMs(date, time, tz) {
-  const [y, mo, d] = date.split('-').map(Number)
-  const [h, mi] = time.split(':').map(Number)
-  const want = Date.UTC(y, mo - 1, d, h, mi)
-  let ms = want
-  for (let i = 0; i < 3; i++) {
-    const p = partsIn(ms, tz)
-    const [py, pmo, pd] = p.date.split('-').map(Number)
-    const [ph, pmi] = p.time.split(':').map(Number)
-    ms += want - Date.UTC(py, pmo - 1, pd, ph, pmi)
-  }
-  return ms
-}
-const addDays = (date, n) => {
-  const [y, m, d] = date.split('-').map(Number)
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
-}
 const validTz = (tz) => {
   try {
     new Intl.DateTimeFormat('en', { timeZone: tz })
@@ -290,6 +265,52 @@ const parseOffsets = (s) =>
       return { days: Number(m[1]), time: m[2] || null, label: x }
     })
 const human = (date, time, tz) => `${date} ${time} (${tz})`
+
+// ---------- spacing between posts on one network (spacing.mjs, references/zernio.md › Spacing) ----------
+/** The rule for this video, or null when it's off: the config's publish.spacing, style.json, --spacing / --no-spacing. */
+function spacingRule(style) {
+  const once = has('--no-spacing')
+    ? false
+    : flag('--spacing', null)
+      ? SP.parseSpacingFlag(flag('--spacing', ''))
+      : undefined
+  try {
+    return SP.resolveSpacing(config?.publish?.spacing, style.spacing, once)
+  } catch (e) {
+    stop(e.message)
+  }
+}
+/** The profile's posts around [fromMs, toMs] as busy slots, minus this video's own; null when they can't be read. */
+async function busySlots(profileId, fromMs, toMs, exclude, tz) {
+  if (!KEY) {
+    warn("no ZERNIO_API_KEY: the spacing rule can't see the profile's other posts")
+    return null
+  }
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10)
+  const posts = []
+  for (let page = 0; page < 10; page++) {
+    const q = new URLSearchParams({
+      profileId,
+      fromDate: day(fromMs),
+      toDate: day(toMs),
+      limit: '100',
+      offset: String(page * 100)
+    })
+    const r = await api('GET', `/posts?${q}`)
+    if (!r.ok) {
+      warn(
+        `couldn't list the profile's posts (HTTP ${r.status}): the spacing rule only counts this video's own posts`
+      )
+      return null
+    }
+    const got = r.data.posts || []
+    posts.push(...got)
+    if (got.length < 100) break
+  }
+  return SP.busyFromPosts(posts, { exclude, fallbackTz: tz })
+}
+const ownPostIds = (pub) =>
+  [pub?.long?.postId, ...(pub?.shorts || []).map((x) => x.postId)].filter(Boolean)
 
 // ---------- files ----------
 const ytUrl = (u) => /^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(String(u || ''))
@@ -1098,6 +1119,51 @@ if (cmd === 'status') {
     problems.forEach((x) => console.error('PROBLEM: ' + x))
     process.exit(2)
   }
+  // the spacing rule: a Short that clashes moves to the next day that clears it (same clock time); the long video's
+  // time is the user's pick, so a clash there is only a warning
+  const rule = spacingRule(style)
+  if (rule && date && time) {
+    const startMs = utcMs(date, time, tz)
+    const lastDays = Math.max(0, ...shorts.map((s) => s.days || 0))
+    const busy =
+      (await busySlots(
+        p._id,
+        startMs - 2 * 86400000,
+        startMs + (lastDays + 30) * 86400000,
+        ownPostIds(prev),
+        tz
+      )) || []
+    if (!keepLong) {
+      const c = SP.clashes({ ms: startMs, platforms: ['youtube'], busy, rule, tz })
+      for (const x of c)
+        warn(
+          `spacing: the long video on YouTube: ${x.why}${mode === 'queue' ? ' (the queue time is an estimate)' : ''}; pick another time, or --no-spacing`
+        )
+    }
+    busy.push({ platform: 'youtube', ms: startMs, label: yt.title || 'the long video' })
+    for (const s of shorts) {
+      const pfs = Object.keys(s.accounts || {})
+      if (!pfs.length) continue
+      const sDate = s.date || addDays(date, s.days)
+      const sTime = s.time || time
+      if (!s.postId) {
+        let at
+        try {
+          at = SP.place({ date: sDate, time: sTime, platforms: pfs, busy, rule, tz })
+        } catch (e) {
+          stop(`Short ${s.n}: ${e.message}`)
+        }
+        if (at.days) {
+          s.plannedOffset ||= s.offset
+          s.days += at.days
+          s.offset = `+${s.days}d${s.time ? `@${s.time}` : ''}`
+          s.spacing = at.moved.map((x) => `${x.platform}: ${x.why}`)
+        }
+      }
+      const ms = utcMs(s.date || addDays(date, s.days), sTime, tz)
+      for (const pf of pfs) busy.push({ platform: pf, ms, label: s.title || `Short ${s.n}` })
+    }
+  }
   const pub = {
     version: 1,
     via: 'zernio',
@@ -1125,6 +1191,7 @@ if (cmd === 'status') {
           urls: {}
         },
     shorts,
+    spacing: rule || false,
     uploads: prev?.uploads || {},
     plannedAt: new Date().toISOString()
   }
@@ -1138,6 +1205,7 @@ if (cmd === 'status') {
     `wrote ${relative(process.cwd(), PUB()).startsWith('..') ? PUB() : relative(process.cwd(), PUB())}\n`
   )
   console.log(`Zernio profile  ${p.name} · timezone ${tz}`)
+  console.log(`spacing         ${SP.describeSpacing(rule)}`)
   if (keepLong)
     console.log(
       L.manual
@@ -1167,10 +1235,10 @@ if (cmd === 'status') {
     )
   if (!keepLong) console.log(`                ${languageLine(languageFields(W, yt))}`)
   for (const s of shorts) {
-    const at = `+${s.days}d after the long video${s.time ? ` at ${s.time}` : ''}`
+    const at = `+${s.days}d after the long video${s.time ? ` at ${s.time}` : ''}${s.spacing ? ` (moved from ${s.plannedOffset} by the spacing rule)` : ''}`
     const to = Object.keys(s.accounts)
     console.log(
-      `Short ${s.n}         ${at} → ${to.length ? to.join(' + ') : 'nowhere'} · "${s.title}"${s.accounts.youtube ? ` · ${languageLine(languageFields(join(W, s.folder), readJson(join(W, s.folder, 'youtube.json'), {}))).replace(/ \(.*\)$/, '')} (YouTube)` : ''}${s.subtitles ? ` · subtitles ${s.subtitles.language} (YouTube)` : ''}${s.skipped.length ? `\n                skipped: ${s.skipped.join('; ')}` : ''}`
+      `Short ${s.n}         ${at} → ${to.length ? to.join(' + ') : 'nowhere'} · "${s.title}"${s.accounts.youtube ? ` · ${languageLine(languageFields(join(W, s.folder), readJson(join(W, s.folder, 'youtube.json'), {}))).replace(/ \(.*\)$/, '')} (YouTube)` : ''}${s.subtitles ? ` · subtitles ${s.subtitles.language} (YouTube)` : ''}${s.skipped.length ? `\n                skipped: ${s.skipped.join('; ')}` : ''}${s.spacing ? `\n                spacing: ${s.spacing.join('; ')}` : ''}`
     )
   }
   console.log(
@@ -1257,6 +1325,42 @@ if (cmd === 'status') {
   if (!base.date)
     stop("the long video's release time isn't known yet: run `check`, then `shorts` again")
   if (!pub.shorts.length) stop('no Shorts in publish.json: make them (§9), then `plan` again')
+  // the plan's spacing rule, checked again against what the profile holds now: posting is never moved silently,
+  // so a new clash means planning again (the plan moves the Short and the user sees it)
+  const rule = has('--no-spacing') ? null : pub.spacing || null
+  if (rule) {
+    const tz = pub.timezone
+    const baseMs = utcMs(base.date, base.time, tz)
+    const lastDays = Math.max(0, ...pub.shorts.map((x) => x.days || 0))
+    const busy = await busySlots(
+      pub.profileId,
+      baseMs - 2 * 86400000,
+      baseMs + (lastDays + 30) * 86400000,
+      ownPostIds(pub),
+      tz
+    )
+    if (busy) {
+      busy.push({ platform: 'youtube', ms: baseMs, label: L.title || 'the long video' })
+      const clash = []
+      for (const s of pub.shorts) {
+        const pfs = Object.keys(s.accounts || {})
+        const d = s.postId ? s.date : addDays(base.date, s.days)
+        if (!pfs.length || !d) continue
+        const t = s.time || base.time
+        const ms = utcMs(d, t, tz)
+        if (!s.postId || has('--force'))
+          for (const c of SP.clashes({ ms, platforms: pfs, busy, rule, tz }))
+            clash.push(`Short ${s.n} at ${human(d, t, tz)} on ${c.platform}: ${c.why}`)
+        for (const pf of pfs) busy.push({ platform: pf, ms, label: s.title || `Short ${s.n}` })
+      }
+      if (clash.length) {
+        clash.forEach((x) => console.error('PROBLEM: spacing: ' + x))
+        stop(
+          "the profile has posts the plan didn't count: run `zernio.mjs plan` again (it moves the Shorts), show it to the user, then `shorts` (--no-spacing posts at the planned times anyway)"
+        )
+      }
+    }
+  }
   const created = []
   for (const s of pub.shorts) {
     if (s.postId && !has('--force')) {

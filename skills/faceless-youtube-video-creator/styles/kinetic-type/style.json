@@ -1,0 +1,20 @@
+{
+  "style": "story",
+  "pace": 5,
+  "animate": "auto",
+  "gap": 0.04,
+  "sectionGap": 0.15,
+  "maxPause": 0.15,
+  "theme": {
+    "mode": "dark",
+    "ground": "#ffffff",
+    "main": "#ffd400",
+    "second": "#0b0b0b",
+    "accent": "#ff3b30",
+    "display": "Anton",
+    "body": "Oswald",
+    "texture": "none"
+  },
+  "imageStyle": "High-contrast dramatic image on a pure black background (#0b0b0b): one bold subject (an object, a landmark, an animal or a classical marble statue) lit by a strong rim light, sharp and saturated, isolated with empty black space on one side for big type. An accent glow or detail in yellow (#ffd400), an optional red (#ff3b30) highlight. Punchy and poster-like, crisp at 1080p. No text, no busy backgrounds, no real celebrities, no 3D cartoon style.",
+  "imageStyleDay": "Bold poster-like image on a bright flat yellow background (#ffd400): one sharp, saturated subject (an object, a landmark, an animal or a marble statue) with a hard drop shadow, isolated with empty space on one side for big black type. An optional red (#ff3b30) detail. No text, no busy backgrounds, no real celebrities, no 3D cartoon style."
+}

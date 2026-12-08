@@ -26,9 +26,39 @@ any time  summary $W  (the publish summary again, from publish.json, no Zernio c
 
 - **When:** `--at "YYYY-MM-DD HH:mm"` in the profile's timezone (or `--tz`), `--queue` (the next free slot) or `--now`. Public by default; Zernio uploads a scheduled video early, as private, and YouTube releases it at that time.
 - **The Shorts:** `shortsSchedule` (`"+2d,+4d,+6d"`, or `"+2d@19:00"` for another clock time) counts from the long video's release. A long video uploaded by hand: `plan $W --after <its URL>`, then `shorts $W --confirm`. The offsets then count from now.
+- **Spacing (on by default):** a minimum gap and a cap per day on each network, counted with the profile's other posts (scheduled or already out, from any video), so two videos' Shorts don't land on TikTok in the same hour. `plan` reads those posts from Zernio, then moves a Short that clashes to the next day that clears every platform it goes to, at the same clock time, and prints why ("moved from +2d by the spacing rule … tiktok: "Other video" is 2 h away"). The long video's time is the user's pick, so a clash there is only a warning. `shorts` checks again before posting and stops on a new clash (plan again, show it, then post), so nothing is moved without the user seeing it. See Spacing below.
 - **The long video's link in the Shorts:** a Short's `youtube.json` keeps its placeholder (`"longVideo": "[URL of the long video]"`, the same text in the description) until the URL exists. `shorts` writes the URL in when it already exists (Zernio has uploaded the long video). Otherwise the Short goes out without that line, and `check` adds the link to its YouTube description once both are up.
 - **Subtitles (optional, `uploadSubtitles`, off by default):** each video's subtitle file (`youtube.json` › `captions`: `out/video.srt`, a Short's `out/short.srt`) is uploaded and attached as `mediaItems[0].subtitles: [{url, language}]`, in `youtube.json`'s `language`. YouTube gets the track; TikTok and Instagram ignore it (Zernio warns, and the Shorts have their captions burned in anyway). `--subtitles` / `--no-subtitles` override the setting for one `plan`. Zernio rejects a file over 1 MB or with no timed cues (`INVALID_SUBTITLES`); `plan` checks both first. If YouTube refuses the track at publish time, the video still goes out, without it.
 - **Safe to re-run:** `publish.json` keeps every post id. A post already with Zernio is never created twice. `plan` after the long video is scheduled re-plans only the Shorts. `cancel` deletes posts that haven't gone out yet.
+
+## Spacing
+
+The default rule, per network (YouTube counts long videos and Shorts together: one channel, one subscription feed):
+
+| Network   | Minimum gap | At most a day |
+| --------- | ----------- | ------------- |
+| YouTube   | 20 h        | 1             |
+| TikTok    | 8 h         | 2             |
+| Instagram | 20 h        | 1             |
+
+The TikTok row comes from the posting pattern of AI-tips accounts in a December 2026 sample: the ones doing well posted at one or two fixed times a day (median about 16 h apart), and the ones posting 2–5 a day, 1–2 h apart, had the weakest recent views.
+
+Change it for the channel in `faceless-youtube.config.json`, for one video in its `style.json`, or for one run with a flag; the later one wins, platform by platform:
+
+```json
+"publish": {
+  "spacing": {
+    "tiktok": { "minGap": "6h", "maxPerDay": 3 },
+    "instagram": false
+  }
+}
+```
+
+- `minGap`: a duration (`20h`, `90m`, `1d12h`, `0` for none). `maxPerDay`: a whole number, `0` for no cap. A platform set to `false` has no rule.
+- `"spacing": false` (in the config or `style.json`) turns it off; `zernio.mjs plan --no-spacing` for one run, and `--spacing tiktok=6h/3,youtube=20h/1` to change it for one run.
+- The day is the profile's timezone. Posts that failed or were cancelled don't count, nor do this video's own posts when it is planned again.
+- `publish.json` keeps the rule the plan used (`spacing`), and each moved Short its first offset (`plannedOffset`) and why (`spacing`).
+- If Zernio can't list the profile's posts, `plan` warns and spaces the video's own posts only.
 
 ## The publish summary
 

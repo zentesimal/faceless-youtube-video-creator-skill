@@ -79,6 +79,8 @@ try {
 // ---------- the settings ----------
 const BASE = {
   level: 2,
+  // how hard titles and thumbnails sell the click (script playbook › Titles): 0 informational … 5 clickbait
+  clickbait: 3,
   language: config?.identity?.language || 'en',
   minutes: null, // recommended from the level
   research: true,
@@ -227,6 +229,10 @@ function merge() {
   const level = Number(settings.level)
   if (!Number.isInteger(level) || level < 0 || level > 5)
     stop(`level must be 0–5, got ${settings.level}`)
+  const clickbait = Number(settings.clickbait)
+  if (!Number.isInteger(clickbait) || clickbait < 0 || clickbait > 5)
+    stop(`clickbait must be 0–5 (0 informational … 5 clickbait), got ${settings.clickbait}`)
+  settings.clickbait = clickbait
   if (!['en', 'es'].includes(settings.language))
     stop(`language must be en or es (for now), got ${settings.language}`)
   // a source sets the length and the research over the channel's defaults, a profile or the last video; only
@@ -431,6 +437,7 @@ const LABELS = {
   sourceOwner: 'source is',
   level: 'viewer level',
   audience: 'audience',
+  clickbait: 'click-bait level',
   minutes: 'length (min)',
   language: 'language',
   research: 'research first',

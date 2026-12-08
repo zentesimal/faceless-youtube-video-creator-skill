@@ -73,7 +73,7 @@ A cover is the Short's thumbnail: what sells the click on the Shorts shelf, in a
 
 `youtube.json` in the Short's folder, checked by `youtube-meta.mjs` (it sees `"format": "short"` in `style.json`):
 
-- `title` ≤ 70 characters: the hook as a statement or a question, not the long video's title;
+- `title` ≤ 70 characters: the hook as a statement or a question, not the long video's title, selling as hard as the video's click-bait level says (the Short's `style.json` carries it; script playbook › Titles);
 - `description`: 1–2 lines, the long video's URL, `#Shorts` and 2–3 topic hashtags;
 - `longVideo`: the long video's URL; set it as the Short's **Related video** in Studio (no API sets it);
 - `cover`: `cover/cover.png`, the approved cover (below);
@@ -100,7 +100,13 @@ Both captions:
 
 **Instagram Reels** (`instagram.caption`): 2–4 short lines, ≤ 2,200 characters, **at most 5 hashtags** (Instagram's limit). Ask for a save or a send ("Save this for your next prompt", "Send this to someone who still…"): Reels weighs saves and sends more than likes.
 
-**TikTok** (`tiktok.caption`): up to 4,000 characters, but keep it to 150–300. Lead with the search-phrase sentence, then a question people can answer in a comment (comments push a TikTok further than anything else), then the hashtags.
+**TikTok** (`tiktok.caption`): TikTok has no separate title for a video: the caption is the title, and its first line is what shows under the video. Up to 4,000 characters, but write **250–450**, in 3–5 short lines, with emojis. That's what the niche's best posts do: in a December 2026 sample of the 60 most-viewed posts from AI-tips accounts in English and Spanish, captions ran a median 287 characters (middle half 164–438) over about 4 lines, and the very long ones (1,000+) went with weaker views.
+
+- **Line 1 is the title**: 40–70 characters, at the video's click-bait level (a plain statement of the topic at 0–1, a claim with a number or a curiosity gap from 2; script playbook › Titles), with one emoji at its start or end (🤯 💸 👀).
+- **Lines 2–3**: the search phrase in a sentence with the concrete fact the Short proves (the number, the setting, the mistake). A list of 3 or more things can take emoji bullets (🔹, 1️⃣ 2️⃣ 3️⃣); fewer stay a sentence.
+- **The asks**: save it (📌) and a question to answer in a comment (👇). Comments and saves push a TikTok further than anything else.
+- **Emojis**: 1–3 in English, 2–4 in Spanish (Spanish captions in the sample used them far more: 82% did, against 37% in English). On line 1, the asks and list bullets only; never one per word.
+- Then the channel line and 3–5 hashtags in the Short's language.
 
 ```json
 "instagram": {
@@ -108,9 +114,9 @@ Both captions:
   "aiLabel": true
 },
 "tiktok": {
-  "caption": "Why ChatGPT gives you a different answer every time, and the one setting that fixes it.\n\nDid you get the same answer twice? 👇\n\n#ai #chatgpt #promptengineering #aitips",
+  "caption": "ChatGPT gives you a different answer every time 🎲\n\nIt picks every word with a roll of the dice, and one setting (temperature) turns that down: same prompt, same answer.\n\nSave this for your next prompt 📌 Did you ever get the same answer twice? 👇\n\nFull video on YouTube: @handle\n\n#ai #chatgpt #promptengineering #aitips",
   "aiLabel": true
 }
 ```
 
-`youtube-meta.mjs` checks both: length, the hashtag count (more than 5 on Reels fails), a first line past 125 characters, links, `#Shorts`, empty hashtags and the AI label.
+`youtube-meta.mjs` checks both: length, the hashtag count (more than 5 on Reels fails), a first line past 125 characters, links, `#Shorts`, empty hashtags and the AI label. On TikTok it also warns on a caption under 200 or over 600 characters, a first line over ~90, no emoji (fewer than 2 in Spanish) and an emoji pile-up.

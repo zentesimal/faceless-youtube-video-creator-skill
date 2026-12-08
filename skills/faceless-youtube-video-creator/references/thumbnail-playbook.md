@@ -38,7 +38,7 @@ A thumbnail headline **states the video's claim**: the one thing it proves, said
 
 - **Shape**: subject + verb + the specific (a number, a named result, a negation): "IT CAN'T COUNT", "CHATGPT LIED TWICE", "FREE BEATS PAID". ≤ 4 words still holds: cut the subject before the specific ("LIED TWICE"). The one exception is a `joke` sentence on a `generated` variant (Generated thumbnails): longer, but its punchline is still the claim.
 - **No hype words** (this, everything, secret, insane, crazy, you won't believe; esto, todo, secreto, increíble, brutal): they claim nothing.
-- **No topic labels** (how / why / what / guide…; cómo / por qué / qué / guía…): the title names the topic; the thumbnail says what's true about it.
+- **No topic labels** from click-bait level 2 up (how / why / what / guide…; cómo / por qué / qué / guía…): the title names the topic; the thumbnail says what's true about it. At levels 0–1 a topic label is the point.
 - **Questions only on a `curiosity` variant**, and only one the video answers with a claim you can write down.
 - **Every claim is paid off.** Write it in full in the variant's `claim` field, with where the video proves it ("ChatGPT miscounts letters because it reads tokens, not letters; shown in IDEA 1 at 3:10"). If you can't write that sentence, the headline over-promises: change the headline, not the video. Numbers come from the script, never rounded up.
 - `render-thumbnails.mjs` warns (`claims.mjs`) on a missing `claim`, a question outside `curiosity`, a topic label, a hype word and a bare noun ("TOKENS"). Fix them like any warning; keep one only when the user asks for it after hearing what it costs.
@@ -61,7 +61,17 @@ Before choosing layouts, decide **why** someone would click. Every angle is stil
 
 How to use it:
 
-- **Read the promise in `brief.md`** and write one claim per angle (9 lines, a minute's work: each a statement the script proves), in the video's language and at the viewer level. Pick the two strongest, from **different** rows. Good default pairs: `explain` vs `desire` (clarity or payoff?), `desire` vs `fear` (gain or loss?), `curiosity` vs `proof` (question or evidence?). For low viewer levels (0–2) keep one variant `explain` unless the title already explains it; beginners click what they understand (and an `explain` claim is still a claim: "IT ONLY GUESSES", not "WHAT IS AI").
+- **Read the promise in `brief.md`** and write one claim per angle (9 lines, a minute's work: each a statement the script proves), in the video's language and at the viewer level. Pick the two strongest, from **different** rows. **The default pair follows the video's click-bait level** (`"clickbait"`, script playbook › Titles):
+
+  | Level       | A vs B                                                                                                       | Example words                            |
+  | ----------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+  | 0–1         | `explain` vs `proof`: the topic or a plain fact; a topic label or a question is fine                         | "PROMPT CACHING", "CACHED = 90% CHEAPER" |
+  | 2           | `explain` vs `desire`, one with a number                                                                     | "IT REUSES YOUR PROMPT", "HALF THE BILL" |
+  | 3 (default) | a number the video proves vs a curiosity gap (`number` layout or a figure in the claim, against `curiosity`) | "90% CHEAPER", "ONE SETTING"             |
+  | 4–5         | `curiosity` vs `fear` or `contrarian`; hype words are fine if the `claim` is paid off                        | "STOP PAYING TWICE", "YOU'RE OVERPAYING" |
+
+  Use another pair when the topic has no honest number: `curiosity` vs `desire` (question or payoff?), `desire` vs `fear` (gain or loss?), `curiosity` vs `proof` (question or evidence?). For low viewer levels (0–2) keep the words plain and concrete (beginners click what they understand). `render-thumbnails.mjs` reads the level from the video's `style.json`: at 0–1 it doesn't warn on a topic label or a question, at 4–5 it doesn't warn on hype, and every variant still needs its `claim`.
+
 - **Words and image must pull the same way.** A `fear` headline over a smiling, bright scene sends mixed signals; a `desire` headline over a ✕ does too. The character's pose follows the angle (`desire` → `cheer` or `wave`, `fear` → `shock` or `sad`, `curiosity` → `think` or `shrug`, `explain` → `neutral` or `point`, `joke` → `point` or `cheer`; the `mascot` field has `neutral` · `shrug` · `shock` · `wave`, a `scene` cast has all nine poses).
 - **Don't over-promise.** `desire` and `fear` must be paid off in the video (the script delivers that outcome or names that mistake); `news` must be actually new; `proof` shows what really happens on screen.
 - **Same title, different angle.** The title stays fixed in the test, so the thumbnail angle shouldn't repeat it: if the title is `explain`, an `explain` thumbnail wastes the space; prefer `desire`, `fear` or `curiosity` against it.
