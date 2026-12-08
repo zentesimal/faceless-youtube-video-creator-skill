@@ -225,22 +225,21 @@ describe('champions.mjs import, join, score', () => {
 })
 
 describe('champions.mjs fetch (stubbed Zernio)', () => {
+  // v2 /metrics/insights by day: one row per day, the numbers under `metrics`
   const daily = Array.from({ length: 30 }, (_, i) => ({
     date: `2026-01-${String(i + 1).padStart(2, '0')}`,
-    views: 100,
-    averageViewPercentage: i < 15 ? 40 : 50,
-    subscribersGained: 1
+    metrics: { views: 100, averageViewPercentage: i < 15 ? 40 : 50, subscribersGained: 1 }
   }))
   const STUB = (metrics, dailyStatus = 200) =>
     JSON.stringify([
-      ['/profiles', 200, { profiles: [{ _id: 'p1', name: 'Main', isDefault: true }] }],
+      ['/profiles', 200, { data: [{ id: 'p1', name: 'Main', isDefault: true }] }],
       ['/metrics/posts', 200, metrics],
       [
-        '/daily-views',
+        '/metrics/insights',
         dailyStatus,
         dailyStatus === 200
-          ? { dailyViews: daily }
-          : { error: 'Analytics add-on required', code: 'analytics_addon_required' }
+          ? { data: daily, pagination: { nextCursor: null, hasMore: false }, meta: {} }
+          : { error: { code: 'payment_required', type: 'payment_error', message: 'x' } }
       ]
     ])
 
@@ -275,8 +274,49 @@ describe('champions.mjs fetch (stubbed Zernio)', () => {
         (c) => c.url.includes('api.zernio.com/v2/metrics/posts') && c.url.includes('profileId=p1')
       )
     )
+    const day = calls.find((c) => c.url.includes('/metrics/insights'))
+    assert.match(
+      day.url,
+      /api\.zernio\.com\/v2\/metrics\/insights\?accountId=acc-yt&platformPostId=vid00000001&granularity=day/
+    )
+    assert.ok(
+      calls.every((c) => !c.url.includes('/api/v1')),
+      'nothing on v1'
+    )
     assert.ok(calls.every((c) => c.headers.authorization === 'Bearer test-key'))
     assert.ok(!r.stdout.includes('test-key'), 'the key is never printed')
+  })
+
+  test('a metric name Zernio refuses: asks again with its default metrics', (t) => {
+    const dir = project(t)
+    const r = champions(['fetch', '--dir', C, '--platforms', 'youtube'], dir, {
+      stub: true,
+      env: {
+        ZERNIO_API_KEY: 'k',
+        FETCH_STUB: JSON.stringify([
+          ['/profiles', 200, { data: [{ id: 'p1', name: 'Main' }] }],
+          [
+            '/metrics/posts',
+            200,
+            { data: [zrow(ID(1), 90000, 60)], pagination: { nextCursor: null } }
+          ],
+          [
+            'metrics=views%2C',
+            400,
+            { error: { code: 'invalid_parameter', message: 'unknown metric' } }
+          ],
+          [
+            '/metrics/insights',
+            200,
+            { data: daily.map((d) => ({ date: d.date, metrics: { views: 100 } })) }
+          ]
+        ])
+      }
+    })
+    assert.equal(r.code, 0, r.stderr)
+    const v = readJson(dir, `${C}/raw/zernio.json`).rows[0]
+    assert.equal(v.views30d, 3000)
+    assert.equal(v.avgViewPct30d, null, 'not given, not guessed')
   })
 
   test('a 402 on daily views keeps the post metrics and says why the 30-day columns stay empty', (t) => {
@@ -300,7 +340,7 @@ describe('champions.mjs fetch (stubbed Zernio)', () => {
       env: {
         ZERNIO_API_KEY: 'k',
         FETCH_STUB: JSON.stringify([
-          ['/profiles', 200, { profiles: [{ _id: 'p1', name: 'Main' }] }],
+          ['/profiles', 200, { data: [{ id: 'p1', name: 'Main' }] }],
           ['/metrics/posts', 402, { error: { code: 'payment_required', message: 'x' } }]
         ])
       }

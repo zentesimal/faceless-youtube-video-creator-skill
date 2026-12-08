@@ -45,7 +45,7 @@
 //            --min / --max override the window.
 //
 //   short    with style.json "format": "short" (or --short): a Short's checks instead ([HOOK] [PAYOFF] [LOOP],
-//            30–55 s, a quick first line, no chapters or reminders; ../references/shorts-playbook.md)
+//            30–45 s, a quick first line, no chapters or reminders; ../references/shorts-playbook.md)
 //
 //   prints   a table: section, spoken words, demo seconds, start time, length
 //   writes   teleprompter.txt (spoken text only) and chapters.txt (YouTube chapters), next to script.md
@@ -84,7 +84,7 @@ try {
 } catch {}
 // ---------- a Short ($W/style.json "format": "short", or --short): its own, smaller checks ----------
 // [HOOK] [PAYOFF] [LOOP] in that order, a SLIDE before each section's first line, no chapter/subscribe/end slides
-// or channel reminders, 30–55 s spoken (20–58 warns, over 180 s fails: YouTube's cap), a hook whose first line
+// or channel reminders, 30–45 s spoken (20–50 warns, over 180 s fails: YouTube's cap), a hook whose first line
 // lands in ≈ 4 s, and a last line that leads back into the first or to the long video. Writes teleprompter.txt.
 if (args.includes('--short') || styleJson.format === 'short') {
   const wpm = flag('--wpm', voiceWpm(styleJson.voice, styleJson.speed))
@@ -145,9 +145,9 @@ if (args.includes('--short') || styleJson.format === 'short') {
       `the hook's first line is ${first} words (≈ ${((first / wpm) * 60).toFixed(1)} s): the scroll decides in 2–3 s, cut it to ≤ 12`
     )
   if (total > 180) problems.push(`≈ ${Math.round(total)} s spoken: YouTube Shorts end at 3 min`)
-  else if (total < 20 || total > 58)
+  else if (total < 20 || total > 50)
     warnings.push(
-      `≈ ${Math.round(total)} s spoken: aim for 30–55 s (past 60 s a Short stops looping)`
+      `≈ ${Math.round(total)} s spoken: aim for 30–45 s, about 40 at best (past 60 s a Short stops looping)`
     )
   console.log('section   words   seconds')
   for (const r of rows)

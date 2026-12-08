@@ -15,8 +15,8 @@
 // C (the review folder) defaults to today's folder in <workspace>/.champions/ (one folder per review).
 // Your numbers, three ways, same rows after:
 //   - fetch: Zernio with ZERNIO_API_KEY. Post metrics (API v2 /metrics/posts: every post of the profile, also the
-//     ones not posted through Zernio) and, for YouTube, each video's first 30 days (v1 daily views: views, average
-//     view %, subscribers gained). Needs Zernio's analytics (included in usage plans; an add-on on older plans).
+//     ones not posted through Zernio) and, for YouTube, each video's first 30 days (/metrics/insights by day: views,
+//     average view %, subscribers gained). Needs Zernio's analytics (included in usage plans; an add-on on older ones).
 //   - import --kind zernio: the same /metrics/posts JSON, saved from the Zernio MCP. --kind manifold: a YouTube
 //     tool's rows for your own channel ({id, url, text, views, likes, comments, created_at, duration_s}).
 //     --kind trends: a trend scan's raw file (trends.mjs fetch with YOUTUBE_API_KEY), your channel's rows only.
@@ -44,7 +44,6 @@ const PLACES = {
   reviews: join(cfg.workspace, '.champions'),
   trends: join(cfg.workspace, '.trends')
 }
-const V1 = (env('ZERNIO_API_URL') || 'https://zernio.com/api/v1').replace(/\/$/, '')
 const V2 = 'https://api.zernio.com/v2'
 const PLATFORMS = ['youtube', 'tiktok', 'instagram']
 const SHORT_MAX = 180 // seconds: YouTube Shorts run up to 3 minutes
@@ -399,9 +398,12 @@ async function profileId(key) {
     env('ZERNIO_PROFILE_ID') ||
     cfg.integrations?.zernio?.profileId ||
     null
-  const res = await zget(`${V1}/profiles`, key)
+  const res = await zget(`${V2}/profiles?limit=100`, key)
   if (!res.ok) zfail('list profiles', res)
-  const profiles = res.data.profiles || []
+  const profiles = (res.data.data || res.data.profiles || []).map((x) => ({
+    ...x,
+    _id: x._id || x.id
+  }))
   if (want) {
     const p = profiles.find((x) => x._id === want || x.name === want)
     if (!p)
@@ -420,7 +422,8 @@ async function profileId(key) {
   )
 }
 
-/** A video's first 30 days from v1 daily views: views, average view % (weighted by views), subscribers gained. */
+const DAILY_METRICS = 'views,averageViewPercentage,subscribersGained'
+/** A video's first 30 days, day by day: views, average view % (weighted by views), subscribers gained. */
 function firstMonth(daily = []) {
   const days = daily.filter((d) => d && d.date)
   if (!days.length) return {}
@@ -456,7 +459,7 @@ if (cmd === 'fetch') {
         `key: ${key ? 'found' : "missing (ZERNIO_API_KEY in the environment or the project's .env)"}`,
         `would read: ${V2}/metrics/posts?profileId=…&platform=<each of ${platforms.join(', ')}>&fromDate=${from}&toDate=${to}&include=post,samples (100 a page)`,
         maxDaily
-          ? `then, for up to ${maxDaily} YouTube videos at least ${30 + DATA_DELAY} days old: ${V1}/analytics/youtube/daily-views (their first 30 days)`
+          ? `then, for up to ${maxDaily} YouTube videos at least ${30 + DATA_DELAY} days old: ${V2}/metrics/insights?platformPostId=…&granularity=day (their first 30 days)`
           : 'no daily views (--no-daily)',
         `cost: Zernio analytics reads, no credits (rate limits apply). Writes ${join(C, 'raw', 'zernio.json')}`
       ].join('\n')
@@ -505,15 +508,24 @@ if (cmd === 'fetch') {
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
     .slice(0, maxDaily)
   let daily = 0
+  // the names YouTube Analytics uses; if Zernio refuses the list (a name it doesn't know), its default metrics
+  let metrics = DAILY_METRICS
   for (const r of due) {
     const start = Date.parse(r.publishedAt)
-    const qs = new URLSearchParams({
-      videoId: r.id,
-      accountId: r.accountId,
-      fromDate: isoDay(start),
-      toDate: isoDay(start + 29 * DAY)
-    })
-    const res = await zget(`${V1}/analytics/youtube/daily-views?${qs}`, key)
+    const query = () =>
+      new URLSearchParams({
+        accountId: r.accountId,
+        platformPostId: r.id,
+        granularity: 'day',
+        fromDate: isoDay(start),
+        toDate: isoDay(start + 29 * DAY),
+        ...(metrics ? { metrics } : {})
+      })
+    let res = await zget(`${V2}/metrics/insights?${query()}`, key)
+    if (res.status === 400 && metrics) {
+      metrics = null
+      res = await zget(`${V2}/metrics/insights?${query()}`, key)
+    }
     if (res.status === 404) continue
     if (!res.ok) {
       notes.push(
@@ -521,7 +533,8 @@ if (cmd === 'fetch') {
       )
       break
     }
-    Object.assign(r, firstMonth(res.data.dailyViews))
+    const days = (res.data.data || []).map((d) => ({ date: d.date, ...(d.metrics || {}) }))
+    Object.assign(r, firstMonth(days))
     daily++
   }
   const p = saveRaw('zernio', 'zernio', rows, { profileId: pid, fromDate: from, toDate: to, notes })

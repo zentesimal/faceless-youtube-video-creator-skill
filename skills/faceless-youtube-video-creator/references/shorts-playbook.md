@@ -1,6 +1,6 @@
 # Shorts playbook: 3 Shorts from a long video
 
-A Short is a **standalone retelling of one moment** from a long video, not a clip cut out of it: a new 30–55 s script, re-rendered at 1080×1920 by the same `render-video.mjs`, in the same look and voice, with burned-in captions. The long video stays the product; each Short is a door into it.
+A Short is a **standalone retelling of one moment** from a long video, not a clip cut out of it: a new 30–45 s script, re-rendered at 1080×1920 by the same `render-video.mjs`, in the same look and voice, with burned-in captions. The long video stays the product; each Short is a door into it.
 
 ## Picking the moments
 
@@ -8,6 +8,7 @@ Propose 5, the user picks 3. A good moment:
 
 - **stands alone**: it makes sense to someone who has never seen the long video (no "as we saw", no "idea 3");
 - **has a turn**: a question and its surprising answer, a myth and the fact, a before/after number, a mistake and the fix;
+- **is a test or a surprise, not a tour**: someone tried something and it went wrong or right ("I asked an agent to count a file that didn't exist"), or a concrete claim that goes against what people assume ("the AI you use can't open a single file"). A product announcement or a how-to step makes a weak Short;
 - **has one picture**: a scene, a number or a chat that tells it without the voice;
 - **pays off in under a minute**: one idea, one proof. A five-step process is a long video, not a Short.
 
@@ -40,7 +41,7 @@ And next time you ask, the answer isn't generic. Full video linked above.
 - **[HOOK]**: one spoken line, ≤ 12 words, on a slide that already shows the tension. The scroll decides in 2–3 s: no greeting, no channel name, no "in this video". Open on the question or the claim itself.
 - **[PAYOFF]**: retold, not copied. Cut every reference to the rest of the video. One idea, one proof, one takeaway. A slide every 3–5 s (pace 4–5).
 - **[LOOP]**: a last line that runs back into the first (the viewer rewatches, which counts) or sends them to the long video. Never "subscribe": the Shorts player has its own button.
-- **Length**: 30–55 s spoken (≈ 90–170 words at 185 wpm). YouTube takes up to 3 min, but past 60 s a Short stops looping and is shown less. `script-stats.mjs` warns outside 20–58 s and fails past 180 s.
+- **Length**: 30–45 s spoken, about 40 s at best (≈ 90–140 words at 185 wpm). On a Spanish AI channel's first 46 Shorts (December 2026), 38–42 s ones had a median of 199 views, 43 s and longer 78. YouTube takes up to 3 min, but past 60 s a Short stops looping and is shown less. `script-stats.mjs` warns outside 20–50 s and fails past 180 s.
 - **Tones**: the hook gets `intrigue` or `suspense`, the payoff its `surprise`; one or two tones per Short.
 
 ## The frame (1080×1920)
@@ -73,7 +74,7 @@ A cover is the Short's thumbnail: what sells the click on the Shorts shelf, in a
 
 `youtube.json` in the Short's folder, checked by `youtube-meta.mjs` (it sees `"format": "short"` in `style.json`):
 
-- `title` ≤ 70 characters: the hook as a statement or a question, not the long video's title, selling as hard as the video's click-bait level says (the Short's `style.json` carries it; script playbook › Titles);
+- `title` ≤ 70 characters, not the long video's title, written as one of these, best first: a first-person test or confession ("I asked an AI agent to count a file that didn't exist", "My skill is 37,000 words and Claude reads 454"), a surprising concrete claim ("The AI you use can't open a single file"), or an order to stop ("Stop asking AI for five posts"). Not a question, not a feature announcement ("Claude now turns chats into desktop apps"), not a how-to label ("Your first app with Claude, no code"). A first-person title only when the Short shows a test that was really run. On the same channel's Shorts, first-person titles had a median of 315 views against 91 for the rest, and question titles and feature announcements sat at the bottom. Sell as hard as the video's click-bait level says (the Short's `style.json` carries it; script playbook › Titles);
 - `description`: 1–2 lines, the long video's URL, `#Shorts` and 2–3 topic hashtags;
 - `longVideo`: the long video's URL; set it as the Short's **Related video** in Studio (no API sets it);
 - `cover`: `cover/cover.png`, the approved cover (below);

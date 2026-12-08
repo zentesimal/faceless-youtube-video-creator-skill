@@ -35,10 +35,14 @@
 //   node zernio.mjs cancel <$W> --confirm [--long | --short <n>]
 //        deletes posts that haven't gone out yet (all of them by default) and clears them from publish.json.
 //
+// API: Zernio v2 (api.zernio.com/v2). A post that carries a subtitle track goes through v1 instead, because v2 can't
+// attach one; publish.json remembers which (`api` on each post, 1 for posts planned before v2) and reads, edits and
+// deletes it through the same version.
 // Key: ZERNIO_API_KEY (the environment, then the project's / repo's .env; never printed). Profile: --profile,
 // ZERNIO_PROFILE_ID, the config's integrations.zernio.profileId (open-source copy), else the only (or default)
 // profile. Exit code 2 = a problem the agent must fix or tell the user about (PROBLEM: lines say what).
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -109,7 +113,8 @@ try {
   } catch {}
 }
 const config = S.loadConfig ? S.loadConfig(W || undefined) : null
-const API = (envGet('ZERNIO_API_URL') || 'https://zernio.com/api/v1').replace(/\/$/, '')
+const API1 = (envGet('ZERNIO_API_URL') || 'https://zernio.com/api/v1').replace(/\/$/, '')
+const API2 = 'https://api.zernio.com/v2'
 const KEY = envGet('ZERNIO_API_KEY')
 const needKey = () => {
   if (!KEY)
@@ -121,15 +126,35 @@ const needKey = () => {
 // ---------- HTTP ----------
 const HINTS = {
   401: 'the key was rejected (wrong, revoked or expired): create a new one in Zernio and replace ZERNIO_API_KEY',
-  402: 'the Zernio account has no balance left: add funds in Zernio › Billing',
+  402: 'the Zernio account is paused or has no balance left, or a payment failed: Zernio › Billing',
   403: "this key isn't allowed to do that (or the account's plan doesn't include it)",
   404: 'not found: the post, profile or account id is wrong or was deleted',
   429: 'rate-limited or the account is in a publishing cooldown: wait a few minutes and try again'
 }
+/** The Idempotency-Key v2 wants on writes: the same call with the same body replays Zernio's first answer. */
+const idemKey = (path, body) =>
+  'faceless-' +
+  createHash('sha256')
+    .update(`${path}\n${JSON.stringify(body || {})}`)
+    .digest('hex')
+    .slice(0, 40)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-/** One Zernio call. GETs and DELETEs retry once on a 5xx or a network blip; creating a post never retries. */
-async function api(method, path, body, { retry = method === 'GET' || method === 'DELETE' } = {}) {
+/**
+ * One Zernio call, v2 unless `v: 1`. GETs and DELETEs retry once on a 5xx or a network blip; creating a post never
+ * retries. v2 writes carry an Idempotency-Key made from the call, so sending the same post twice can't post twice.
+ */
+async function api(
+  method,
+  path,
+  body,
+  {
+    retry = method === 'GET' || method === 'DELETE',
+    v = 2,
+    idem = v === 2 && method === 'POST'
+  } = {}
+) {
   needKey()
+  const API = v === 1 ? API1 : API2
   for (let attempt = 0; ; attempt++) {
     let r
     try {
@@ -137,7 +162,8 @@ async function api(method, path, body, { retry = method === 'GET' || method === 
         method,
         headers: {
           Authorization: `Bearer ${KEY}`,
-          ...(body ? { 'Content-Type': 'application/json' } : {})
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+          ...(idem ? { 'Idempotency-Key': idemKey(path, body) } : {})
         },
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(120000)
@@ -163,12 +189,37 @@ async function api(method, path, body, { retry = method === 'GET' || method === 
     return { status: r.status, ok: r.ok, data }
   }
 }
-const fail = (what, res) =>
+/** Zernio's error code and message: v2 nests them in `error`, v1 puts a string there (or a top-level `code`). */
+const errorOf = (data = {}) =>
+  typeof data.error === 'object' && data.error
+    ? { code: data.error.code, message: data.error.message }
+    : { code: data.code, message: data.error || data.message }
+const fail = (what, res) => {
+  const e = errorOf(res.data)
   stop(
-    `Zernio ${what}: HTTP ${res.status}${res.data.code ? ` (${res.data.code})` : ''}. ${
-      HINTS[res.status] || res.data.error || res.data.message || ''
-    }${res.data.funding_url ? ` ${res.data.funding_url}` : ''}`
+    `Zernio ${what}: HTTP ${res.status}${e.code ? ` (${e.code})` : ''}. ${HINTS[res.status] || e.message || ''}${
+      res.data.funding_url ? ` ${res.data.funding_url}` : ''
+    }`
   )
+}
+/** A list answer's items: v2 `data`, v1 under its own name. */
+const itemsOf = (data, v1key) => data?.data || data?.[v1key] || []
+const withId = (x) => ({ ...x, _id: x._id || x.id })
+/** A post in the shape this script reads (v1's): `_id`, and each platform's failure in `errorMessage`. */
+function postOf(data) {
+  const p = data?.post || data || {}
+  return {
+    ...p,
+    _id: p._id || p.id,
+    platforms: (p.platforms || []).map((x) => ({
+      ...x,
+      errorMessage:
+        x.errorMessage || (typeof x.error === 'object' ? x.error?.message : x.error) || null
+    }))
+  }
+}
+/** The API version a post was made with: v2 unless publish.json says otherwise; a post from before v2 is v1. */
+const apiOf = (item) => item.api || (item.postId ? 1 : 2)
 async function get(path, what) {
   const res = await api('GET', path)
   if (!res.ok) fail(what, res)
@@ -184,7 +235,9 @@ async function profile(saved) {
     envGet('ZERNIO_PROFILE_ID') ||
     config?.integrations?.zernio?.profileId ||
     null
-  const { profiles = [] } = await get('/profiles', 'list profiles')
+  const profiles = itemsOf(await get('/profiles?limit=100', 'list profiles'), 'profiles').map(
+    withId
+  )
   if (want) {
     const p = profiles.find((x) => x._id === want || x.name === want)
     if (!p)
@@ -208,14 +261,33 @@ async function profile(saved) {
   )
 }
 async function accounts(profileId) {
-  const { accounts: list = [] } = await get(
-    `/accounts?profileId=${encodeURIComponent(profileId)}`,
-    'list accounts'
-  )
+  const list = itemsOf(
+    await get(`/accounts?profileId=${encodeURIComponent(profileId)}&limit=100`, 'list accounts'),
+    'accounts'
+  ).map((a) => ({
+    ...withId(a),
+    isActive: a.isActive ?? a.status !== 'disconnected',
+    needsReconnection: a.needsReconnection ?? a.status === 'disconnected'
+  }))
   const pid = (a) => (typeof a.profileId === 'object' ? a.profileId?._id : a.profileId)
   return list.filter(
     (a) => PLATFORMS.includes(a.platform) && (!a.profileId || pid(a) === profileId)
   )
+}
+/** The next free slot of the profile's default queue, {at (ISO), timezone}, or null when it has none. */
+async function nextSlot(profileId) {
+  const q = await api('GET', `/profiles/${encodeURIComponent(profileId)}/queues?limit=100`)
+  if (!q.ok) return null
+  const queues = itemsOf(q.data, 'queues').map(withId)
+  const queue =
+    queues.find((x) => x.isDefault && x.active !== false) || queues.find((x) => x.active !== false)
+  if (!queue) return null
+  const r = await api(
+    'GET',
+    `/profiles/${encodeURIComponent(profileId)}/queues/${encodeURIComponent(queue._id)}/slots/next`
+  )
+  const at = r.ok ? r.data.slot || r.data.nextSlot : null
+  return at ? { at, timezone: r.data.timezone || queue.timezone || null } : null
 }
 /** {youtube: account, tiktok: account, …}: the one connected account per platform, or the --account pick. */
 function pickAccounts(list) {
@@ -286,15 +358,16 @@ async function busySlots(profileId, fromMs, toMs, exclude, tz) {
     warn("no ZERNIO_API_KEY: the spacing rule can't see the profile's other posts")
     return null
   }
-  const day = (ms) => new Date(ms).toISOString().slice(0, 10)
   const posts = []
+  let cursor = null
   for (let page = 0; page < 10; page++) {
     const q = new URLSearchParams({
       profileId,
-      fromDate: day(fromMs),
-      toDate: day(toMs),
+      fromDate: new Date(fromMs).toISOString(),
+      toDate: new Date(toMs).toISOString(),
+      sort: 'scheduled-asc',
       limit: '100',
-      offset: String(page * 100)
+      ...(cursor ? { cursor } : {})
     })
     const r = await api('GET', `/posts?${q}`)
     if (!r.ok) {
@@ -303,9 +376,9 @@ async function busySlots(profileId, fromMs, toMs, exclude, tz) {
       )
       return null
     }
-    const got = r.data.posts || []
-    posts.push(...got)
-    if (got.length < 100) break
+    posts.push(...itemsOf(r.data, 'posts').map(postOf))
+    cursor = r.data.pagination?.nextCursor || null
+    if (!cursor) break
   }
   return SP.busyFromPosts(posts, { exclude, fallbackTz: tz })
 }
@@ -466,9 +539,9 @@ const needConfirm = () => {
 }
 
 // ---------- uploads (reused for 6 days: Zernio drops unused uploads after 7) ----------
-async function upload(pub, file) {
+async function upload(pub, file, v = 2) {
   const st = statSync(file)
-  const keyOf = `${relative(W, file)}:${st.size}:${Math.round(st.mtimeMs)}`
+  const keyOf = `${v === 1 ? 'v1:' : ''}${relative(W, file)}:${st.size}:${Math.round(st.mtimeMs)}`
   pub.uploads ||= {}
   const prev = pub.uploads[keyOf]
   if (prev && Date.now() - Date.parse(prev.at) < 6 * 86400000) return prev.url
@@ -477,11 +550,11 @@ async function upload(pub, file) {
   if (st.size > 5 * 1073741824) stop(`${file} is over Zernio's 5 GB upload limit`)
   if (DRY) return `<upload ${basename(file)}>`
   // shorts/1-x/out/short.mp4 → shorts-1-x-out-short.mp4: every Short's file has its own name
-  const res = await api('POST', '/media/presign', {
-    filename: relative(W, file).replace(/[\\/]+/g, '-'),
-    contentType,
-    size: st.size
-  })
+  const meta = { filename: relative(W, file).replace(/[\\/]+/g, '-'), contentType, size: st.size }
+  const res =
+    v === 1
+      ? await api('POST', '/media/presign', meta, { v: 1 })
+      : await api('POST', '/media/uploads', meta)
   if (!res.ok) fail(`upload ${basename(file)}`, res)
   process.stdout.write(`uploading ${relative(W, file)} (${mb(st.size)})… `)
   const put = await fetch(res.data.uploadUrl, {
@@ -490,10 +563,24 @@ async function upload(pub, file) {
     body: readFileSync(file)
   }).catch((e) => stop(`upload of ${basename(file)} failed: ${e.cause?.code || e.message}`))
   if (!put.ok) stop(`upload of ${basename(file)} failed: HTTP ${put.status} from the storage`)
+  let url = res.data.publicUrl
+  if (v === 2) {
+    // v2: the upload is confirmed before its url can go in a post
+    const done = await api(
+      'POST',
+      `/media/uploads/${encodeURIComponent(res.data.id)}/complete`,
+      null,
+      {
+        idem: false
+      }
+    )
+    if (!done.ok) fail(`confirm the upload of ${basename(file)}`, done)
+    url = done.data.url || res.data.url
+  }
   console.log('done')
-  pub.uploads[keyOf] = { url: res.data.publicUrl, at: new Date().toISOString() }
+  pub.uploads[keyOf] = { url, at: new Date().toISOString() }
   savePub(pub)
-  return res.data.publicUrl
+  return url
 }
 
 // ---------- post bodies ----------
@@ -608,9 +695,62 @@ function shortBody(pub, s, yt, videoUrl, coverUrl, url, subsUrl) {
     ...when(pub, s)
   }
 }
+/**
+ * A post body for v2. The builders above write v1's (the version a post with subtitles still goes through): v2 takes
+ * each platform's settings as `platformOptions` (TikTok's in camelCase), every cover as `thumbnailUrl`, and refuses any
+ * field it doesn't know.
+ */
+function toV2(body) {
+  const thumb = body.mediaItems?.[0]?.thumbnail || null
+  const defined = (o) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined))
+  return {
+    ...body,
+    mediaItems: (body.mediaItems || []).map(({ subtitles, thumbnail, ...m }) => m),
+    platforms: (body.platforms || []).map(({ platformSpecificData: d = {}, ...p }) => {
+      let o
+      if (p.platform === 'tiktok') {
+        const t = d.tiktokSettings || {}
+        o = {
+          privacyLevel: t.privacy_level,
+          allowComment: t.allow_comment,
+          allowDuet: t.allow_duet,
+          allowStitch: t.allow_stitch,
+          contentPreviewConfirmed: t.content_preview_confirmed,
+          expressConsentGiven: t.express_consent_given,
+          videoMadeWithAi: t.video_made_with_ai,
+          thumbnailUrl: t.video_cover_image_url
+        }
+      } else if (p.platform === 'instagram') {
+        const { instagramThumbnail, ...rest } = d
+        o = { ...rest, thumbnailUrl: instagramThumbnail }
+      } else o = { ...d, thumbnailUrl: thumb || undefined }
+      return { ...p, platformOptions: defined(o) }
+    })
+  }
+}
+/** Creates a post: v2, or v1 for a post that carries subtitles. Returns the answer; `item.api` remembers which. */
+async function createPost(item, body, v) {
+  item.api = v
+  return v === 1
+    ? api('POST', '/posts', body, { retry: false, v: 1 })
+    : api('POST', '/posts', toV2(body), { retry: false })
+}
+const bodyFor = (body, v) => (v === 1 ? body : toV2(body))
+
+/** A 409: v1 names the post it already had; v2 refuses the same video to the same account within 24 hours. */
+function duplicate(label, item) {
+  if (item.postId)
+    warn(
+      `Zernio already had this exact post for ${label} (${item.postId}): recorded it instead of posting twice`
+    )
+  else
+    stop(
+      `Zernio refused ${label} as a duplicate of a post it got in the last 24 hours: find it in Zernio's dashboard (cancel it there, or wait), then run this again`
+    )
+}
 /** Records a create-post answer: the id, the overall and per-platform status, YouTube's URL when there is one. */
 function record(item, res) {
-  const post = res.data.post || {}
+  const post = res.ok || res.status === 207 ? postOf(res.data) : {}
   item.postId = post._id || res.data.existingPostId || item.postId
   if (res.data.warnings?.length)
     item.zernioWarnings = res.data.warnings.map((w) =>
@@ -878,9 +1018,7 @@ if (cmd === 'status') {
   needKey()
   const p = await profile(null)
   const list = await accounts(p._id)
-  let slot = null
-  const r = await api('GET', `/queue/next-slot?profileId=${encodeURIComponent(p._id)}`)
-  if (r.ok) slot = r.data
+  const slot = await nextSlot(p._id)
   const out = {
     key: 'found',
     profile: { id: p._id, name: p.name, timezone: p.timezone || null },
@@ -890,7 +1028,7 @@ if (cmd === 'status') {
       name: who(a),
       active: a.isActive !== false && !a.needsReconnection
     })),
-    nextSlot: slot?.nextSlot || null,
+    nextSlot: slot?.at || null,
     warnings
   }
   if (JSON_OUT) console.log(JSON.stringify(out, null, 2))
@@ -904,7 +1042,7 @@ if (cmd === 'status') {
       )
     }
     console.log(
-      `queue     ${slot?.nextSlot ? `next free slot ${slot.nextSlot} (${slot.timezone})` : 'no queue slots (plan --queue needs them; use --at instead)'}`
+      `queue     ${slot ? `next free slot ${slot.at} (${slot.timezone})` : 'no queue slots (plan --queue needs them; use --at instead)'}`
     )
     warnings.forEach((w) => console.warn('warning: ' + w))
   }
@@ -969,9 +1107,9 @@ if (cmd === 'status') {
     if (utcMs(date, time, tz) < now + 20 * 60000)
       stop(`${human(date, time, tz)} is in the past or under 20 minutes away: pick a later time`)
   } else if (mode === 'queue') {
-    const r = await api('GET', `/queue/next-slot?profileId=${encodeURIComponent(p._id)}`)
-    if (!r.ok) stop('the Zernio profile has no free queue slot: set slots in Zernio, or use --at')
-    const at = partsIn(Date.parse(r.data.nextSlot), tz)
+    const slot = await nextSlot(p._id)
+    if (!slot) stop('the Zernio profile has no free queue slot: set slots in Zernio, or use --at')
+    const at = partsIn(Date.parse(slot.at), tz)
     date = at.date
     time = at.time
     warn(
@@ -1263,19 +1401,19 @@ if (cmd === 'status') {
       `the planned time ${human(L.date, L.time, pub.timezone)} has passed: plan again with a new --at`
     )
   const yt = readJson(join(W, 'youtube.json'), null)
-  const videoUrl = await upload(pub, join(W, 'out', 'video.mp4'))
-  const thumbUrl = L.thumbnail ? await upload(pub, join(W, L.thumbnail)) : null
-  const subsUrl = L.subtitles ? await upload(pub, join(W, L.subtitles.file)) : null
+  const v = L.subtitles ? 1 : 2
+  const videoUrl = await upload(pub, join(W, 'out', 'video.mp4'), v)
+  const thumbUrl = L.thumbnail ? await upload(pub, join(W, L.thumbnail), v) : null
+  const subsUrl = L.subtitles ? await upload(pub, join(W, L.subtitles.file), v) : null
   const body = longBody(pub, yt, videoUrl, thumbUrl, subsUrl)
   if (DRY) {
-    console.log(JSON.stringify(body, null, 2))
+    console.log(JSON.stringify(bodyFor(body, v), null, 2))
     process.exit(0)
   }
-  const res = await api('POST', '/posts', body, { retry: false })
+  const res = await createPost(L, body, v)
   if (!res.ok && res.status !== 207 && res.status !== 409) fail('create the long-video post', res)
   record(L, res)
-  if (res.status === 409)
-    warn(`Zernio already had this exact post (${L.postId}): recorded it instead of posting twice`)
+  if (res.status === 409) duplicate('the long video', L)
   savePub(pub)
   console.log(
     `long video: post ${L.postId} · ${L.status}${L.mode !== 'now' ? ` · goes public ${human(L.date, L.time, pub.timezone)}` : ''}`
@@ -1284,9 +1422,9 @@ if (cmd === 'status') {
   const wait = Number(flag('--wait', 90))
   for (let t = 0; !L.urls.youtube && L.postId && t < wait; t += 10) {
     await sleep(10000)
-    const g = await api('GET', `/posts/${L.postId}`)
-    if (g.ok) record(L, { status: 200, data: g.data })
-    const errs = g.ok ? errorsOf(g.data.post || {}) : []
+    const g = await api('GET', `/posts/${L.postId}`, null, { v: apiOf(L) })
+    if (g.ok) record(L, { ok: true, status: 200, data: g.data })
+    const errs = g.ok ? errorsOf(postOf(g.data)) : []
     if (errs.length)
       stop(
         `Zernio couldn't post the long video: ${errs.join('; ')} (fix it, then: retry in Zernio or cancel and plan again)`
@@ -1316,8 +1454,8 @@ if (cmd === 'status') {
       "the long video isn't with Zernio: schedule it first (`long`), or pass --after <its YouTube URL> if it went up by hand"
     )
   if (L.postId && !L.urls.youtube) {
-    const g = await api('GET', `/posts/${L.postId}`)
-    if (g.ok) record(L, { status: 200, data: g.data })
+    const g = await api('GET', `/posts/${L.postId}`, null, { v: apiOf(L) })
+    if (g.ok) record(L, { ok: true, status: 200, data: g.data })
   }
   const url = after || L.urls.youtube || null
   // the base: the long video's release time, or (uploaded by hand, live now) today
@@ -1379,17 +1517,19 @@ if (cmd === 'status') {
     const dir = join(W, s.folder)
     const yt = readJson(join(dir, 'youtube.json'), {})
     if (url) linkShort(dir, yt, url)
-    const videoUrl = await upload(pub, join(dir, 'out', 'short.mp4'))
-    const coverUrl = s.cover ? await upload(pub, join(dir, s.cover)) : null
-    const subsUrl = s.subtitles ? await upload(pub, join(dir, s.subtitles.file)) : null
+    const v = s.subtitles ? 1 : 2
+    const videoUrl = await upload(pub, join(dir, 'out', 'short.mp4'), v)
+    const coverUrl = s.cover ? await upload(pub, join(dir, s.cover), v) : null
+    const subsUrl = s.subtitles ? await upload(pub, join(dir, s.subtitles.file), v) : null
     const body = shortBody(pub, s, yt, videoUrl, coverUrl, url, subsUrl)
     if (DRY) {
-      console.log(`Short ${s.n}:\n` + JSON.stringify(body, null, 2))
+      console.log(`Short ${s.n}:\n` + JSON.stringify(bodyFor(body, v), null, 2))
       continue
     }
-    const res = await api('POST', '/posts', body, { retry: false })
+    const res = await createPost(s, body, v)
     if (!res.ok && res.status !== 207 && res.status !== 409) fail(`create Short ${s.n}'s post`, res)
     record(s, res)
+    if (res.status === 409) duplicate(`Short ${s.n}`, s)
     s.linked = !!url
     savePub(pub)
     created.push(s)
@@ -1418,14 +1558,14 @@ if (cmd === 'status') {
   const items = [pub.long, ...pub.shorts]
   for (const it of items) {
     if (!it.postId) continue
-    const g = await api('GET', `/posts/${it.postId}`)
+    const g = await api('GET', `/posts/${it.postId}`, null, { v: apiOf(it) })
     if (g.status === 404) {
       it.status = 'deleted'
       continue
     }
     if (!g.ok) fail(`read post ${it.postId}`, g)
-    record(it, { status: 200, data: g.data })
-    it.errors = errorsOf(g.data.post || {})
+    record(it, { ok: true, status: 200, data: g.data })
+    it.errors = errorsOf(postOf(g.data))
   }
   const url = pub.long.urls?.youtube || null
   // link the long video from the Shorts once it exists
@@ -1436,12 +1576,21 @@ if (cmd === 'status') {
       linkShort(dir, yt, url)
       if (s.postId && !s.linked && s.platformStatus?.youtube === 'published') {
         const desc = shortDescription(readJson(join(dir, 'youtube.json'), {}), url)
-        const r = await api(
-          'POST',
-          `/posts/${s.postId}/edit`,
-          { platform: 'youtube', content: desc },
-          { retry: false }
-        )
+        // v2 queues the edit (202, a job) and YouTube shows it within minutes
+        const r =
+          apiOf(s) === 1
+            ? await api(
+                'POST',
+                `/posts/${s.postId}/edit`,
+                { platform: 'youtube', content: desc },
+                { retry: false, v: 1 }
+              )
+            : await api(
+                'POST',
+                `/posts/${s.postId}/edits`,
+                { platform: 'youtube', content: desc },
+                { retry: false }
+              )
         if (r.ok) s.linked = true
         else
           warn(
@@ -1505,10 +1654,17 @@ if (cmd === 'status') {
       console.log(`would delete post ${it.postId}`)
       continue
     }
-    const r = await api('DELETE', `/posts/${it.postId}`)
+    const r = await api('DELETE', `/posts/${it.postId}`, null, { v: apiOf(it) })
     if (!r.ok && r.status !== 404) fail(`delete post ${it.postId}`, r)
     console.log(`deleted post ${it.postId} (${it === pub.long ? 'long video' : `Short ${it.n}`})`)
-    Object.assign(it, { postId: null, status: null, platformStatus: {}, urls: {}, linked: false })
+    Object.assign(it, {
+      postId: null,
+      api: null,
+      status: null,
+      platformStatus: {},
+      urls: {},
+      linked: false
+    })
   }
   savePub(pub)
   warnings.forEach((w) => console.warn('warning: ' + w))

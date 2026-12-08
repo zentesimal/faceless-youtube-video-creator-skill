@@ -1199,10 +1199,10 @@ console.log(
   // the length before the end slide, when there is one (its hold is for YouTube's end screen)
   const last = all[all.length - 1]
   const body = last && last.layout === 'end' ? total - last.dur : total
-  // a Short: 30–55 s is the target; YouTube takes up to 3 min, but past 60 s it stops looping and loses reach
-  if (VERT && !preview.size && !FIRST && (body < 20 || body > 58))
+  // a Short: 30–45 s is the target (about 40 at best); YouTube takes up to 3 min, but past 60 s it stops looping and loses reach
+  if (VERT && !preview.size && !FIRST && (body < 20 || body > 50))
     console.warn(
-      `warning: the Short runs ${fmt(body)}; aim for 30–55 s (shorts-playbook.md › Length)`
+      `warning: the Short runs ${fmt(body)}; aim for 30–45 s (shorts-playbook.md › Length)`
     )
   if (!VERT && !preview.size && !FIRST && (body < lo * 60 || body > hi * 60))
     console.warn(

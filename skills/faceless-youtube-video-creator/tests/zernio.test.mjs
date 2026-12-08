@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { read, run, tmpProject } from './helpers.mjs'
+import { read, readJson, run, tmpProject, write } from './helpers.mjs'
 
 const LONG_URL = 'https://www.youtube.com/watch?v=long123'
 
@@ -270,8 +270,7 @@ function planned(languages, yt = {}) {
     }
   }
 }
-const youtubeData = (body) =>
-  body.platforms.find((p) => p.platform === 'youtube').platformSpecificData
+const youtubeData = (body) => body.platforms.find((p) => p.platform === 'youtube').platformOptions
 
 describe('zernio.mjs: the video language on YouTube', () => {
   test("the long video gets the channel's tag for its language", (t) => {
@@ -343,5 +342,297 @@ describe('style.mjs: channel languages', async () => {
     assert.deepEqual(S.channelLanguages(b), ['pt-BR', 'en'])
     const c = tmpProject({ 'faceless-youtube.config.json': { identity: { language: 'pt' } } }, t)
     assert.deepEqual(S.channelLanguages(c), ['pt'])
+  })
+})
+
+describe('zernio.mjs on API v2', () => {
+  const V1 = 'zernio.com/api/v1'
+  const V2 = 'api.zernio.com/v2'
+  const calls = (dir) =>
+    read(dir, 'fetch.log')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l))
+  /** planned() with a thumbnail, a cover, and the Short on TikTok and Instagram too. */
+  function full(t, { subtitles = false } = {}) {
+    const files = planned(['en'])
+    const pub = files['video/publish.json']
+    pub.long.thumbnail = 'thumbs/thumb-A.png'
+    files['video/thumbs/thumb-A.png'] = 'png'
+    files['video/shorts/1-tokens/cover.png'] = 'png'
+    Object.assign(pub.shorts[0], {
+      cover: 'cover.png',
+      accounts: { youtube: 'yt1', tiktok: 'tt1', instagram: 'ig1' }
+    })
+    Object.assign(files['video/shorts/1-tokens/youtube.json'], {
+      tiktok: { caption: 'TikTok caption', aiLabel: true },
+      instagram: { caption: 'Reels caption', aiLabel: true }
+    })
+    if (subtitles) {
+      pub.long.subtitles = { file: 'out/video.srt', language: 'es' }
+      files['video/out/video.srt'] = '1\n00:00:00,000 --> 00:00:01,000\nHola\n'
+    }
+    return tmpProject(files, t)
+  }
+
+  test('a long video without subtitles goes as a v2 body: platformOptions with thumbnailUrl, nothing v1', (t) => {
+    const dir = full(t)
+    const r = run('zernio.mjs', ['long', 'video', '--dry-run'], { cwd: dir })
+    assert.equal(r.code, 0, r.stderr)
+    const body = r.json()
+    const yt = body.platforms[0]
+    assert.equal(yt.platformSpecificData, undefined)
+    assert.equal(yt.platformOptions.thumbnailUrl, '<upload thumb-A.png>')
+    assert.equal(yt.platformOptions.title, 'Cómo leen los LLM')
+    assert.deepEqual(Object.keys(body.mediaItems[0]).sort(), ['type', 'url'])
+    assert.equal(body.scheduledFor, '2030-01-10T18:00:00')
+    assert.equal(body.timezone, 'Europe/Madrid')
+  })
+
+  test('a Short on TikTok and Instagram: camelCase TikTok options and both covers as thumbnailUrl', (t) => {
+    const files = full(t)
+    const pub = JSON.parse(read(files, 'video/publish.json'))
+    Object.assign(pub.long, { postId: 'post-long', api: 2, urls: { youtube: LONG_URL } })
+    write(files, 'video/publish.json', pub)
+    const r = run('zernio.mjs', ['shorts', 'video', '--dry-run', '--no-spacing'], { cwd: files })
+    assert.equal(r.code, 0, r.stderr)
+    const body = JSON.parse(r.stdout.slice(r.stdout.indexOf('{')))
+    const by = Object.fromEntries(body.platforms.map((p) => [p.platform, p.platformOptions]))
+    assert.deepEqual(by.tiktok, {
+      privacyLevel: 'PUBLIC_TO_EVERYONE',
+      allowComment: true,
+      allowDuet: true,
+      allowStitch: true,
+      contentPreviewConfirmed: true,
+      expressConsentGiven: true,
+      videoMadeWithAi: true,
+      thumbnailUrl: '<upload cover.png>'
+    })
+    assert.deepEqual(by.instagram, {
+      shareToFeed: true,
+      isAiGenerated: true,
+      thumbnailUrl: '<upload cover.png>'
+    })
+    assert.equal(by.youtube.thumbnailUrl, '<upload cover.png>')
+  })
+
+  test('a long video with subtitles stays on v1 (v2 has no subtitle track)', (t) => {
+    const dir = full(t, { subtitles: true })
+    const r = run('zernio.mjs', ['long', 'video', '--dry-run'], { cwd: dir })
+    assert.equal(r.code, 0, r.stderr)
+    const body = r.json()
+    assert.ok(body.platforms[0].platformSpecificData)
+    assert.equal(body.mediaItems[0].subtitles[0].url, '<upload video.srt>')
+  })
+
+  test('long --confirm: v2 upload (start, PUT, complete), then the post with an Idempotency-Key', (t) => {
+    const dir = full(t)
+    const log = join(dir, 'fetch.log')
+    const created = {
+      id: 'post-v2',
+      status: 'scheduled',
+      scheduledFor: '2030-01-10T17:00:00.000Z',
+      platforms: [
+        {
+          id: 'leg1',
+          platform: 'youtube',
+          status: 'scheduled',
+          platformPostId: null,
+          platformPostUrl: null,
+          error: null
+        }
+      ]
+    }
+    const rules = [
+      ['/complete', 200, { id: 'up1', url: 'https://cdn.test/file', status: 'completed' }],
+      [
+        `${V2}/media/uploads`,
+        201,
+        {
+          id: 'up1',
+          uploadUrl: 'https://storage.test/put',
+          url: 'https://cdn.test/file',
+          expiresIn: 600
+        }
+      ],
+      ['storage.test/put', 200, {}],
+      [`${V2}/posts`, 201, created]
+    ]
+    const r = run('zernio.mjs', ['long', 'video', '--confirm', '--wait', '0'], {
+      cwd: dir,
+      stub: true,
+      env: { ZERNIO_API_KEY: 'k', FETCH_STUB: JSON.stringify(rules), FETCH_LOG: log }
+    })
+    assert.equal(r.code, 0, r.stderr)
+    const L = readJson(dir, 'video/publish.json').long
+    assert.equal(L.postId, 'post-v2')
+    assert.equal(L.api, 2)
+    assert.equal(L.status, 'scheduled')
+    const log1 = calls(dir)
+    assert.ok(
+      log1.every((c) => !c.url.includes(V1)),
+      'nothing on v1'
+    )
+    const post = log1.find((c) => c.url.endsWith(`${V2}/posts`))
+    assert.match(post.headers['idempotency-key'], /^faceless-[0-9a-f]{40}$/)
+    assert.equal(
+      log1.filter((c) => c.url.includes('/complete')).length,
+      2,
+      'video and thumbnail confirmed'
+    )
+  })
+
+  test('check reads a post made before v2 on v1 and a v2 one on v2; a v2 failure is shown', (t) => {
+    const files = published()
+    files['video/publish.json'].shorts[0].api = 2
+    const dir = tmpProject(files, t)
+    const log = join(dir, 'fetch.log')
+    const rules = [
+      [
+        `${V1}/posts/post-long`,
+        200,
+        {
+          post: {
+            _id: 'post-long',
+            status: 'scheduled',
+            platforms: [{ platform: 'youtube', status: 'scheduled', platformPostUrl: LONG_URL }]
+          }
+        }
+      ],
+      [
+        `${V2}/posts/post-s1`,
+        200,
+        {
+          id: 'post-s1',
+          status: 'partial',
+          platforms: [
+            { platform: 'youtube', status: 'scheduled', platformPostUrl: null, error: null },
+            {
+              platform: 'tiktok',
+              status: 'failed',
+              platformPostUrl: null,
+              error: { message: 'video too short', category: null, source: null }
+            }
+          ]
+        }
+      ]
+    ]
+    const r = run('zernio.mjs', ['check', 'video'], {
+      cwd: dir,
+      stub: true,
+      env: { ZERNIO_API_KEY: 'k', FETCH_STUB: JSON.stringify(rules), FETCH_LOG: log }
+    })
+    assert.equal(r.code, 2, 'a failed platform is a problem to report')
+    assert.match(r.stderr, /PROBLEM: Short 1 tiktok: video too short/)
+    const urls = calls(dir).map((c) => c.url)
+    assert.ok(urls.some((u) => u.includes(`${V1}/posts/post-long`)))
+    assert.ok(urls.some((u) => u.includes(`${V2}/posts/post-s1`)))
+    const s1 = readJson(dir, 'video/publish.json').shorts[0]
+    assert.deepEqual(s1.errors, ['tiktok: video too short'])
+  })
+
+  test('a v2 duplicate with no post id stops and says where to look', (t) => {
+    const dir = full(t)
+    const rules = [
+      ['/complete', 200, { id: 'up1', url: 'https://cdn.test/file', status: 'completed' }],
+      [
+        `${V2}/media/uploads`,
+        201,
+        {
+          id: 'up1',
+          uploadUrl: 'https://storage.test/put',
+          url: 'https://cdn.test/file',
+          expiresIn: 600
+        }
+      ],
+      ['storage.test/put', 200, {}],
+      [
+        `${V2}/posts`,
+        409,
+        { error: { code: 'duplicate_content', type: 'conflict', message: 'dup' } }
+      ]
+    ]
+    const r = run('zernio.mjs', ['long', 'video', '--confirm', '--wait', '0'], {
+      cwd: dir,
+      stub: true,
+      env: { ZERNIO_API_KEY: 'k', FETCH_STUB: JSON.stringify(rules) }
+    })
+    assert.equal(r.code, 2)
+    assert.match(r.stderr, /duplicate of a post it got in the last 24 hours/)
+  })
+
+  test('status: v2 profiles, accounts and the default queue’s next slot', (t) => {
+    const dir = tmpProject({ 'faceless-youtube.config.json': {} }, t)
+    const rules = [
+      [
+        '/slots/next',
+        200,
+        { queueId: 'q2', timezone: 'Europe/Madrid', slot: '2030-01-10T17:00:00.000Z' }
+      ],
+      [
+        '/queues',
+        200,
+        {
+          data: [
+            { id: 'q1', isDefault: false, active: true },
+            { id: 'q2', isDefault: true, active: true }
+          ],
+          pagination: { nextCursor: null, hasMore: false }
+        }
+      ],
+      [
+        '/profiles',
+        200,
+        {
+          data: [{ id: 'p1', name: 'Main', isDefault: true, timezone: 'Europe/Madrid' }],
+          pagination: { nextCursor: null, hasMore: false }
+        }
+      ],
+      [
+        '/accounts',
+        200,
+        {
+          data: [
+            {
+              id: 'yt1',
+              platform: 'youtube',
+              profileId: 'p1',
+              username: 'me',
+              displayName: 'Me',
+              status: 'connected'
+            },
+            {
+              id: 'tt1',
+              platform: 'tiktok',
+              profileId: 'p1',
+              username: 'me',
+              status: 'disconnected'
+            }
+          ],
+          pagination: { nextCursor: null, hasMore: false }
+        }
+      ]
+    ]
+    const r = run('zernio.mjs', ['status', '--json'], {
+      cwd: dir,
+      stub: true,
+      env: {
+        ZERNIO_API_KEY: 'k',
+        FETCH_STUB: JSON.stringify(rules),
+        FETCH_LOG: join(dir, 'fetch.log')
+      }
+    })
+    assert.equal(r.code, 0, r.stderr)
+    const out = r.json()
+    assert.equal(out.profile.id, 'p1')
+    assert.equal(out.nextSlot, '2030-01-10T17:00:00.000Z')
+    assert.deepEqual(
+      out.accounts.map((a) => `${a.platform}:${a.active}`),
+      ['youtube:true', 'tiktok:false']
+    )
+    assert.ok(
+      calls(dir).some((c) => c.url.includes('/queues/q2/slots/next')),
+      'the default queue'
+    )
   })
 })

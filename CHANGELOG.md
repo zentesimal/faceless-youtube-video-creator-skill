@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.15.1 (2026-12-08)
+
+Shorts titles and length, from the first 46 Shorts of a Spanish AI-tips channel, and Zernio's API v2 for scheduling and the channel review.
+
+- **Short titles** (`references/shorts-playbook.md` › Packaging): a first-person test or confession first ("I asked an AI agent to count a file that didn't exist"), then a surprising concrete claim, then an order to stop ("Stop asking AI for five posts"). No questions, feature announcements or how-to labels, which were at the bottom; first-person titles had a median of 315 views against 91.
+- **Picking moments**: a test or a surprise over a product tour or a how-to step.
+- **Length**: 30–45 s, about 40 at best (was 30–55). 38–42 s Shorts had a median of 199 views, 43 s and longer 78. `script-stats.mjs` and `render-video.mjs` now warn past 50 s (was 58).
+- **Zernio API v2** (`scripts/zernio.mjs`, references/zernio.md › API versions): profiles, accounts, the queue's next slot (the profile's default queue), the profile's other posts for spacing, uploads (started, sent, then confirmed), and creating, reading, editing and deleting posts all go to `api.zernio.com/v2`, ahead of v1's end of support on 2027-03-07.
+  - TikTok's settings are sent in camelCase, and every cover (YouTube thumbnail, TikTok and Reels cover) as `thumbnailUrl`.
+  - Every write carries an `Idempotency-Key` made from the call, so sending the same post again can't post twice. A duplicate Zernio refuses (the same video to the same account within 24 hours) stops with where to look.
+  - A post with a subtitle track (`uploadSubtitles`) still goes through v1, because v2 can't attach one. `publish.json` records each post's version (`api`), and `check`, the description edit and `cancel` use it. Posts planned earlier count as v1.
+- **Channel review on v2 only** (`scripts/champions.mjs`): each YouTube video's first 30 days now come from `/metrics/insights` by day (`views`, `averageViewPercentage`, `subscribersGained`). If Zernio refuses a metric name, it asks again for its default metrics and leaves the rest empty.
+- Tests: `tests/zernio.test.mjs`, now on API v2:
+  - the v2 bodies (platform options, covers, nothing from v1)
+  - a subtitled post kept on v1
+  - `long --confirm` through the upload's start, send and confirm, and the Idempotency-Key
+  - `check` reading v1 and v2 posts
+  - a v2 duplicate
+  - `status` with v2 profiles, accounts and the default queue
+
+  `tests/champions.test.mjs`: the first 30 days from v2 insights, and the fallback when a metric name is refused.
+
 ## 0.15.0 (2026-12-08)
 
 A channel review: which of your own videos and Shorts beat your channel's median, what they were made with, how they compare with your niche, published ranges, your ICPs and keywords, and what to change. It runs when you ask ("what's working on my channel?"), works with whatever is connected, and changes nothing without your yes.

@@ -107,23 +107,33 @@ A platform is skipped (and `plan` says why) when its account isn't connected, th
 `champions.mjs fetch` reads your numbers with the same key. Nothing is posted or changed.
 
 - **Post metrics:** API v2, `GET https://api.zernio.com/v2/metrics/posts`. It reads every post of the profile on YouTube, TikTok and Instagram over `review.windowDays` (365; Zernio allows 366). That includes posts that didn't go through Zernio (`postId` is null for those). It returns views, likes, comments, shares, saves, engagement rate and, where the platform gives it, average watch time and completion rate.
-- **A YouTube video's first 30 days:** API v1, `GET /analytics/youtube/daily-views` (`videoId`, `accountId`, at most 90 days at a time). It returns views, average view %, and subscribers gained and lost per day. It is read for up to `review.maxDaily` (50) videos at least 33 days old, because YouTube's numbers arrive about 3 days late. `fetch` sums those days into the topic sheet's `views_30d`, `avg_view_pct_30d` and `subs_gained_30d`.
+- **A YouTube video's first 30 days:** API v2, `GET /metrics/insights` with `accountId`, `platformPostId` (the video id) and `granularity=day`. It asks for `views`, `averageViewPercentage` and `subscribersGained` per day; if Zernio refuses one of those names, it asks again with Zernio's default metrics, and a number it doesn't give stays empty. It is read for up to `review.maxDaily` (50) videos at least 33 days old, because YouTube's numbers arrive about 3 days late. `fetch` sums those days into the topic sheet's `views_30d`, `avg_view_pct_30d` and `subs_gained_30d`.
 - **Not available from Zernio:** impressions click-through rate (the YouTube Analytics API doesn't expose it), and subscribers per video beyond the daily rows. For CTR, use a YouTube Studio export: `champions.mjs import <file> --kind studio`.
 - **Plan:** analytics are included in Zernio's usage-based plans; older plans need the Analytics add-on (otherwise HTTP 402). Follower counts need analytics too. Reads cost no credits; rate limits apply: per team, and 120 calls an hour per account on account-level routes.
 - **Errors in `fetch`:**
   - A 402 or 403 on post metrics stops with the reason.
   - On daily views:
-    - a 402, or a 412 (Zernio lacks YouTube Analytics permission: reconnect the YouTube account in Zernio), keeps the post metrics and leaves the 30-day columns empty
+    - a 402, or a permission error (Zernio lacks YouTube Analytics permission: reconnect the YouTube account in Zernio), keeps the post metrics and leaves the 30-day columns empty
     - a 429 does the same; it also happens when the shared YouTube quota ran out
-- **API versions:** Zernio's v1 is supported until 2027-03-07. Post metrics already use v2; daily views stay on v1 until v2 documents an equivalent.
 - **The Zernio MCP** (connected in the session) can read the same post metrics: save its answer as JSON and `champions.mjs import <file> --kind zernio`.
+
+## API versions
+
+Every call goes to Zernio's API v2 (`https://api.zernio.com/v2`), except for posts with a subtitle track:
+
+- **v2:** profiles, accounts, the queue's next slot, the profile's other posts (for spacing), uploads, creating, reading, editing and deleting posts, and the analytics.
+- **Writes are idempotent:** every v2 write carries an `Idempotency-Key` made from the call itself. Sending the same post again, after a crash or a lost answer, gets Zernio's first answer back instead of a second post. A different body with the same video for the same account within 24 hours is refused as a duplicate (`duplicate_content`). `long` and `shorts` then stop and say to look for it in Zernio's dashboard.
+- **Subtitles stay on v1:** v2 has no way to attach a subtitle file to an upload. A video or Short with `uploadSubtitles` on is uploaded and posted through v1 (`https://zernio.com/api/v1`, or `ZERNIO_API_URL`), with its track. `publish.json` records the version per post (`"api": 1` or `2`), and `check`, the description edit and `cancel` use the same one. Posts planned before this change have no `api` field and count as v1.
+- **v1 support** ends on 2027-03-07. After that, v1 keeps working without support. If Zernio adds subtitles to v2, those posts move too. Until then, turn `uploadSubtitles` off to send everything through v2, and upload `out/video.srt` in Studio by hand.
+- **Description edits on v2** are queued (a job): YouTube shows the long video's link in a Short's description within a few minutes.
 
 ## Errors
 
 `PROBLEM:` lines say what to do. The common ones:
 
 - 401: the key was rejected; replace it.
-- 402: no balance in Zernio.
+- 402: the account is paused, has no balance, or a payment failed (Zernio › Billing).
+- 409 `duplicate_content`: the same video went to the same account in the last 24 hours (see API versions).
 - 429: rate-limited or in a publishing cooldown; wait a few minutes.
 - A platform `failed` in `check`: Zernio's error message for that platform (an expired connection, a rejected video). Fix it, then retry the post in Zernio's dashboard, or `cancel` and plan again.
 
