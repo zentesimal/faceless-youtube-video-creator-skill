@@ -110,9 +110,9 @@ Read before writing:
 - [ ] 2. Topic: the picked row or typed topic; or profile a CSV, cluster, score, let the user pick
 - [ ] 2b. Research (if chosen): sources → research.md with a numbered source list → the user approves
 - [ ] 2c. From a source (when given one): source.mjs fetch → clean source.md → map → own or someone else's → the outline builds on it
-- [ ] 3. Brief: the outline (promise, hook, ideas for the length with proof and catch, mid hook, summary), viewer, facts to verify
+- [ ] 3. Brief: the outline (promise, hook with its first sentence and contrast, ideas for the length with proof and catch, mid hook, summary), viewer, facts to verify
 - [ ] 3b. Outline checkpoint: outline.mjs show → the user approves or changes the ideas, proof and order (autopilot: shown, not asked) → outline.mjs approve
-- [ ] 4. Script from the approved outline, with SLIDE cues → emotion pass (TONE cues) → script-stats until it passes
+- [ ] 4. Script from the approved outline, with SLIDE cues → hook check (the hook read alone, four verdicts in brief.md) → emotion pass (TONE cues) → script-stats until it passes
 - [ ] 5. Video: (pictures) → slides → look → (preview the motion) → 30-second preview → the user confirms voice, look, pace, animations (or changes them and it re-renders) → full MP4 → verify
 - [ ] 6. Packaging: titles, description, real chapters, tags, pinned comment → youtube.md + youtube.json → check
 - [ ] 7. Thumbnails A/B (+ generated C with an OpenAI key) → render → look → fix → show the user → feedback → re-render, until all are approved
@@ -502,7 +502,7 @@ Rename `$W` if the topic changed the slug, and write `$W/brief.md`:
   ## Outline
 
   - **Promise:** the one sentence the hook, title and thumbnails keep
-  - **Hook:** result: what the first seconds show (one of the openings `script.hooks` allows)
+  - **Hook:** result: "the first sentence, as the voice will say it" · contrast: what the viewer believes or does now → what the video shows (one of the openings `script.hooks` allows)
   - **Ideas:**
     1. Working chapter title: the claim · proof: the real artifact on screen · catch: the honest limit
     2. …
@@ -511,7 +511,7 @@ Rename `$W` if the topic changed the slug, and write `$W/brief.md`:
   - **Approved:** pending
   ```
 
-  As many ideas as the length holds (2–3 at 8–9 min, 3–4 at 10–13, 4–5 from 14), the strongest _easy_ one first and the best one after the mid hook. Every idea names its proof (a real artifact you can show; `mock` when there's no real shot, said so) and its catch.
+  As many ideas as the length holds (2–3 at 8–9 min, 3–4 at 10–13, 4–5 from 14), the strongest _easy_ one first and the best one after the mid hook. Every idea names its proof (a real artifact you can show; `mock` when there's no real shot, said so) and its catch. The hook's first sentence names the topic and its contrast is the gap the video closes (script playbook › The hook check): the outline is the cheapest place to get them right, and `outline.mjs` reports a hook line without its quoted sentence or its `contrast:`.
 
 - topic, pillar, target viewer and **viewer level** (0–5, plus the developer audience when chosen, with what it means here: the terms the script may use and the ones it must explain or avoid, the comparisons it will lean on), **the promise** (one sentence the hook, title and thumbnails all keep);
 - the ideas in order, each: claim · why it works · proof on screen (the exact real artifact for the slide) · the catch · bridge to the next. The strongest _easy_ idea goes first, the best one after the mid hook. Worked examples of a whole video in this shape, at levels 0–4 and 8–18 min (hook, intro, each idea's claim · proof · catch, mid hook, summary, outro, titles and the two thumbnail angles): `references/video-ideas.example.csv`, one row per video; use it as a model, never as content.
@@ -527,7 +527,7 @@ The outline is the cheapest place to change the video: reordering ideas, swappin
 **Checkpoints and Hands-on: always, before §4. Autopilot: show it in your message, don't ask.**
 
 1. `node ${CLAUDE_SKILL_DIR}/scripts/outline.mjs show $W` prints the outline and what's missing from it (no proof or catch on an idea, the mid hook not between ideas). Fill the gaps in `brief.md` first.
-2. Post it as a short block: the promise, the hook, each idea on one line (`1. title: claim · proof · catch`, the mid hook between the ideas where it goes), the summary form, and any fact still unverified that an idea depends on. Then one `AskUserQuestion`, "The outline: write the script from it?" Options: `Write the script (recommended)` · `Change the ideas or their order` · `Change the proof` · `Change the promise or the angle`. Say in the question that "Other" or notes take anything specific ("swap 2 and 3", "drop idea 4", "show the real dashboard, not a mock", "the hook should be the failure").
+2. Post it as a short block: the promise, the hook (its first sentence word for word, and its contrast), each idea on one line (`1. title: claim · proof · catch`, the mid hook between the ideas where it goes), the summary form, and any fact still unverified that an idea depends on. Then one `AskUserQuestion`, "The outline: write the script from it?" Options: `Write the script (recommended)` · `Change the ideas or their order` · `Change the proof` · `Change the promise or the angle`. Say in the question that "Other" or notes take anything specific ("swap 2 and 3", "drop idea 4", "show the real dashboard, not a mock", "the hook should be the failure").
 3. Apply the change to `brief.md` (the outline and the brief under it: a new idea needs its proof and its facts to verify; a new promise changes the hook, and later the titles and thumbnails), show the new outline the same way and ask again, until they say go.
 4. Record it: `node ${CLAUDE_SKILL_DIR}/scripts/outline.mjs approve $W` (Autopilot: `--how autopilot`, right after showing it). It writes today's date on the **Approved:** line; it refuses an outline with gaps.
 
@@ -539,7 +539,21 @@ Write `$W/script.md` exactly in the playbook's format (`## [HOOK]`, `## [INTRO]`
 
 **Product screens** (when the brief has "Screens to show"): a `screen` cue per spoken line that points at something, each with one `move` (zoom, spotlight, cursor + click, `then` the after-state), so the picture moves when the voice names the thing; the next cues leave out `shot` and continue on the same screen (video playbook › Product screens). Say what's on screen in the voice ("click **Add rule**"), using the page's own labels. A `mock` only where the brief planned one, and never as an idea's only proof (`script-stats.mjs` warns).
 
-**Emotion pass (always, before the checker).** Reread the script as a listener and give it an emotional arc (script playbook › Emotion and delivery): the hook opens a question or a mystery (intrigue, then suspense, then the surprise), every idea has a reveal the viewer feels (its wow line, `> TONE surprise`) and an honest catch (`serious`), the mid hook teases (`intrigue` or `suspense`), the reminders and the goodbye are `warm`. First fix the words (a question before the answer, the setup before the payoff, a short line after a long one, the number said on its own), then mark the lines with `> TONE <name>` on its own line right before them: about 10–30 % of the lines, never two suspense lines without a payoff. Then:
+**Hook check (always, before the emotion pass).** The evaluator for the hook is the script playbook's hook check: topic clarity and on-target curiosity, judged against its four mistakes (delay, confusion, irrelevance, disinterest). Run `node ${CLAUDE_SKILL_DIR}/scripts/hook.mjs show $W`: it prints the hook's first three sentences and the first slide's words, read alone, as someone who never saw the title or the thumbnail, with the promise they must keep and the signals the words show. Answer the four questions, each `pass`, `fail` or `traded` (a deliberate trade-off) with the reason in a few words. When one fails, write three first sentences from different openings in `script.hooks`, keep the one that passes all four, put it in the script and check again. Record the result in `brief.md`, after the outline:
+
+```markdown
+## Hook check
+
+- **First sentence:** "Nobody recorded this video."
+- **Delay:** pass: the topic (a video nobody recorded) is in sentence 1
+- **Confusion:** pass: one reading, everyday words
+- **Irrelevance:** pass: "you" in sentence 2, a pain they have (a side project nobody sees)
+- **Disinterest:** pass: implied contrast (a camera and a weekend, against one sentence)
+```
+
+`script-stats.mjs` warns while the check is missing, while a verdict is `fail`, and when the hook's first sentence no longer matches the one judged (or the approved outline's). If the first sentence changed from the outline's, say so to the user in one line. In Checkpoints and Hands-on the verdicts are shown with the first-30-seconds preview (§5b); in Autopilot, list them in the final message.
+
+**Emotion pass (always, before the checker).** Reread the script as a listener and give it an emotional arc (script playbook › Emotion and delivery): the hook opens a question or a mystery about the topic it already named (intrigue, then suspense, then the surprise; withhold the answer, never the topic), every idea has a reveal the viewer feels (its wow line, `> TONE surprise`) and an honest catch (`serious`), the mid hook teases (`intrigue` or `suspense`), the reminders and the goodbye are `warm`. First fix the words (a question before the answer, the setup before the payoff, a short line after a long one, the number said on its own), then mark the lines with `> TONE <name>` on its own line right before them: about 10–30 % of the lines, never two suspense lines without a payoff. Then:
 
 ```bash
 node ${CLAUDE_SKILL_DIR}/scripts/script-stats.mjs $W/script.md
@@ -553,7 +567,7 @@ It also prints the tones and warns when the hook, an idea or the mid hook has no
 
 **Story teller mode** (`"mode": "storyteller"` in `style.json`): instead of the pace's cue density, follow the video playbook's "Story teller mode" and the script playbook's "Writing for Story teller": every sentence on its own spoken line, under its own `illustration` cue whose `prompt` draws what that sentence says (a concrete shot; a metaphor for an abstract line; never words); recurring people, places and objects described once in `style.json` `"characters"` and named `{Name}` in the prompts so they look the same in every picture; shots varied like a storyboard (wide, close, back out); other layouts only for real proof (`number`, `table`, `doc`, `chat`), about one sentence in five at most. `script-stats.mjs` fails a line with two sentences, a picture with two lines, a sentence over about 12 s and an undescribed `{Name}`, and prints how many pictures the video needs.
 
-Then reread the script once as the viewer: does the first sentence pay off the title/thumbnail? Does it make you want to hear the next line? Is every open loop closed? Is anything in the "avoid" list? Is any model output, screen or number invented instead of taken from a real artifact?
+Then reread the script once as the viewer: does the first sentence pay off the title/thumbnail? If the emotion pass changed the hook's words, run the hook check again. Is every open loop closed? Is anything in the "avoid" list? Is any model output, screen or number invented instead of taken from a real artifact?
 
 ### 5. Video
 
@@ -606,12 +620,12 @@ It voices and films only the slides that start in the first 30 seconds (cut at a
 
 **Checkpoints and Hands-on: always, before the full render. Autopilot: skip it.**
 
-1. Send `out/first-30s.mp4` with `SendUserFile` (`display: render`) and say in one line what it shows: voice, look, pace, animations, day or dark.
+1. Send `out/first-30s.mp4` with `SendUserFile` (`display: render`) and say in one line what it shows: voice, look, pace, animations, day or dark. Add the hook check in one line: the four verdicts from `brief.md`, and the reason for any `traded` one.
 2. One `AskUserQuestion`, "The first 30 seconds: render the whole video?" Options: `Render the whole video (recommended)` · `Change the voice` · `Change the look, pace, animations, pictures, captions or sound` · `Edit the script`. Say in the question that "Other" or notes take anything specific ("slower", "less motion", "brighter", "the hook is too long").
 3. Apply:
    - **Voice**: generate samples of 3 candidates reading this video's own hook (`voice-samples.mjs --lang <language> [--provider openai|elevenlabs] --text "<the hook's first lines>"`), offer them as in §1b › Voice, then `setup.mjs write $W --set voice=<pick>` and re-run `script-stats.mjs` (another voice reads at another rate).
    - **Look, pace, animations, pictures, captions, sound**: their §1b questions, then `setup.mjs write $W --set …`. Captions, sound effects and music re-render quickly (the voice and clips are cached). A new pace re-densifies the cues first (the pace table in the video playbook); new day or dark pictures regenerate the generated ones (say how many).
-   - **Script**: edit `script.md` (the hook, a line, a slide), then `script-stats.mjs` until it passes.
+   - **Script**: edit `script.md` (the hook, a line, a slide), then `script-stats.mjs` until it passes. A new hook gets the hook check again (§4).
 4. Re-render the preview (only what changed is redone) and ask again, until they say go.
 
 Then the full render:
@@ -775,7 +789,7 @@ Every long video can give **3 Shorts**: vertical (1080×1920), 30–45 s, each a
 1. **Pick moments.** Read `$W/script.md` (and `out/timeline.json` for where things land). Propose **5 candidates** with `AskUserQuestion` (multiSelect, pick 3), one line each: the moment (an idea's wow line, the hook's paradox, a surprising number, a myth it busts), why it stands alone without the rest of the video, and a draft first line. Recommend the 3 strongest first.
 2. **Write each mini-script** in `$W/shorts/<n>-<slug>/script.md` (n = 1–3): `## [HOOK]` (one line that lands in ≈ 2–3 s, on a slide that already shows the tension), `## [PAYOFF]` (the idea retold for someone who hasn't seen the video: 3–6 slides, one proof), `## [LOOP]` (a last line that leads back into the first, or "the full video is linked above"). Same `> SLIDE` / `> TONE` / `> BEAT` cues; no `> CHANNEL` / `> SUBSCRIBE`, no chapter, subscribe or end slides. Reuse the long video's wording only where it still works out of context.
 3. **`style.json`**: copy `$W/style.json` and add `"format": "short"` (pace becomes ≥ 4 unless `pace` says otherwise; `"captions": false` turns the burned-in captions off). Pictures: reuse the long video's generated images by pointing `src` at them (`../../assets/gen/…`); a new `prompt` costs a generation.
-4. **Check**: `node $SKILL/scripts/script-stats.mjs $W/shorts/<n>-<slug>/script.md` until it passes (it switches to the Short checks by itself).
+4. **Check**: `node $SKILL/scripts/script-stats.mjs $W/shorts/<n>-<slug>/script.md` until it passes (it switches to the Short checks by itself). Then the hook check on its one line (`node $SKILL/scripts/hook.mjs show $W/shorts/<n>-<slug>`, script playbook › The hook check): it names the topic, says "you" and opens a gap. Rewrite a line that fails before the slides; say the four verdicts in one line when you show the Shorts.
 5. **Slides**: `node $SKILL/scripts/render-video.mjs $W/shorts/<n>-<slug> --slides`, then `Read` `video/sheet.png`. Check: text inside the safe zone (below the top bar, left of the right-hand buttons, above the captions band), pictures framed so the cast is in view (`focus`: the x in the 1920 frame to centre on; `fit: true` shows the whole picture smaller), the first slide works as the frame people see when they scroll.
 6. **Render**: `node $SKILL/scripts/render-video.mjs $W/shorts/<n>-<slug>` → `out/short.mp4` (1080×1920, captions burned in), `out/short.srt`, `out/short-timeline.json`. Grab 3 frames (`ffmpeg -ss <t> -i out/short.mp4 -frames:v 1 …`) and look at them: the captions are readable and don't cover the slide text.
 7. **Cover** (a thumbnail for the Short, to win the click on the Shorts shelf, a channel's Shorts tab and TikTok / Reels grids): write `$W/shorts/<n>-<slug>/cover/spec.json` with `"format": "short"` and the same fields as §7's spec (shorts playbook › Cover). Draft one claim per angle from the Short's `[HOOK]` (a direct claim, as in §7) (not the long video's thumbnail words), pick two from different angles for A and B, ≤ 4 words each, highlight on the tension word. Layouts: `bold`, `question`, `title`, `mood`, `card` and the More layouts (`number`, `split`, `proof`, `redacted`, `news`, `minimal`, `cinematic`, `meme`, `tier`, `notebook`; no `chat` or `versus`). As in §7, a gallery round can come first (`cover/gallery.json` with `--gallery`). With `"generatedThumbs": true` in the Short's `style.json` (copied from the long video's), add **C as `generated`**: a set-up + punchline from the hook (≤ 10 words, 15 max), the headline always on top, the picture made tall (864×1536) with its subject in the lower middle (shorts playbook › Cover). Make its picture first, as in §7 (no second ask; `hands-on` asks):
@@ -837,7 +851,7 @@ What works on **your** channel, why, and what to change: your videos and Shorts 
    - **Paid calls** (any connector that bills): estimate first (`dry_run`) and tell the user the total in one line; pass the cap (`max_credits`) from the config's `review.maxCredits` (default 25); with `checkpoints` autonomy, ask before spending. Never required: a review without them says what they would add.
 2. **Join.** `champions.mjs join` links each video to the folder it was made in (`publish.json` URLs, then the topic sheet's `youtube_url` and `video_folder`) and reads its settings (`style.json`), title (`youtube.json`), thumbnail angles and the Test & compare winner (`thumbs/spec.json`, `thumbnail_winner`) and real length and slides a minute (`out/timeline.json`). Videos made elsewhere keep their numbers, without settings.
 3. **Score.** `champions.mjs score` → `$C/sheet.md` (per platform and format: every video with its outlier ×, ★ champions, ▽ laggards, average view %, engagement and what it was made with; then what 2+ champions share, against the laggards) and `scored.json`. Fewer than 6 videos in a format is an **early read**: notes per video, no conclusions about settings, and the report says so.
-4. **Compare and read** (playbook › Reading the comparisons): the top 3–5 champions and the 2–3 worst laggards: their thumbnails (`Read` `thumbs/rounds/…` or `https://i.ytimg.com/vi/<id>/hqdefault.jpg`), the hook (the first 80 words of `script.md`), the title, the length. Then the champions against the laggards, the niche, the benchmark ranges, the ICPs and the keywords.
+4. **Compare and read** (playbook › Reading the comparisons): the top 3–5 champions and the 2–3 worst laggards: their thumbnails (`Read` `thumbs/rounds/…` or `https://i.ytimg.com/vi/<id>/hqdefault.jpg`), the hook (`hook.mjs show <folder>`, or the first 80 words of `script.md`) judged on the four checks of the script playbook's hook check (with its folder's `brief.md` › `## Hook check` when there is one), the title, the length. Then the champions against the laggards, the niche, the benchmark ranges, the ICPs and the keywords.
 5. **Report.** `$C/report.md` in the playbook's order; post a short summary: the 3 champions and what they share, the biggest gap with the niche, the 3 strongest proposals.
 6. **Fill the topic sheet.** `champions.mjs fill --dry-run`, show the cells, then `fill` (`views_30d`, `avg_view_pct_30d`, `subs_gained_30d` from Zernio's first 30 days; `ctr_30d` from a Studio export). It writes only what a source gave and never over a filled cell (`--overwrite` only when the user asks).
 7. **Ask once.** One `AskUserQuestion` with two multiSelect questions: "Which changes should I apply?" (the proposals by number and one line each, recommended first; "Other" takes edits or "none") and "Which ideas go into the topic sheet?" (up to 4; "Other" takes numbers from the report).
@@ -882,7 +896,8 @@ Every script reads its variables through `scripts/env.mjs`, always in this order
 - `scripts/champions.mjs` + `references/champions-playbook.md`: the channel review (§11): `sources`, `fetch` (Zernio: post metrics and each YouTube video's first 30 days, `ZERNIO_API_KEY`), `import` (`--kind zernio | manifold | trends | studio`), `join` (each video → its folder's settings), `score` (champions and laggards against your own median → `sheet.md`), `fill` (the topic sheet's 30-day columns), `latest`. Limits in the config's `review`.
 - `scripts/source.mjs`: a video from a source (§2c): `fetch` (a URL, `.md`, `.txt`, `.html`, `.srt`, `.vtt`, `.pdf` with `pdftotext`, `.docx` with `pandoc` → `$W/source/source.md`, `meta.json`, `map.json`), `map` (the sections, figures, images, tables and the recommended length, ideas and research).
 - `scripts/outline.mjs`: the outline checkpoint (§3b): `show` (the brief's `## Outline` and what it lacks), `approve` (today's date on its **Approved:** line).
-- `scripts/script-stats.mjs`: structure + length checker, emotion checks (tones), the setup gate and the outline gate (pending outline, ideas or mid hook moved away from it); writes `teleprompter.txt` and `chapters.txt` (estimates).
+- `scripts/hook.mjs`: the hook check (§4): `show` (the hook read alone, the first slide's words, the promise, the signals for delay, confusion and irrelevance, the four questions, and the brief's `## Hook check`); `hookSignals` and the brief's verdicts, shared with `script-stats.mjs` and `outline.mjs`.
+- `scripts/script-stats.mjs`: structure + length checker, emotion checks (tones), the hook check (signals; with a brief, a check missing, failed or stale), the setup gate and the outline gate (pending outline, ideas, mid hook or the hook's first sentence moved away from it); writes `teleprompter.txt` and `chapters.txt` (estimates).
 - `scripts/tones.mjs`: the delivery tones (`> TONE`): pause before, speed, pauses inside, OpenAI instructions, ElevenLabs settings and tags.
 - `scripts/presets.mjs`: lists the looks in `styles/` for the look question.
 - `scripts/setup.mjs`: the settings summary (§1a): `propose` (every setting with its source, notes, cost and time), `write` (`$W/style.json` with `setup`), `last`, `profiles`, `save`.

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.2 (2026-12-09)
+
+A hook check: the first sentences of every hook judged on the four mistakes that make viewers leave (from Callaway's breakdown of short-form hooks), in the playbook, the outline, the self-review after the script and the checker.
+
+- **The hook check** (`references/script-playbook.md` › The hook check): a hook needs topic clarity and on-target curiosity, and four mistakes break it: **delay** (the topic arrives after warm-up lines), **confusion** (it reads two ways, or uses words the viewer doesn't know), **irrelevance** (the viewer doesn't see themselves in it: "I" instead of "you", a nice-to-know instead of a pain) and **disinterest** (no gap between what the viewer believes and what the video shows, stated or implied). Sentence 1 names the topic, sentences 2–3 set up the contrast. A faceless video has no face to carry a vague line, so the first slide shows the topic too. Weak and better examples, in English and Spanish.
+- **`scripts/hook.mjs show <$W | a Short>`**: the hook read alone (its first three sentences and the first slide's words), the promise it keeps, the signals, the four questions, and the brief's `## Hook check`.
+- **Self-review after the script** (SKILL.md §4): before the emotion pass, the four verdicts (`pass`, `fail` or `traded`, with the reason) go in `brief.md` › `## Hook check`; a failed check gets three first sentences from different openings and the best one. The verdicts are shown with the 30-second preview (§5b), and each Short's hook line gets the same check (§9).
+- **The outline** shows the hook's first sentence word for word and its contrast (`- **Hook:** failure: "…" · contrast: … → …`); `outline.mjs` reports a hook line without them.
+- **`script-stats.mjs` warns** (`hook check (delay|confusion|irrelevance): …`) on a warm-up opening ("Picture this", "Here's the strange part", "Imagina esto"…), a first sentence over 15 words, a first picture with no words, "I" or "we" and no "you" in the first two sentences, and a passive with its agent; in a Short too. With a brief: when the `## Hook check` is missing, a verdict failed, or the first sentence changed after the check or since the approved outline.
+- Rules that pushed hooks toward delay now say the opposite: the story look's cold open names the problem in its first sentence, the emotion arc withholds the answer and never the topic, the hook says "you" before "I" and "we", and "contrast" now means the gap between beliefs (the long-line, short-line rhythm is "cadence"). The example ideas (`video-ideas.example.csv`) open with the viewer.
+- **Trend scans and channel reviews** judge each hook they read on the same four checks, with the seconds until the topic is clear, so "the champions name the topic in 3 s, the laggards in 12" can become a finding.
+- Tests: `tests/hook.test.mjs`: sentences, each signal in English and Spanish, the brief's verdicts, the outline's hook line, `script-stats.mjs` on a long video and a Short, and the `show` CLI.
+
 ## 0.16.1 (2026-12-09)
 
 - **A look can bring its own CSS** (`theme.css`, a string or a list of lines; `references/video-playbook.md` › Look): rules applied after the built-in styles on every slide, for what the colour and font roles can't say, such as uppercase headlines, the highlighted words in a solid box, wider margins so screenshots are bigger, or outlined windows with a hard shadow. A slide whose look has none drops the previous look's rules.

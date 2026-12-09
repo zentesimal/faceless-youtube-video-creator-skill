@@ -36,6 +36,12 @@
 //            checkpoints and hands-on (style.json "autonomy"; autopilot skips it); warnings when the script's
 //            ideas or its mid hook moved away from the approved outline, or the brief has no outline
 //
+//   hook     the hook check (hook.mjs, script playbook › The hook check): warnings on what the hook's first
+//            sentences show (a warm-up opening, a first sentence over 15 words, a first slide with no words,
+//            "I"/"we" and no "you", a passive), and, with a brief.md, on its `## Hook check`: missing, a check
+//            that failed, or a first sentence that changed after the check or since the approved outline.
+//            A Short gets the signals only.
+//
 //   setup    the answers asked before the script (SKILL.md §1a–1b) must be in style.json: level, language,
 //            minutes, the look (preset or style), pace, voice and illustrations (the free-or-OpenAI answer);
 //            only the first three for "format": "presenter"
@@ -52,6 +58,13 @@
 //   exit 2   when a hard rule fails (missing/out-of-order section, missing reminder, length outside min–max)
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import {
+  hookCheckWarnings,
+  hookSentences,
+  hookSignals,
+  readHookCheck,
+  sameSentence
+} from './hook.mjs'
 import { readOutline } from './outline.mjs'
 import { cueProblems, findWord, reactOf, resolvePins, wordTimes } from './overlays.mjs'
 import {
@@ -164,6 +177,13 @@ if (args.includes('--short') || styleJson.format === 'short') {
     warnings.push(
       `the hook's first line is ${first} words (≈ ${((first / wpm) * 60).toFixed(1)} s): the scroll decides in 2–3 s, cut it to ≤ 12`
     )
+  for (const s of hookSignals({
+    sentences: hookSentences(hook?.lines),
+    language: styleJson.language,
+    short: true,
+    firstSlide: cues[0]?.spec
+  }))
+    warnings.push(`hook check (${s.check}): ${s.msg}`)
   if (total > 180) problems.push(`≈ ${Math.round(total)} s spoken: YouTube Shorts end at 3 min`)
   else if (total < 20 || total > 50)
     warnings.push(
@@ -496,6 +516,27 @@ if (midIdx >= 0) {
       warnings.push(
         `the outline puts the mid hook after idea ${o.midAfter}, the script after idea ${before}: move it, or tell the user why`
       )
+  }
+}
+
+// ---------- the hook check (script playbook › The hook check, hook.mjs) ----------
+{
+  const hook = sections.find((s) => s.tag === 'HOOK')
+  if (hook) {
+    const said = hookSentences(hook.spoken)
+    for (const s of hookSignals({
+      sentences: said,
+      language: styleJson.language,
+      firstSlide: slides.find((sl) => sl.sec === hook)?.spec
+    }))
+      warnings.push(`hook check (${s.check}): ${s.msg}`)
+    const o = readOutline(dirname(file))
+    if (o.hookFirst && said[0] && !sameSentence(o.hookFirst, said[0]))
+      warnings.push(
+        `the hook opens with "${said[0]}", the approved outline with "${o.hookFirst}": keep the outline's, or tell the user what changed and why`
+      )
+    const hc = readHookCheck(dirname(file))
+    if (hc.brief) warnings.push(...hookCheckWarnings(hc, said[0]))
   }
 }
 

@@ -38,7 +38,7 @@ Spread the 3 picks: different ideas, different openings (a question, a number, a
 And next time you ask, the answer isn't generic. Full video linked above.
 ```
 
-- **[HOOK]**: one spoken line, ≤ 12 words, on a slide that already shows the tension. The scroll decides in 2–3 s: no greeting, no channel name, no "in this video". Open on the question or the claim itself.
+- **[HOOK]**: one spoken line, ≤ 12 words, on a slide that already shows the tension. The scroll decides in 2–3 s: no greeting, no channel name, no "in this video". Open on the question or the claim itself. It passes the hook check (script playbook › The hook check) in that one line: it names the topic (a curiosity line with no topic, "this changed everything", isn't a hook), every word is plain, it speaks to "you" or to a pain they have, and it opens a gap between what they believe and what the Short shows ("The cable between your apps and your AI… is you.").
 - **[PAYOFF]**: retold, not copied. Cut every reference to the rest of the video. One idea, one proof, one takeaway. A slide every 3–5 s (pace 4–5).
 - **[LOOP]**: a last line that runs back into the first (the viewer rewatches, which counts) or sends them to the long video. Never "subscribe": the Shorts player has its own button.
 - **Length**: 30–45 s spoken, about 40 s at best (≈ 90–140 words at 185 wpm). On a Spanish AI channel's first 46 Shorts (December 2026), 38–42 s ones had a median of 199 views, 43 s and longer 78. YouTube takes up to 3 min, but past 60 s a Short stops looping and is shown less. `script-stats.mjs` warns outside 20–50 s and fails past 180 s.

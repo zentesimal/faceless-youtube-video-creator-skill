@@ -14,7 +14,7 @@
 //   ## Outline
 //
 //   - **Promise:** the one sentence the hook, title and thumbnails keep
-//   - **Hook:** result: what the first seconds show
+//   - **Hook:** result: "the first sentence, as the voice says it" · contrast: what they believe or do now → what the video shows
 //   - **Ideas:**
 //     1. Working chapter title: the claim · proof: the real artifact on screen · catch: the honest limit
 //     2. …
@@ -40,6 +40,8 @@ export function parseOutline(text) {
     found: start >= 0,
     promise: '',
     hook: '',
+    hookFirst: '',
+    contrast: false,
     ideas: [],
     midAfter: null,
     midHook: '',
@@ -65,8 +67,11 @@ export function parseOutline(text) {
       field = f[1].trim().toLowerCase()
       const v = f[2].trim()
       if (field === 'promise') out.promise = v
-      else if (field === 'hook') out.hook = v
-      else if (field === 'summary') out.summary = v
+      else if (field === 'hook') {
+        out.hook = v
+        out.hookFirst = (v.match(/["“«](.+?)["”»](?=\s*(?:·|$))/) || [])[1]?.trim() || ''
+        out.contrast = /\bcontrast\s*:/i.test(v)
+      } else if (field === 'summary') out.summary = v
       else if (field === 'mid hook') {
         out.midHook = v
         const n = v.match(/after\s+idea\s+(\d+)/i)
@@ -102,6 +107,16 @@ export function outlineGaps(o) {
   if (!o.promise)
     gaps.push('no **Promise:** (the one sentence the hook, title and thumbnails keep)')
   if (!o.hook) gaps.push('no **Hook:** (which opening, and what the first seconds show)')
+  else {
+    if (!o.hookFirst)
+      gaps.push(
+        '**Hook:** has no first sentence in quotes (the line the video opens on; script playbook › The hook check)'
+      )
+    if (!o.contrast)
+      gaps.push(
+        '**Hook:** has no "contrast:" (what the viewer believes or does now → what the video shows)'
+      )
+  }
   if (o.ideas.length < 2)
     gaps.push(
       `${o.ideas.length} idea${o.ideas.length === 1 ? '' : 's'} under **Ideas:** (a long video needs 2–5)`

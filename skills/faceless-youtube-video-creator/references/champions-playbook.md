@@ -33,7 +33,7 @@ Rules of thumb:
 - `timeline`: from `out/timeline.json`: the real length and slides a minute.
 - `topic`: the topic sheet row: pillar (`category`), `main_keyword` and its volume.
 
-The hook isn't in a file the script can read reliably. For the deep reads, read the first ~80 words of `script.md` and name the move (script playbook › Hook openings).
+The hook isn't in a file the script can read reliably. For the deep reads, run `hook.mjs show <folder>` (or read the first ~80 words of `script.md`), name the move (script playbook › Hook openings) and judge it on the hook check's four mistakes (delay, confusion, irrelevance, disinterest), with the seconds until the topic is clear. A folder made since the hook check has its verdicts in `brief.md` › `## Hook check`: compare them with how the video did (champions that pass all four against laggards that fail delay is a finding).
 
 ## Reading the comparisons
 
@@ -92,7 +92,7 @@ Write 6–10 candidates, each scored with §2's criteria (demand, fit, depth, pr
 
 1. The review: the date, the sources read and those skipped (with what would unlock them), the cost.
 2. Your channel: per group, the median, the champions and the laggards (the table from `sheet.md`, with one line "why" per champion).
-3. Deep reads: the top 3–5 champions and the 2–3 worst laggards: hook, title, thumbnail, length, what it was made with, and why it did what it did (marked as a guess).
+3. Deep reads: the top 3–5 champions and the 2–3 worst laggards: hook (with its four hook-check verdicts), title, thumbnail, length, what it was made with, and why it did what it did (marked as a guess).
 4. What the champions share: each finding with its evidence and confidence.
 5. Against the niche and the published ranges.
 6. ICP and keyword fit: drift, demand, gaps.
