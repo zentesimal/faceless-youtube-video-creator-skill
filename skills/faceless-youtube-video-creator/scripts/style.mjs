@@ -6,7 +6,7 @@
 //   { "preset": "<folder in ../styles/>", "pace": 1-5, "voice": "af_heart", "animate": "auto" | "off",
 //     "illustrations": false, "style": "brand" | "story", "inspiration": "/abs/folder",
 //     "theme": { "ground", "main", "second", "accent": "#hex", "display", "body", "fontFiles": {…},
-//                "texture": "dots" | "grain" | "paint" | "none", "paper": "#hex",
+//                "texture": "dots" | "grain" | "paint" | "none", "paper": "#hex", "css": "…" | ["…"] (the look's own CSS),
 //                "mode": "dark" (every slide drawn dark, on `second`; a cue's `theme: "light"` is the punch) }, "imageStyle": "…",
 //     "imageMode": "day" | "dark" (generated pictures: light and daytime, or the look as it is; default dark), "gap", "sectionGap", "maxPause",
 //     "camera": "auto" | "off" | a move name (camera with parallax on scene and illustration slides; render-video.mjs),

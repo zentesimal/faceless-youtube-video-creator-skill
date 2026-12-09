@@ -223,6 +223,8 @@ Nine looks ship with the skill: `clean` (your brand), `paint-explainer`, `sketch
 
 Try one before you pick it: `node scripts/preview-style.mjs <look>` renders the six sample slides in a few seconds, free (`--lang es`, `--theme '{"main":"#c0392b"}'` to try a colour). It works on your own `my-*` looks too.
 
+A look can also carry its own CSS (`"css"` in its theme, a string or a list of lines) for what colours and fonts can't say: uppercase headlines, a solid highlight box, bigger screenshots. See `references/video-playbook.md` › Look.
+
 ## Requirements
 
 ### Required

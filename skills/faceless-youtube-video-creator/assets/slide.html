@@ -3414,6 +3414,16 @@
             else stage.style.removeProperty(k)
           if (C.fonts && C.fonts.display) stage.style.setProperty('--display', C.fonts.display)
           if (C.fonts && C.fonts.body) stage.style.setProperty('--body', C.fonts.body)
+          // theme "css": a look's own CSS (a string or a list of lines), applied after the built-in styles
+          let themeCss = document.getElementById('theme-css')
+          if (T.css) {
+            if (!themeCss) {
+              themeCss = document.createElement('style')
+              themeCss.id = 'theme-css'
+              document.head.appendChild(themeCss)
+            }
+            themeCss.textContent = Array.isArray(T.css) ? T.css.join('\n') : T.css
+          } else if (themeCss) themeCss.remove()
           // `outline`: the characters' line width in px (0 = flat, no outlines)
           if (T.outline != null) stage.style.setProperty('--sc-lw', T.outline + 'px')
           else stage.style.removeProperty('--sc-lw')

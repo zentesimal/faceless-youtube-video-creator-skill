@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1 (2026-12-09)
+
+- **A look can bring its own CSS** (`theme.css`, a string or a list of lines; `references/video-playbook.md` › Look): rules applied after the built-in styles on every slide, for what the colour and font roles can't say, such as uppercase headlines, the highlighted words in a solid box, wider margins so screenshots are bigger, or outlined windows with a hard shadow. A slide whose look has none drops the previous look's rules.
+- Tests: `tests/theme-css.test.mjs`, in the real slide page: a string and a list both apply, and a look without `css` removes them.
+
 ## 0.16.0 (2026-12-08)
 
 Motion borrowed from listicle Reels, where a wall of options narrows to the few that matter, a stepper shows how much is left and a character reacts to every line. Each piece is its own choice: two new layouts the script uses where the content fits, and three settings that stay off unless you pick them.
