@@ -77,6 +77,7 @@ How to use it:
 - **Same title, different angle.** The title stays fixed in the test, so the thumbnail angle shouldn't repeat it: if the title is `explain`, an `explain` thumbnail wastes the space; prefer `desire`, `fear` or `curiosity` against it.
 - Write the angle in each variant (`"angle": "fear"`, ignored by the renderer) and in the `hypothesis`: "A bets on desire (the better result), B bets on fear (the mistake to avoid)". When Test & compare picks a winner, record it with its angle in the topic sheet's `thumbnail_winner` (`A (desire)`), so the channel learns which angles work for its audience and starts the next test from the winner.
 - A third variant (`"C"`) is a good place to try an angle the channel hasn't tested yet.
+- **The channel's preferred styles come first** (`thumbs.prefer`, `thumbs.avoid`; Preferred styles, below): they replace the click-bait level's default pair, as long as the video can fill them honestly. The click-bait level still sets the words.
 
 ## Make the claim literal (visual metaphor)
 
@@ -197,6 +198,24 @@ node ${CLAUDE_SKILL_DIR}/scripts/render-thumbnails.mjs $W/thumbs/gallery.json --
 ```
 
 It renders each variant into `thumbs/gallery/` and writes `thumbs/gallery/gallery.png`: every layout at 420 px (a cover at 240) and at 168 px, labelled with its name, layout and hypothesis. The user picks 2–3; copy those variants into `thumbs/spec.json` as A, B (and C), write the `hypothesis` from their angles, and go on with the normal review rounds.
+
+## Preferred styles (`thumbs.prefer`, `thumbs.avoid`)
+
+A channel learns which thumbnails its viewers click. `thumbs` in the video's `style.json` keeps that as a standing choice, so each video starts from it instead of the default pair. It comes from the config's `video.thumbs`, a profile, "same as last time" or the request (`--set thumbs.prefer=versus,generated --set thumbs.avoid=number`). `setup.mjs` checks the names and shows them in the settings summary.
+
+```json
+{ "thumbs": { "prefer": ["versus", "tier", "generated"], "avoid": ["number", "title"] } }
+```
+
+- **The names** are layouts (`bold`, `versus`, `chat`, `question`, `title`, `mood`, `card`, `generated` and the More layouts) or angles (`explain`, `desire`, `fear`…). `proof` and `news` are both: the layout with its own angle. An angle means a variant on that angle, in the layout that fits it best.
+- **`prefer` is in order.** A and B are the first two preferred styles the video can fill honestly: a `versus` needs two real sides with the video's own numbers, a `tier` a real ranking, a `number` a figure the video proves, a `proof` a real chat. Skip the ones it can't, and say why. When fewer than two fit, pick the rest the usual way (the click-bait level's pair, Pick the angles first).
+- **`generated`** in `prefer` keeps C a generated picture, with the usual set-up + punchline sentence (Generated thumbnails; it still needs `generatedThumbs`, so an OpenAI key). In `avoid`, the long video gets no generated C.
+- **`avoid`** keeps those layouts and angles out of the gallery, the pair and any fresh alternatives. Use one only when the user asks for it in a review round.
+- **The gallery** shows every preferred layout that fits first, then the others.
+- **Still one hypothesis.** Two preferred layouts on the same angle test the format (What makes the two variants a real test); on different angles, they test the angle. Write it in `hypothesis` as usual.
+- **Shorts covers** don't read it: their layouts and rules are their own (shorts playbook › Cover).
+
+Example, `{"prefer": ["versus", "generated"], "avoid": ["number"]}` on a video comparing two tools: A is a `versus` with the video's real numbers on each side, B the strongest other claim in any layout but `number`, and C the generated picture with a set-up and a punchline.
 
 ## Generated thumbnails (`generated` layout)
 

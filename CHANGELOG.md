@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.19.1 (2026-12-11)
+
+A standing choice of thumbnail styles: the layouts and angles a channel's viewers click are picked first, and the ones they ignore are left out.
+
+- **The setting** `"thumbs": {"prefer": [...], "avoid": [...]}` (config `video.thumbs`, a profile, or `--set thumbs.prefer=versus,generated --set thumbs.avoid=number` for one video). Each list holds layouts (`versus`, `tier`, `generated`…) or angles (`desire`, `fear`…). Optional: without it, nothing changes.
+- **`setup.mjs`** carries it into `style.json`, checks every name (exit 2 on an unknown one, or one in both lists), shows it in the settings summary, and notes when `generated` is preferred with no generated C, or avoided with one. A request's `thumbs.prefer` keeps a profile's `thumbs.avoid`. `thumbs=null` clears it for one video.
+- **Thumbnails (§7, thumbnail playbook › Preferred styles):** the gallery leads with the preferred layouts that fit and leaves out the avoided ones; A and B are the first two preferred styles the video can fill honestly, then the click-bait level's pair; `generated` in `avoid` drops the generated C; in autopilot the picks come from the list. Shorts covers don't read it.
+- Tests: `tests/setup.test.mjs` › thumbnail styles (absent by default, the config into `style.json` and the summary, the comma list and the merge with a profile, angles, clearing, `save` and `--last`, the exit-2 cases, the notes).
+
 ## 0.19.0 (2026-12-11)
 
 A title mode: propose titles the default way, or first build a decision model of the niche for the video's viewer and topic, which measures the title and opening features that go with videos beating their own channel. It is the method behind a December 2026 study of 549 Spanish AI-video titles, made repeatable for any niche.

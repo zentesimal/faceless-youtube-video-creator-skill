@@ -123,6 +123,38 @@ const AUTONOMY = ['checkpoints', 'autopilot', 'hands-on']
 const OWNERS = ['own', 'third-party']
 const PUBLISH = ['manual', 'zernio']
 const TITLE_MODES = ['default', 'model']
+// the thumbnail styles a channel prefers or avoids (thumbs.prefer, thumbs.avoid; SKILL.md §7): layouts and angles
+const THUMB_LAYOUTS = [
+  'bold',
+  'versus',
+  'chat',
+  'question',
+  'title',
+  'mood',
+  'card',
+  'generated',
+  'number',
+  'split',
+  'proof',
+  'redacted',
+  'news',
+  'minimal',
+  'cinematic',
+  'meme',
+  'tier',
+  'notebook'
+]
+const THUMB_ANGLES = [
+  'explain',
+  'desire',
+  'fear',
+  'curiosity',
+  'proof',
+  'contrarian',
+  'identity',
+  'news',
+  'joke'
+]
 
 function lastVideo() {
   if (!workspace || !existsSync(workspace)) return null
@@ -153,7 +185,14 @@ function sets() {
     const kv = args[i + 1] || ''
     const at = kv.indexOf('=')
     if (at < 1) stop(`--set wants key=value, got "${kv}"`)
-    out[kv.slice(0, at)] = coerce(kv.slice(at + 1))
+    const key = kv.slice(0, at)
+    const value = coerce(kv.slice(at + 1))
+    // thumbs.prefer=versus,generated sets one field of an object setting
+    const dot = key.indexOf('.')
+    if (dot > 0) {
+      const [k, sub] = [key.slice(0, dot), key.slice(dot + 1)]
+      out[k] = { ...(out[k] && typeof out[k] === 'object' ? out[k] : {}), [sub]: value }
+    } else out[key] = value
   })
   return out
 }
@@ -178,8 +217,11 @@ function merge() {
   const layer = (obj, from) => {
     for (const [k, v] of Object.entries(obj || {}))
       if (v !== undefined) {
-        settings[k] = v
-        source[k] = from
+        // thumbs merges field by field, so a request's thumbs.prefer keeps a profile's thumbs.avoid
+        const isObj = (o) => o && typeof o === 'object' && !Array.isArray(o)
+        const both = k === 'thumbs' && isObj(v) && isObj(settings[k])
+        settings[k] = both ? { ...settings[k], ...v } : v
+        source[k] = both ? `${source[k]} + ${from}` : from
       }
   }
   layer(BASE, 'default')
@@ -408,6 +450,7 @@ function merge() {
     stop(`generatedThumbs must be true or false, got ${settings.generatedThumbs}`)
   if (settings.generatedThumbs && !hasKey('openai'))
     notes.push('the generated thumbnail (variant C) needs an OpenAI API key, and none was found')
+  thumbStyles(settings, source, notes)
   const provider = providerOf(settings.voice)
   if (provider !== 'kokoro' && !hasKey(provider))
     notes.push(
@@ -429,6 +472,52 @@ function merge() {
     notes.push('an OpenAI key is there: an OpenAI voice and generated illustrations are an option')
 
   return { settings, source, notes, last, profile: name }
+}
+
+// thumbs: {prefer, avoid}, each a list of layouts and angles (or "a,b"); absent, null or "off" = no preference
+function thumbStyles(settings, source, notes) {
+  const t = settings.thumbs
+  if (t == null || t === 'off' || t === false) {
+    delete settings.thumbs
+    delete source.thumbs
+    return
+  }
+  const shape = 'thumbs is {"prefer": [layouts and angles], "avoid": [...]}'
+  if (typeof t !== 'object' || Array.isArray(t)) stop(`${shape}, got ${JSON.stringify(t)}`)
+  const extra = Object.keys(t).filter((k) => !['prefer', 'avoid'].includes(k))
+  if (extra.length) stop(`${shape}, got ${extra.join(', ')}`)
+  const list = (k) => {
+    const v = t[k]
+    if (v == null || v === '') return []
+    const items = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : null
+    if (!items) stop(`thumbs.${k} is a list of layouts and angles, got ${JSON.stringify(v)}`)
+    return [...new Set(items.map((x) => String(x).trim().toLowerCase()).filter(Boolean))]
+  }
+  const prefer = list('prefer')
+  const avoid = list('avoid')
+  const unknown = [...prefer, ...avoid].filter(
+    (x) => !THUMB_LAYOUTS.includes(x) && !THUMB_ANGLES.includes(x)
+  )
+  if (unknown.length)
+    stop(
+      `thumbs: ${unknown.join(', ')} is not a thumbnail layout or angle (layouts: ${THUMB_LAYOUTS.join(', ')}; angles: ${THUMB_ANGLES.join(', ')})`
+    )
+  const both = prefer.filter((x) => avoid.includes(x))
+  if (both.length) stop(`thumbs: ${both.join(', ')} is in both prefer and avoid`)
+  if (!prefer.length && !avoid.length) {
+    delete settings.thumbs
+    delete source.thumbs
+    return
+  }
+  settings.thumbs = { ...(prefer.length && { prefer }), ...(avoid.length && { avoid }) }
+  if (prefer.includes('generated') && !settings.generatedThumbs)
+    notes.push(
+      'thumbs.prefer lists generated, but generatedThumbs is off: no generated C, so A and B come from the other preferred styles'
+    )
+  if (avoid.includes('generated') && settings.generatedThumbs)
+    notes.push(
+      "thumbs.avoid lists generated: the long video gets no generated C (a Short's cover C still does; generatedThumbs=false turns that off too)"
+    )
 }
 
 // ---------- cost and time (estimates; gen-images --dry-run and the render give the real numbers) ----------
@@ -453,7 +542,11 @@ function estimate(s) {
         : 'pictures: usually 10–30 generated, billed by OpenAI; exact count from gen-images --dry-run before anything is billed'
     )
   else lines.push('pictures: free vector scenes')
-  if (s.generatedThumbs)
+  if (s.generatedThumbs && s.thumbs?.avoid?.includes('generated'))
+    lines.push(
+      "thumbnails: + 1 generated picture per Short cover (≈ 3, high quality; thumbs.avoid leaves out the long video's C), billed by OpenAI; prompts from gen-images --thumbs --dry-run first"
+    )
+  else if (s.generatedThumbs)
     lines.push(
       'thumbnails: + 1 generated picture for variant C and 1 per Short cover (≈ 4, high quality), billed by OpenAI; prompts from gen-images --thumbs --dry-run first'
     )
@@ -504,6 +597,7 @@ const LABELS = {
   sidekick: 'sidekick',
   imageMode: 'pictures',
   generatedThumbs: 'AI thumbnail (C)',
+  thumbs: 'thumbnail styles',
   autonomy: 'autonomy',
   publish: 'publish',
   shortsSchedule: 'Shorts go out',
@@ -519,6 +613,10 @@ function show({ settings, source, notes }) {
   for (const k of rows) {
     let v = settings[k]
     if (k === 'style') v = 'custom (from an inspiration folder)'
+    if (k === 'thumbs')
+      v = [v.prefer && 'prefer ' + v.prefer.join(', '), v.avoid && 'avoid ' + v.avoid.join(', ')]
+        .filter(Boolean)
+        .join(' · ')
     console.log(`${LABELS[k].padEnd(pad)}${String(v).padEnd(23)} ${source[k] || ''}`)
   }
   const extra = Object.keys(settings).filter(

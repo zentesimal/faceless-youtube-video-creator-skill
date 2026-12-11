@@ -230,3 +230,88 @@ describe('setup.mjs: the click-bait level', () => {
     assert.equal(r.json().settings.clickbait, 5)
   })
 })
+
+// 0.19.1: the thumbnail styles a channel picks first (thumbs.prefer) and leaves out (thumbs.avoid)
+describe('setup.mjs: thumbnail styles', () => {
+  test('absent by default: no thumbs in the settings or in style.json', (t) => {
+    const dir = tmpProject({ [CONFIG]: {} }, t)
+    assert.equal(setup(['propose', '--json'], dir).json().settings.thumbs, undefined)
+    assert.equal(setup(['write', 'videos/a'], dir).code, 0)
+    assert.equal(readJson(dir, 'videos/a/style.json').thumbs, undefined)
+  })
+
+  test("the config's video.thumbs goes into style.json and the summary", (t) => {
+    const thumbs = { prefer: ['versus', 'tier', 'generated'], avoid: ['number', 'title'] }
+    const dir = tmpProject({ [CONFIG]: { video: { thumbs } } }, t)
+    const w = setup(['write', 'videos/a'], dir)
+    assert.equal(w.code, 0, w.stderr)
+    assert.deepEqual(readJson(dir, 'videos/a/style.json').thumbs, thumbs)
+    assert.match(
+      w.stdout,
+      /thumbnail styles\s+prefer versus, tier, generated · avoid number, title\s+config/
+    )
+  })
+
+  test("--set thumbs.prefer takes a comma list and keeps the profile's avoid", (t) => {
+    const dir = tmpProject(
+      { [CONFIG]: { profiles: { weekly: { thumbs: { avoid: ['number'] } } } } },
+      t
+    )
+    const r = setup(
+      ['propose', '--profile', 'weekly', '--set', 'thumbs.prefer=Versus, generated', '--json'],
+      dir
+    )
+    assert.equal(r.code, 0, r.stderr)
+    const { settings, source } = r.json()
+    assert.deepEqual(settings.thumbs, { prefer: ['versus', 'generated'], avoid: ['number'] })
+    assert.equal(source.thumbs, 'profile weekly + request')
+  })
+
+  test('angles go next to layouts; thumbs=null clears the preference', (t) => {
+    const dir = tmpProject({ [CONFIG]: { video: { thumbs: { prefer: ['proof'] } } } }, t)
+    const r = setup(['propose', '--set', 'thumbs.avoid=fear,curiosity', '--json'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    assert.deepEqual(r.json().settings.thumbs, { prefer: ['proof'], avoid: ['fear', 'curiosity'] })
+    const off = setup(['propose', '--set', 'thumbs=null', '--json'], dir)
+    assert.equal(off.json().settings.thumbs, undefined)
+  })
+
+  test('save and --last carry it to the next video', (t) => {
+    const thumbs = { prefer: ['versus', 'generated'] }
+    const dir = tmpProject(
+      { [CONFIG]: {}, 'videos/old/style.json': { preset: 'clean', thumbs } },
+      t
+    )
+    const last = setup(['propose', 'videos/new', '--last', '--json'], dir)
+    assert.deepEqual(last.json().settings.thumbs, thumbs)
+    assert.equal(setup(['save', 'weekly', 'videos/old'], dir).code, 0)
+    assert.deepEqual(readJson(dir, CONFIG).profiles.weekly.thumbs, thumbs)
+  })
+
+  test('an unknown name or field, or a name in both lists, stops with exit 2', (t) => {
+    const dir = tmpProject({}, t)
+    const cases = [
+      [['thumbs.prefer=versus,banner'], /banner is not a thumbnail layout or angle/],
+      [['thumbs.like=versus'], /thumbs is \{"prefer"/],
+      [['thumbs=versus'], /thumbs is \{"prefer"/],
+      [['thumbs.prefer=number', 'thumbs.avoid=number'], /number is in both prefer and avoid/]
+    ]
+    for (const [sets, msg] of cases) {
+      const r = setup(['propose', ...sets.flatMap((s) => ['--set', s])], dir)
+      assert.equal(r.code, 2, sets.join(' '))
+      assert.match(r.stderr, msg)
+    }
+  })
+
+  test('a note when generated is preferred without the generated C, or avoided with it', (t) => {
+    const dir = tmpProject({}, t)
+    const off = setup(['propose', '--set', 'thumbs.prefer=generated'], dir)
+    assert.match(off.stdout, /thumbs.prefer lists generated, but generatedThumbs is off/)
+    const on = run('setup.mjs', ['propose', '--set', 'thumbs.avoid=generated', '--json'], {
+      cwd: dir,
+      env: { OPENAI_API_KEY: 'sk-test' }
+    })
+    assert.equal(on.code, 0, on.stderr)
+    assert.ok(on.json().notes.some((n) => /the long video gets no generated C/.test(n)))
+  })
+})
