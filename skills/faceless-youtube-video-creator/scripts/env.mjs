@@ -26,6 +26,8 @@ export const KNOWN = {
   ZERNIO_API_KEY:
     'optional: schedules the finished video and its Shorts on YouTube, TikTok and Instagram through Zernio (zernio.mjs)',
   ZERNIO_PROFILE_ID: 'optional: which Zernio profile to post from, when the account has several',
+  TYPESAFE_API_KEY:
+    "optional: the title model (titles: model, title-model.mjs): JEV by TypeSafe.ai tags the niche's titles and hooks",
   CHROMIUM_PATH: 'a Chrome or Chromium to render with, when Playwright finds none'
 }
 

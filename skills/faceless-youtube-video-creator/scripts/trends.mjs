@@ -3,7 +3,8 @@
 // the outliers stand out, compared with the last scan, and turned into topic-bank ideas.
 //
 //   node trends.mjs watch  [--lang es]                      # the watchlist (keywords, channels, window, budget)
-//   node trends.mjs fetch  [--dir T] [--keywords "a,b" | --no-keywords] [--channels "@x,@y"] [--since 30] [--lang en] [--dry-run]
+//   node trends.mjs fetch  [--dir T] [--keywords "a,b" | --no-keywords] [--channels "@x,@y" | --no-channels] [--since 30]
+//                          [--lang en] [--region US] [--formats short,long] [--dry-run]
 //   node trends.mjs import [--dir T] <file.json>… [--query "…"] [--listing]   # a YouTube tool's saved JSON
 //   node trends.mjs score  [--dir T] [--min-views N] [--top 15]
 //   node trends.mjs diff   [--dir T] [--prev <folder>]
@@ -254,11 +255,13 @@ if (cmd === 'fetch') {
       1
     )
   const keywords = has('--no-keywords') ? [] : listFlag('--keywords', w.keywords)
-  const handles = listFlag('--channels', w.channels)
+  const handles = has('--no-channels') ? [] : listFlag('--channels', w.channels)
   if (!keywords.length && !handles.length)
     die('nothing to fetch: no keywords or channels (watchlist or --keywords)')
   const since = Number(flag('--since', w.windowDays))
   const lang = flag('--lang', w.language)
+  const formats = listFlag('--formats', w.formats)
+  const regionCode = flag('--region', w.regionCode)
   const per = Math.min(50, Number(flag('--max', w.perKeyword)))
   const after = new Date(Date.now() - since * DAY).toISOString()
   const log = { units: 0, calls: [], dry }
@@ -266,7 +269,7 @@ if (cmd === 'fetch') {
   const out = [] // {query, ids}
 
   for (const q of keywords)
-    for (const dur of apiDurations(w.formats)) {
+    for (const dur of apiDurations(formats)) {
       const r = await api(
         'search',
         {
@@ -278,7 +281,7 @@ if (cmd === 'fetch') {
           maxResults: String(per),
           videoDuration: dur,
           relevanceLanguage: lang,
-          ...(w.regionCode ? { regionCode: w.regionCode } : {})
+          ...(regionCode ? { regionCode } : {})
         },
         key,
         log
@@ -871,7 +874,7 @@ if (cmd === 'latest') {
 console.error(
   readFileSync(fileURLToPath(import.meta.url), 'utf8')
     .split('\n')
-    .slice(1, 13)
+    .slice(1, 14)
     .map((l) => l.replace(/^\/\/ ?/, ''))
     .join('\n')
 )

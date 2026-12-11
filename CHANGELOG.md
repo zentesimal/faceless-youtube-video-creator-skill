@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.19.0 (2026-12-11)
+
+A title mode: propose titles the default way, or first build a decision model of the niche for the video's viewer and topic, which measures the title and opening features that go with videos beating their own channel. It is the method behind a December 2026 study of 549 Spanish AI-video titles, made repeatable for any niche.
+
+- **The setting** `"titles": "default" | "model"` (config `video.titles`, default `default`). First-run setup asks once, in its own question (§0): `Decision model (recommended, a few minutes longer)` or `Default`. Each video can change it in the settings summary ("analyse the titles" → `titles=model`). A look never sets it. Without a `TYPESAFE_API_KEY`, `setup.mjs` switches `model` to `default` and says so; with the key and the default mode, it suggests the model.
+- **`scripts/title-model.mjs`**, run in the brief (§3) and saved in the video's own `analysis/` folder:
+  - `plan`: the viewer, the keyword, 8–16 queries, a niche regex; the cost before anything is spent.
+  - `reuse`: another video's model under 30 days old with the same keyword and viewer, copied for free.
+  - `fetch`: `trends.mjs` searches with `YOUTUBE_API_KEY`, then the uploads of the channels behind the results. With a YouTube connector instead, its JSON goes through `trends.mjs import`.
+  - `build`: outliers against each video's own channel, original titles from YouTube oEmbed when a tool translated them, and titles in another language, off the niche or alone in their channel dropped. It also picks each channel's best and worst video for the hooks.
+  - `tag`: JEV (TypeSafe.ai), one yes/no question per label, resumable, on the niche's titles and openings and on your own.
+  - `sample`: 10 tagged items to read before trusting a label.
+  - `analyze`: the effect of each feature inside each channel (×, and in how many channels it was ahead), verdicts (wins, loses, neutral, thin), the best pairs, the hooks paired best against worst with a sign test, and your channel against the niche's top quarter. Writes `model.json`, `tags.csv` and `report.md`.
+  - `show`: the short version for the brief, with the top 5 outliers.
+  - **Top outliers**, in `report.md`: the 15 biggest hits, at most 2 per channel, with the winning, losing and other features each carries, to learn the move from (never the words). `fetch --min-views N` lowers the bar for a channel to be listed, to learn from channels your size.
+  - `rank`: candidate titles scored against the model, with the features each carries, a signal, and honesty checks (free, new, a number, money; over 60 characters). Writes `titles.md` and `rank.json`.
+- **`scripts/title-labels.mjs`**: 16 title labels and 20 opening labels as yes/no definitions with English and Spanish examples, plus a title's shape (capitals, length, emoji, brackets, `!`, `?`, "how").
+- **The workflow:**
+  - The brief gets a `## Title model` section, which the outline's hook follows.
+  - The hook check reads the losing openings.
+  - §6 writes 8–10 candidates, ranks them, and keeps the top 3 that pass the honesty checks.
+  - A Short's candidates are ranked against the long video's model.
+  - `youtube-meta.mjs` warns when the mode is `model` and no ranked battery exists.
+- **`references/title-model-playbook.md`**: the steps, the costs, how to read the numbers (inside the channel; tendencies, not causes), how titles use them, and the files.
+- `trends.mjs fetch` takes `--formats` and `--region`, so a plan can override the watchlist's. The channel review joins `titles` with the other settings.
+- Tests: `tests/title-model.test.mjs`:
+  - the statistics on synthetic channels (lift inside the channel, verdicts, a big effect in one channel staying neutral, the sign test, pairs, hooks)
+  - `scoreTitle`, the labels and the title shape
+  - the CLI from saved listings: `plan`, `fetch --dry-run`, `build`, `tag` through a stubbed TypeSafe (one call per title, the key never printed, resumable), `sample`, `analyze`, `show`, `rank`, `reuse`
+  - the setting in `setup.mjs` and the `youtube-meta.mjs` warning
+
+Checked against the 2026-12-09 study's own data: `analyze` gives its numbers (GRATIS 3.1×, ahead in 20 of 24 channels; no word in capitals 0.56×, 8 of 32; GRATIS + a concrete result 3.87×, 17 of 19; free use promised in the opening, 8 pairs to 2, p 0.109).
+
 ## 0.18.0 (2026-12-11)
 
 Headlines that move like kinetic type, and filmed slides that follow a look's CSS.

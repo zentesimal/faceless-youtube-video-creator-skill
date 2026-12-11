@@ -116,6 +116,16 @@ try {
   clickbait = S.clickbaitLevel(styleJson.clickbait ?? S.loadConfig(W).video?.clickbait)
 } catch {}
 if (title) warnings.push(...titleWarnings(title, d.titleOptions || [], clickbait))
+// the title mode (SKILL.md §6): with the decision model on, the titles come from a ranked battery
+if (
+  title &&
+  !SHORT &&
+  styleJson.titles === 'model' &&
+  !existsSync(join(W, 'analysis', 'titles.md'))
+)
+  warnings.push(
+    'titles: model, but there is no analysis/titles.md: rank the candidates (title-model.mjs rank), or say why the default titles were used'
+  )
 const desc = String(d.description || '')
 // the credit line (open-source copy: the config's "credit", asked once at setup): on, but the link isn't there
 const CREDIT_URL = 'github.com/zentesimal/faceless-youtube-video-creator-skill'

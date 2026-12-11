@@ -347,6 +347,8 @@ Formulas that carry the most-viewed faceless videos right now (a December 2026 s
 | Introduction to AI agents  | 5 tasks an AI agent already does better than you      |
 | Temperature in LLMs        | The one setting that makes ChatGPT stop guessing      |
 
+**With the title model** (`"titles": "model"`, [title-model playbook](title-model-playbook.md)), the niche's own numbers come before these formulas. Write 8–10 candidates at the same level. Use the features that win in this niche for this viewer, when the video makes them true, and the winning pairs. Avoid the losing features, even ones these rules suggest: in the December 2026 scan of AI-video titles, a number barely mattered and a title with no word in capitals went with 0.56× its channel. Rank the candidates with `title-model.mjs rank`. A feature the model doesn't measure keeps these rules.
+
 `youtube-meta.mjs` checks the titles against the video's level (warnings only): at 0–1 a title with hype or a `!`; from 2 a title that only names the topic; at 3 none of the title and its `titleOptions` with a number or a curiosity gap; at 4–5 a chosen title with neither. Spanish videos follow the same levels, in Spanish. The same rules apply to a Short's title (shorts playbook › Packaging) and to the thumbnail's words (thumbnail playbook › How to use it).
 
 ## Pinned comment

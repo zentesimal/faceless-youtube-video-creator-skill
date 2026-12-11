@@ -58,6 +58,7 @@ export const DEFAULTS = {
     minutes: 15,
     pace: 3,
     clickbait: 3,
+    titles: 'default',
     voice: 'af_heart',
     animate: 'auto',
     illustrations: false,
@@ -231,9 +232,11 @@ export function loadStyle(W) {
         `style preset "${presetName}" not found in ${join(skill, 'styles')} (have: ${listPresets().join(', ') || 'none'})`
       )
     base = readJson(pp, `styles/${presetName}/style.json`)
-    // captions, sound effects, music and the click-bait level are the user's choice for each video: a look never sets them
+    // captions, sound effects, music, the click-bait level and the title mode are the user's choice for each
+    // video: a look never sets them
     for (const k of PER_VIDEO_KEYS) delete base[k]
     delete base.clickbait
+    delete base.titles
   }
   const s = {
     inspiration: presetDir && join(presetDir, 'images'),

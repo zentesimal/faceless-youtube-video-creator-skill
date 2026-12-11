@@ -56,3 +56,15 @@ describe('youtube-meta.mjs: the credit line', () => {
     assert.doesNotMatch(r.stderr, CREDIT_WARNING)
   })
 })
+
+describe('youtube-meta.mjs: the title mode', () => {
+  const WARN = /titles: model, but there is no analysis\/titles\.md/
+  test('titles: model without a ranked battery: a warning', (t) => {
+    const r = meta(t, { credit: false }, 'What is inside.', { titles: 'model' })
+    assert.match(r.stderr, WARN)
+  })
+  test('the default mode never asks for one', (t) => {
+    const r = meta(t, { credit: false }, 'What is inside.', { titles: 'default' })
+    assert.doesNotMatch(r.stderr, WARN)
+  })
+})

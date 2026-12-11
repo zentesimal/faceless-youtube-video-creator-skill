@@ -598,6 +598,7 @@ const SETTING_KEYS = [
   'level',
   'minutes',
   'clickbait',
+  'titles',
   'language',
   'mode',
   'illustrations',

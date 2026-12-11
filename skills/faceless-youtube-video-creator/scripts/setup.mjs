@@ -64,7 +64,8 @@ const readProfiles = () =>
 const KEY_NAMES = {
   openai: 'OPENAI_API_KEY',
   elevenlabs: 'ELEVENLABS_API_KEY',
-  zernio: 'ZERNIO_API_KEY'
+  zernio: 'ZERNIO_API_KEY',
+  typesafe: 'TYPESAFE_API_KEY'
 }
 let hasKey = () => false
 try {
@@ -82,6 +83,9 @@ const BASE = {
   level: 2,
   // how hard titles and thumbnails sell the click (script playbook › Titles): 0 informational … 5 clickbait
   clickbait: 3,
+  // how the titles are proposed (SKILL.md §6): default = the script playbook's rules; model = first measure what
+  // goes with outlier views in the niche for this viewer and topic (title-model.mjs, needs TYPESAFE_API_KEY)
+  titles: 'default',
   language: config?.identity?.language || 'en',
   minutes: null, // recommended from the level
   research: true,
@@ -118,6 +122,7 @@ const VOICE_BY_LANG = { en: 'af_heart', es: 'ef_dora' }
 const AUTONOMY = ['checkpoints', 'autopilot', 'hands-on']
 const OWNERS = ['own', 'third-party']
 const PUBLISH = ['manual', 'zernio']
+const TITLE_MODES = ['default', 'model']
 
 function lastVideo() {
   if (!workspace || !existsSync(workspace)) return null
@@ -241,6 +246,20 @@ function merge() {
   if (!Number.isInteger(clickbait) || clickbait < 0 || clickbait > 5)
     stop(`clickbait must be 0–5 (0 informational … 5 clickbait), got ${settings.clickbait}`)
   settings.clickbait = clickbait
+  if (!TITLE_MODES.includes(settings.titles))
+    stop(
+      `titles must be default or model (a decision model of the niche's titles), got ${settings.titles}`
+    )
+  if (settings.titles === 'model' && !hasKey('typesafe')) {
+    notes.push(
+      "titles: model needs a TYPESAFE_API_KEY (JEV tags the niche's titles), and none was found: the titles are written the default way this time"
+    )
+    settings.titles = 'default'
+    source.titles = 'no TypeSafe key (model needs TYPESAFE_API_KEY)'
+  } else if (settings.titles === 'default' && source.titles === 'default' && hasKey('typesafe'))
+    notes.push(
+      'a TypeSafe key is there: --set titles=model measures what wins in the niche before proposing titles (a few minutes, some API calls)'
+    )
   if (!['en', 'es'].includes(settings.language))
     stop(`language must be en or es (for now), got ${settings.language}`)
   // a source sets the length and the research over the channel's defaults, a profile or the last video; only
@@ -448,6 +467,10 @@ function estimate(s) {
         (s.sidekick !== 'off' ? 0.15 : 0))
   )
   lines.push(`render: ≈ 1 min for the 30 s preview, ≈ ${renderMin} min for the whole video`)
+  if (s.titles === 'model')
+    lines.push(
+      'titles: a decision model of the niche first (title-model.mjs plan prints its cost): YouTube quota or connector credits, ≈ 300–700 JEV calls, 5–15 min'
+    )
   if (s.publish === 'zernio')
     lines.push(
       `publishing: scheduled with Zernio after you approve each post (Shorts ${s.shortsSchedule} after the long video); Zernio bills per connected account`
@@ -462,6 +485,7 @@ const LABELS = {
   level: 'viewer level',
   audience: 'audience',
   clickbait: 'click-bait level',
+  titles: 'title mode',
   minutes: 'length (min)',
   language: 'language',
   research: 'research first',
