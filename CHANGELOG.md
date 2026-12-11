@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.0 (2026-12-11)
+
+Headlines that move like kinetic type, and filmed slides that follow a look's CSS.
+
+- **Text entrances** (`"entrance"` in `style.json`, `--entrance` for one run; `scripts/entrance.mjs`, `references/video-playbook.md` › Animation): how the headline of a `statement`, `word`, `point`, `chapter` or `quote` slide comes in with animations on. `rise` is the default and unchanged; `words` brings it in word by word, `zoom-in` grows it from small, `zoom-out` lands it from big, `focus` sharpens it out of a blur. `auto` picks by layout (a `word` lands from big, a `chapter` grows in, a `quote` sharpens) and gives statements and points the next of words, zoom-in, words, focus, which suits pace 5–6. The highlight sweeps once the headline has landed, the line under it follows, and every word ends exactly where the still has it. A cue's own `"entrance"` sets one slide; a look can set its own. Asked with the animations (SKILL.md §1b), carried by `setup.mjs`.
+- **A filmed slide follows the look**: its cache key now includes the look the page draws it with (theme, a look's or the video's own `theme.css`, fonts, channel, language) and the slide's label. Before, changing `theme.css` kept the old clips until `$W/video/clips/` was deleted by hand.
+- Tests: `tests/entrance.test.mjs` (the setting, `auto`, a cue's check, `setup.mjs`) and `tests/entrance-page.test.mjs` (each entrance in the real slide page, the words staying where the still puts them, and the renderer filming a slide again when only the CSS changed).
+
 ## 0.16.2 (2026-12-09)
 
 A hook check: the first sentences of every hook judged on the four mistakes that make viewers leave (from Callaway's breakdown of short-form hooks), in the playbook, the outline, the self-review after the script and the checker.

@@ -31,6 +31,8 @@
 //   "sidekick"          "off" · "on" (the look's mascot) · ghost · person · robot: a character in a corner that
 //                       reacts (a cue's `react`, else its line's tone)
 //   `grid` / `versus`   layouts: a wall of cards that pulls a few into focus; an A/B split (`focusAt` = the word)
+//   "entrance"          how headlines come in (entrance.mjs): "rise" (default) · "auto" · "words" · "zoom-in" ·
+//                       "zoom-out" · "focus"; a cue's own "entrance" wins
 //   "sfx"               "off" · "light" (overlays, meters, `word` punches) · "on" (also a whoosh on every cut)
 //   "music"             "off" or a music file the user supplies, looped and ducked under the voice
 //
@@ -49,6 +51,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { ENTRANCE_MODES, assignEntrances, entranceMode } from './entrance.mjs'
 import {
   addSidekick,
   addSteps,
@@ -580,6 +583,12 @@ all.forEach((s, i) => {
   )
     s._cont = true
 })
+// text entrances (entrance.mjs): style.json "entrance" (or --entrance), a cue's own "entrance" wins; only with
+// animations on. "auto" hands each statement the next entrance in turn, so it's settled before --first cuts.
+const ENTRANCE = entranceMode(flag('--entrance', style.entrance))
+if (!ENTRANCE)
+  stop(`entrance must be ${ENTRANCE_MODES.join(', ')}, got ${flag('--entrance', style.entrance)}`)
+assignEntrances(all, ENTRANCE)
 // pins: what stays on screen across slides (overlays.mjs › resolvePins); chapter cards, subscribe and end show none
 const noPins = (s) => ['chapter', 'subscribe', 'end'].includes(s.layout)
 // the stepper replaces the "Idea n of N" label it would collide with
@@ -661,6 +670,18 @@ const html = readFileSync(join(skill, 'assets/slide.html'), 'utf8')
 const pagePath = join(vdir, '.slide.html')
 writeFileSync(pagePath, html)
 const ch = channel(style)
+// what the page draws around every slide: the same for the whole video (window.show's chrome, minus the label and
+// the progress); also part of a filmed clip's cache key
+const CHROME = {
+  brand: style.brand,
+  name: ch.name,
+  mascot: style.mascot,
+  theme: style.theme,
+  fonts: fam,
+  channel: ch,
+  lang: style.language === 'es' ? 'es' : 'en',
+  treat: style.screenTreat
+}
 
 let browser
 try {
@@ -959,10 +980,13 @@ const stillClip = (fr, i) => {
 // Films the slide on the page: window.anim() builds its animations, then every frame of the intro (and one
 // idle loop for scenes) is screenshotted and piped into ffmpeg, which holds the last frame (or repeats the loop)
 // for the rest of the slot and applies the pace's push-in. Returns null when the slide has nothing to animate.
+// A filmed clip is cached by everything that draws it: the page, the slide, its timing, and the look the page
+// is shown with (CHROME: the theme and a look's or video's own CSS, fonts, channel, language), plus the label.
 const animTemplate = createHash('sha1')
   .update(html)
   .update(readFileSync(join(skill, 'assets/scenes.js')))
   .update(readFileSync(join(skill, 'assets/screens.js')))
+  .update(JSON.stringify(CHROME))
   .digest('hex')
 async function animClip(fr, i, spec) {
   const { n, vf } = plan(i)
@@ -972,6 +996,7 @@ async function animClip(fr, i, spec) {
     .update(
       [
         animTemplate,
+        label(fr.s.sec),
         JSON.stringify(spec),
         style.brand ? fr.start.toFixed(2) : '',
         fr.dur.toFixed(2),
@@ -1149,14 +1174,7 @@ for (const fr of frames) {
       {
         label: label(s.sec),
         progress: total ? fr.start / total : 0,
-        brand: style.brand,
-        name: ch.name,
-        mascot: style.mascot,
-        theme: style.theme,
-        fonts: fam,
-        channel: ch,
-        lang: style.language === 'es' ? 'es' : 'en',
-        treat: style.screenTreat
+        ...CHROME
       }
     ]
   )

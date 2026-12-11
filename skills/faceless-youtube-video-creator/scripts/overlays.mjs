@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { entranceProblem } from './entrance.mjs'
 
 export const OVER_TYPES = ['sticker', 'chip', 'card', 'meter', 'steps', 'character']
 export const POSITIONS = [
@@ -159,6 +160,8 @@ export function cueProblems(c) {
     p.push('unpin is a pin id, a list of ids, or true (all of them)')
   if (c.sfx != null && c.sfx !== false && !SFX_NAMES.includes(c.sfx))
     p.push(`sfx is false or one of ${SFX_NAMES.join(', ')}`)
+  const ent = entranceProblem(c)
+  if (ent) p.push(ent)
   if (c.react != null) {
     const r = typeof c.react === 'string' ? { pose: c.react } : c.react
     if (!r || typeof r !== 'object' || !POSES.includes(r.pose))

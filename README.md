@@ -117,7 +117,7 @@ flowchart TD
 - **A hook checked before anything is voiced**: every hook is read on its own and judged on four checks: the topic named in the first sentence (no warm-up), nothing to misread, the viewer in it ("you", a pain they already have), and a gap between what they believe and what the video shows. The verdicts go in the brief, the checker flags warm-up openings, long first sentences and hooks that never say "you", and the same checks score the hooks of viral videos and of your own best and worst videos.
 - **Free local voiceover**: Kokoro voices (English and Spanish), no API key, or optionally a paid OpenAI voice or an ElevenLabs voice from your own library (sampled before you pick, `eleven_v4` by default) with your own key; it keeps talking (no dead air between slides), with a short beat after the lines that need to land.
 - **A voice with emotion**: every script gets an emotional arc (a hook that builds intrigue and suspense, a surprise on each idea's reveal, a serious catch, a warm goodbye), marked line by line with `> TONE` cues. Every voice gets the timing (a held breath before the reveal, slower suspense, quicker wins); OpenAI and ElevenLabs voices act it too. The checker warns about a flat read or over-acting; `"expressive"` in `style.json` turns it up or down.
-- **Slides that move**: pace 1–5, headlines that rise, lists that build, numbers that count up, doodles that draw themselves. Animations are optional.
+- **Slides that move**: pace 1–5, headlines that rise, come in word by word, zoom or sharpen out of a blur, lists that build, numbers that count up, doodles that draw themselves. Animations are optional.
 - **An overloaded, TikTok-style edit when you want one**: pace 6 (a new visual every 1.5–2.5 s, hard cuts with a punch-in, a sentence voiced straight across its cuts), stickers, chips, cards and meters that pop in on the word that says them, a meter pinned across the cuts that fills when the story does, karaoke captions, sound effects (synthesised, nothing to license) and a music bed you supply. Each is its own setting and off unless you pick it, in long videos and Shorts alike.
 - **Listicle motion for Reels and Shorts**: a wall of cards that pulls the few that matter into focus on the word that names them, a stepper pinned at the top that ticks off each item, a side-by-side "without vs with" that animates both sides and lights the winner, a sidekick (the mascot, a person or a robot) that reacts in a corner, and captions that pop each word in a pill. The layouts are there when the content fits; the stepper, the sidekick and pill captions are settings, off unless you pick them.
 - **Characters and scenes**: a mascot, people and a robot in 9 poses with speech bubbles, 8 backgrounds and props, all drawn in your colours. Free and offline.
@@ -265,6 +265,7 @@ Ideas we're considering for upcoming versions. Want one sooner, or have another?
 
 | Idea                                         | What it would do                                                                                                                                                                                                                                                                                                                                                                                                     | Status              |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Kinetic headlines                            | Headlines that come in word by word, zoom in, land from big or sharpen out of a blur, by layout and in turns; optional                                                                                                                                                                                                                                                                                               | ✅ Shipped (0.18.0) |
 | Listicle motion                              | A grid that pulls the few that matter into focus, a stepper that ticks off each item, a versus that lights the winner, a reacting sidekick and pill captions, each optional                                                                                                                                                                                                                                          | ✅ Shipped (0.16.0) |
 | Channel review                               | Your champions (the videos and Shorts that beat your own median) joined to the settings they were made with, compared with your laggards, your niche, benchmark ranges, your ICPs and keywords; the topic sheet's 30-day columns filled; changes and ideas on approval                                                                                                                                               | ✅ Shipped (0.15.0) |
 | Genre looks and a look preview               | Four looks from today's fast-growing faceless genres (dark documentary, stick figure, money infographic, kinetic type), and six sample slides in any look in seconds before you pick it                                                                                                                                                                                                                              | ✅ Shipped (0.14.0) |
@@ -293,6 +294,63 @@ Ideas we're considering for upcoming versions. Want one sooner, or have another?
 | More languages                               | French, Italian, Portuguese, Japanese, Hindi, Chinese (Kokoro), and any language with the OpenAI and ElevenLabs voices                                                                                                                                                                                                                                                                                               | 🤔 Considering      |
 | Pillars as a warning                         | An off-pillar topic gets a warning instead of a stop                                                                                                                                                                                                                                                                                                                                                                 | 🤔 Considering      |
 | Optional channel asks                        | Turn off subscribe asks and channel reminders for course lessons, onboarding, training or client videos                                                                                                                                                                                                                                                                                                              | 🤔 Considering      |
+
+## Case study: 549 Spanish AI-video titles and hooks
+
+In December 2026 we used the skill's [trend scan](#what-it-does) to study what the Spanish-language niche "making videos with AI" puts in its titles and in its first 30 seconds, and made a video about it for our channel, [Dosis Diaria de IA](https://www.youtube.com/@dosisdiariadeIA).
+
+**How we measured it**
+
+- **The videos**: 549 long videos from 38 Spanish-language channels, published in the year to December 2026, found with 16 YouTube searches and each channel's latest 30 uploads.
+- **Performance**: each video against its own channel (its views ÷ the median of the channel's latest 30 uploads), so a small channel's hit counts as much as a big channel's.
+- **Tags**: the titles, and the first ~80 spoken words (about 30 s), tagged with yes/no questions by JEV, the classifier we use at Zentesimal (TypeSafe.ai). That's 16 title tags and 21 hook tags; a tag counts at P ≥ 0.7. A sample was checked by hand.
+- **Comparisons**: titles inside each channel (its titles with a tag against its titles without it). Hooks: each channel's best video against its worst (27 pairs).
+
+**Titles**
+
+| In the title                                         | Against the same channel's other titles | Channels where it helps |
+| ---------------------------------------------------- | --------------------------------------: | ----------------------: |
+| "Free" + a concrete result ("long videos", "Shorts") |                                **3.9×** |                17 of 19 |
+| "Free", "unlimited", "no subscription"               |                                **3.1×** |                20 of 24 |
+| News ("just launched") + a strong word ("insane")    |                                    3.1× |                16 of 17 |
+| Hype words ("BRUTAL", "crazy", 🤯)                   |                                    1.8× |                21 of 29 |
+| Two or more words in capitals                        |                                    1.7× |                18 of 28 |
+| News ("just launched", "new AI", "finally")          |                                    1.6× |                17 of 28 |
+| Naming the tool (Veo, Seedance, Higgsfield…)         |                                    1.1× |                18 of 31 |
+| A mystery ("this AI", "the trick")                   |                                    1.1× |                17 of 29 |
+| A number                                             |                                    1.2× |                 9 of 30 |
+| A money promise ("monetise", "€ a month")            |                                **0.9×** |                 5 of 16 |
+| Eight words or fewer                                 |                                    0.6× |                 5 of 18 |
+| No word in capitals                                  |                                **0.6×** |                 8 of 32 |
+
+**Hooks (the first 30 seconds)**
+
+| The opening…                          | Each channel's best video | Its worst video |
+| ------------------------------------- | ------------------------: | --------------: |
+| Promises it's free                    |                      29 % |             7 % |
+| Names the topic in the first sentence |                      39 % |            26 % |
+| Opens on news ("X just launched…")    |                      14 % |             4 % |
+| Opens on a problem the viewer has     |                      14 % |             4 % |
+| "Today I'm going to show you…"        |                      46 % |            59 % |
+| Shows a finished example first        |                       7 % |            22 % |
+| Tells a personal story                |                      18 % |            30 % |
+| Asks you to "stay until the end"      |                       0 % |            11 % |
+
+**What we take from it**
+
+1. "Free" is the strongest signal in this niche's titles, and only when it's true: a "free" that asks for a card loses the viewer.
+2. Pair it with a concrete result the viewer can picture finished.
+3. Capitals and news add; money promises and very short titles subtract; naming the tool or leaving a mystery barely changes anything.
+4. The best video of each channel says the topic and the promise in its first sentence more often; the worst one warms up first.
+
+**Caveats**
+
+- **Correlation, not cause.** "Free" may be the topic (free tools are what people search for) as much as the word.
+- **Hooks are tendencies.** With 27 pairs, no hook difference is statistically significant.
+- **Scope.** No Shorts, approximate dates, the Science & Technology category judged from the channels, and one niche's audience, not every audience.
+- **Read before you trust a classifier.** One label (the "open loop") had to be rewritten after a hand check, and the finding it produced disappeared.
+
+**Do it for your niche**: run a trend scan ([SKILL.md §10](skills/faceless-youtube-video-creator/SKILL.md)) to find the videos that beat their own channel, read their hooks with the hook check, and compare each channel with itself before you compare channels with each other.
 
 ## Channels made with it
 

@@ -22,6 +22,7 @@
 // skill's channel/profiles.json. Exit code 2 = an invalid value (the message says which).
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
+import { ENTRANCE_MODES, entranceMode } from './entrance.mjs'
 import { CAPTION_STYLES, SFX_MODES, SIDEKICK_MODES, STEPS_MODES } from './overlays.mjs'
 import * as S from './style.mjs'
 import { providerOf, voiceWpm } from './voices.mjs'
@@ -90,6 +91,9 @@ const BASE = {
   pace: null, // the look's own pace
   voice: null, // from the language
   animate: 'auto',
+  // how headlines come in with animations on (entrance.mjs): the look's own, else rise; auto · words · zoom-in ·
+  // zoom-out · focus
+  entrance: null,
   // each its own choice, off by default (a look never turns them on): burned-in captions ("auto" = chunks in a
   // Short, none in a long video · chunk · karaoke · off), sound effects (off · light · on) and a music bed (off,
   // or a file the user gives)
@@ -295,6 +299,13 @@ function merge() {
   }
   if (!['auto', 'off'].includes(settings.animate))
     stop(`animate must be auto or off, got ${settings.animate}`)
+  if (settings.entrance == null) {
+    settings.entrance = presetJson.entrance ?? 'rise'
+    source.entrance = presetJson.entrance ? `the look's own (${settings.preset})` : 'default'
+  }
+  const ent = entranceMode(settings.entrance)
+  if (!ent) stop(`entrance must be ${ENTRANCE_MODES.join(', ')}, got ${settings.entrance}`)
+  settings.entrance = ent
   if (settings.captions === true) settings.captions = 'chunk'
   if (settings.captions === false) settings.captions = 'off'
   if (!CAPTION_STYLES.includes(settings.captions))
@@ -461,6 +472,7 @@ const LABELS = {
   pace: 'pace',
   voice: 'voice',
   animate: 'animations',
+  entrance: 'text entrance',
   captions: 'captions',
   sfx: 'sound effects',
   music: 'music bed',
