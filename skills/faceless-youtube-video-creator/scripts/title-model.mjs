@@ -614,8 +614,10 @@ async function main(args) {
         !excluded.has(String(r.handle).toLowerCase()) &&
         (r.ageDays == null || r.ageDays <= (p.since || 365) + 15)
     )
-    // a YouTube tool may return auto-translated titles: the original comes from oEmbed (free, no key)
-    const imported = rows.filter((r) => r.source === 'import')
+    // a YouTube tool may return auto-translated titles: the original comes from oEmbed (free, no key).
+    // Every row that didn't come from the YouTube API is checked, whatever its importer calls itself
+    // (the public trends.mjs labels them 'import', the internal one 'manifold').
+    const imported = rows.filter((r) => r.source !== 'youtube-api')
     if (imported.length && !has('--no-oembed')) {
       const cache = maybe(P('oembed.json')) || {}
       const todo = imported.map((r) => r.id).filter((id) => !cache[id])

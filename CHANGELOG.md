@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.2 (2026-12-11)
+
+- **Title model, original titles:** `title-model.mjs build` now checks every row that didn't come from the YouTube API against oEmbed, whatever its importer calls itself. Before, it only checked rows labelled `import`, so data imported under another label (the internal copy's `manifold`) kept a tool's auto-translated titles and could be dropped as another language or tagged wrongly. Found on a 457-title run where 121 titles were auto-translated.
+
 ## 0.19.1 (2026-12-11)
 
 A standing choice of thumbnail styles: the layouts and angles a channel's viewers click are picked first, and the ones they ignore are left out.
