@@ -42,6 +42,10 @@
 //            that failed, or a first sentence that changed after the check or since the approved outline.
 //            A Short gets the signals only.
 //
+//   comment  `> COMMENT` right before the spoken question viewers answer in the comments (style.json "commentAsk":
+//            "on" wants exactly one): warnings when it's missing, repeated, not a question, generic ("what do you
+//            think"), in the hook, intro or outro, next to the subscribe ask, or not shown on screen (an `over`)
+//
 //   setup    the answers asked before the script (SKILL.md §1a–1b) must be in style.json: level, language,
 //            minutes, the look (preset or style), pace, voice and illustrations (the free-or-OpenAI answer);
 //            only the first three for "format": "presenter"
@@ -78,6 +82,51 @@ import { loadConfig, scriptMoves } from './style.mjs'
 import { TONE_NAMES, delivery, parseTone } from './tones.mjs'
 import { voiceWpm } from './voices.mjs'
 
+const GENERIC_ASK =
+  /^[¿¡\s]*(thoughts|what do you think|any questions|let me know what you think|qué (os|te) parece|qué opinas|déjame (tu|un) comentario)\b/i
+function commentAskWarnings({ asks, pending, on, short }) {
+  const out = []
+  const where = short ? 'the [PAYOFF]' : 'the end of the idea it is about'
+  if (pending) out.push(`line ${pending}: COMMENT must come right before the spoken question`)
+  if (on && !asks.length && !pending)
+    out.push(
+      `commentAsk is on but the script has no \`> COMMENT\`: before ${where}, ask one question viewers answer from their own experience (script playbook › Comment ask)`
+    )
+  if (asks.length > 1)
+    out.push(
+      `${asks.length} comment asks (lines ${asks.map((a) => a.ln).join(', ')}): keep one, the one tied to the best idea`
+    )
+  for (const a of asks) {
+    if (!/\?/.test(a.text))
+      out.push(`line ${a.ln}: the line after COMMENT asks no question: end it with one`)
+    else if (GENERIC_ASK.test(a.text))
+      out.push(
+        `line ${a.ln}: a generic comment ask gets no answers: ask something only this video can ask (its idea, number or tool)`
+      )
+    if (short) {
+      if (a.tag !== 'PAYOFF')
+        out.push(`line ${a.ln}: a Short's comment ask goes at the end of the [PAYOFF]`)
+      const n = a.text.split(/\s+/).filter(Boolean).length
+      if (n > 10) out.push(`line ${a.ln}: the comment ask is ${n} words; ≤ 10 in a Short`)
+    } else {
+      if (['HOOK', 'INTRO', 'OUTRO'].includes(a.tag))
+        out.push(
+          `line ${a.ln}: comment ask in [${a.tag}]: put it at the end of the idea it is about, once the viewer got value and before most have left`
+        )
+      if (a.withSubscribe)
+        out.push(
+          `line ${a.ln}: comment ask in the same section as the subscribe ask: one ask per moment`
+        )
+    }
+    if (a.over === false)
+      out.push(
+        `line ${a.ln}: show the comment ask on screen too: an \`over\` card (💬) on its slide`
+      )
+  }
+  return out
+}
+const commentOn = (sj) => sj.commentAsk === 'on' || sj.commentAsk === true
+
 const args = process.argv.slice(2)
 const flag = (name, d) => {
   const i = args.indexOf(name)
@@ -105,6 +154,8 @@ if (args.includes('--short') || styleJson.format === 'short') {
   const warnings = []
   const secs = []
   const cues = []
+  const asks = []
+  let pendingAsk = null
   let cur = null
   let slideSeen = false
   readFileSync(file, 'utf8')
@@ -135,6 +186,7 @@ if (args.includes('--short') || styleJson.format === 'short') {
           slideSeen = true
         } else if (/^>\s*(CHANNEL|SUBSCRIBE)\b/i.test(line))
           problems.push(`line ${ln + 1}: no channel reminder or subscribe ask in a Short`)
+        else if (/^>\s*COMMENT\s*$/i.test(line)) pendingAsk = ln + 1
         else if (/^>\s*SLIDE\b/i.test(line))
           problems.push(`line ${ln + 1}: SLIDE cue must be {…} JSON on one line`)
         return
@@ -142,6 +194,16 @@ if (args.includes('--short') || styleJson.format === 'short') {
       if (!slideSeen)
         problems.push(`line ${ln + 1}: spoken text in [${cur.tag}] before any SLIDE cue`)
       else cues.at(-1)?.say.push(line)
+      if (pendingAsk) {
+        const over = cues.at(-1)?.spec.over
+        asks.push({
+          ln: pendingAsk,
+          tag: cur.tag,
+          text: line,
+          over: !!over && [].concat(over).length > 0
+        })
+        pendingAsk = null
+      }
       cur.lines.push(line)
     })
   // overlays, pins, the sidekick's reactions, grid and versus: the renderer's own checks, as in a long video
@@ -184,6 +246,9 @@ if (args.includes('--short') || styleJson.format === 'short') {
     firstSlide: cues[0]?.spec
   }))
     warnings.push(`hook check (${s.check}): ${s.msg}`)
+  warnings.push(
+    ...commentAskWarnings({ asks, pending: pendingAsk, on: commentOn(styleJson), short: true })
+  )
   if (total > 180) problems.push(`≈ ${Math.round(total)} s spoken: YouTube Shorts end at 3 min`)
   else if (total < 20 || total > 50)
     warnings.push(
@@ -241,6 +306,8 @@ const problems = []
 const warnings = []
 let cur = null
 let pendingTone = null
+const asks = []
+let pendingAsk = null
 // slides, as the renderer builds them: a cue and the spoken lines under it (until the next cue or section)
 const slides = []
 let slide = null
@@ -288,6 +355,7 @@ readFileSync(file, 'utf8')
         slide = { spec: spec || {}, line: ln + 1, sec: cur, say: [] }
         slides.push(slide)
       }
+      if (/^>\s*COMMENT\s*$/i.test(line)) pendingAsk = ln + 1
       cur.cues.push(line.replace(/^>\s*/, ''))
     } else {
       // a JSON key in a spoken line is almost always the tail of a SLIDE cue broken by a line break
@@ -297,6 +365,15 @@ readFileSync(file, 'utf8')
         )
       if (slide) slide.say.push({ text: line, tone: pendingTone?.name || null })
       else cur.orphan ??= ln + 1
+      if (pendingAsk) {
+        asks.push({
+          ln: pendingAsk,
+          sec: cur,
+          text: line,
+          over: slide ? [].concat(slide.spec.over ?? []).length > 0 : null
+        })
+        pendingAsk = null
+      }
       cur.tones.push(pendingTone?.name || null)
       cur.spoken.push(line)
       pendingTone = null
@@ -553,6 +630,14 @@ for (const [tag, m] of need)
 for (const tag of ['HOOK', 'INTRO'])
   if (get(tag)?.has('SUBSCRIBE'))
     problems.push(`no subscribe ask in [${tag}]: ask after the viewer got value`)
+warnings.push(
+  ...commentAskWarnings({
+    asks: asks.map((a) => ({ ...a, tag: a.sec.tag, withSubscribe: a.sec.has('SUBSCRIBE') })),
+    pending: pendingAsk,
+    on: commentOn(styleJson),
+    short: false
+  })
+)
 
 // ---------- timing ----------
 let t = 0

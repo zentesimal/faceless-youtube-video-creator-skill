@@ -87,6 +87,8 @@ Each idea is a mini video with the same five beats. Give it a chapter title a vi
 - Open loops: tease something early that pays off later, and pay off every loop you open.
 - Specific beats general: "I gave it a 40-page contract" beats "a long document".
 - Say the number of ideas and where we are ("that's two of four").
+- **Something usable before 0:30.** The hook or the intro hands over one real thing (a number, a rule, a result on screen) before the 30-second mark, and the best idea still comes later. Holding every payoff back for the end loses people: viewers who see early that the video delivers are the ones who stay to the end. In YouTube Studio this is the share still watching at 0:30 (one creator's rule of thumb: 70 % or more).
+- **No coasting middle.** Most scripts polish the first 15 seconds and then coast. Viewers don't leave all at once; they leave one at a time, on a slow slope that's easy to miss. Every idea after the mid hook needs its own proof on screen, its own catch and a new loop into the next one. The second number to watch is the share still there at the 50 % mark (rule of thumb: 35 % or more, a little less past 30 minutes).
 
 ### Hook openings and summary form (config `script`)
 
@@ -291,7 +293,7 @@ On this channel I test what AI can actually do…
 Rules:
 
 - `## [TAG]` headings, in the order above. Idea headings carry their chapter title after the tag.
-- Lines starting with `>` are production cues, never spoken: `SLIDE {…}` (one slide, see `video-playbook.md`), `VISUAL:`, `SCREEN:`, `B-ROLL:`, `ON-SCREEN TEXT:`, `DEMO (Ns):`, `END SCREEN:`, and the markers `CHANNEL`, `SUBSCRIBE`, `BEAT` (a pause of ≈ 0.6 s after the spoken line just above it) and `TONE <name>` (how the spoken line just below it is delivered; see Emotion and delivery). `DEMO (Ns)` and `PAUSE (Ns)` add N seconds to the estimate, each `BEAT` its length, each `TONE` its pause and speed. The checker warns about an idea with no `BEAT` and about the emotion rules above.
+- Lines starting with `>` are production cues, never spoken: `SLIDE {…}` (one slide, see `video-playbook.md`), `VISUAL:`, `SCREEN:`, `B-ROLL:`, `ON-SCREEN TEXT:`, `DEMO (Ns):`, `END SCREEN:`, and the markers `CHANNEL`, `SUBSCRIBE`, `COMMENT` (the comment ask: right before the spoken question, see Comment ask below), `BEAT` (a pause of ≈ 0.6 s after the spoken line just above it) and `TONE <name>` (how the spoken line just below it is delivered; see Emotion and delivery). `DEMO (Ns)` and `PAUSE (Ns)` add N seconds to the estimate, each `BEAT` its length, each `TONE` its pause and speed. The checker warns about an idea with no `BEAT` and about the emotion rules above.
 - `CHANNEL` marks a channel reminder in that section; `SUBSCRIBE` marks a subscribe ask. The checker requires `CHANNEL` in INTRO and OUTRO, `SUBSCRIBE` in MID HOOK and OUTRO, and fails a `SUBSCRIBE` in HOOK or INTRO.
 - Everything else under a heading is spoken text and gets counted.
 - With karaoke captions (`"captions": "karaoke"`), `**word**` in a spoken line boxes that word in the captions (one or two per section, on the word that lands); the voice reads the line without the marks.
@@ -300,7 +302,7 @@ Rules:
 ## Title and description (`youtube.md`)
 
 - **Titles:** 3 options, ≤ 60 characters (≤ 100 hard), the payoff or the tension first, following the rules in Titles below. Same promise as the hook's first line and the thumbnails. No clickbait the video doesn't pay off.
-- **Description:** first 2 lines (shown above "…more") restate the promise with the main search phrase from the CSV. Then 3–5 lines on what's inside, the chapters, any links mentioned in the video, then the footer from `channel.md`.
+- **Description:** first 2 lines (shown above "…more") restate the promise with the main search phrase from the CSV, and name who it is for in that viewer's words. YouTube sorts videos by what they're about and who they're for before it shows them to anyone; a description that only teases gives it nothing to sort by. Then 3–5 lines on what's inside, the chapters, any links mentioned in the video, then the footer from `channel.md`.
 - **Chapters:** from `chapters.txt` (first one at `0:00`, at least 3, each ≥ 10 s). These are estimates from word counts: **re-time them from the final edit** before publishing.
 - **Tags:** 5–10, from the CSV's queries; they matter little, don't spend time on them.
 - **Pinned comment:** the first comment under the video, posted from the channel and pinned. Draft three, one per type, and let the user pick (see Pinned comment below).
@@ -337,6 +339,7 @@ Formulas that carry the most-viewed faceless videos right now (a December 2026 s
 - **Paradox**: "solved by accident", "the faster model that costs less".
 - **Small list, universal win**: "5 skills to win any conversation" (3–7 items, a win everyone wants).
 - **Mechanics**: 4–9 words, capitals on at most one stake word, at most one `!`, `?` or `…`, a specific odd number over a round one (17, not 20), and a series tag (`[PART 2]`) for a multi-part topic.
+- **The stranger test**: read each option as someone who has never seen the channel. If they couldn't say what the video is about, rewrite it. A new channel needs this most: until YouTube knows who to show the videos to, a clear title gets it placed, and curiosity titles work better once the channel has momentum (Suggested and Browse traffic in the channel review). For a channel without that yet, recommend click-bait level 1–2 in the settings summary.
 - **Saturation check**: before settling, search the exact angle. If the first page is all near-identical titles (about 20 "how the rich avoid taxes" videos sat at 12–700 views), change the angle, not just the wording.
 
 | Topic label (level 0)      | Level 3: payoff, number or curiosity                  |
@@ -350,6 +353,18 @@ Formulas that carry the most-viewed faceless videos right now (a December 2026 s
 **With the title model** (`"titles": "model"`, [title-model playbook](title-model-playbook.md)), the niche's own numbers come before these formulas. Write 8–10 candidates at the same level. Use the features that win in this niche for this viewer, when the video makes them true, and the winning pairs. Avoid the losing features, even ones these rules suggest: in the December 2026 scan of AI-video titles, a number barely mattered and a title with no word in capitals went with 0.56× its channel. Rank the candidates with `title-model.mjs rank`. A feature the model doesn't measure keeps these rules.
 
 `youtube-meta.mjs` checks the titles against the video's level (warnings only): at 0–1 a title with hype or a `!`; from 2 a title that only names the topic; at 3 none of the title and its `titleOptions` with a number or a curiosity gap; at 4–5 a chosen title with neither. Spanish videos follow the same levels, in Spanish. The same rules apply to a Short's title (shorts playbook › Packaging) and to the thumbnail's words (thumbnail playbook › How to use it).
+
+## Comment ask (`"commentAsk": "on"`)
+
+Comments are an early signal: someone stopped, thought about what the video said and typed an answer, which tells YouTube the video kept them on YouTube. Most channels get none because they never ask, or ask "let me know what you think", which nobody answers.
+
+- **One question, spoken, once**: `> COMMENT` on the line right before it, at the end of the idea it is about (after its proof, before the bridge), not in the hook, intro or outro, and never in the same section as a subscribe ask.
+- **Answerable from the viewer's own experience or data**, in one line: "What's the Suggested share of your last video?", "Which of the three do you skip most: the summary, the reset or the split?". Never "what do you think?" or "thoughts?".
+- **On screen too**: an `over` card on that slide (`{"type":"card","icon":"💬","title":"Comment","text":"<the question, short>"}`), at the question's first word.
+- **The pinned comment repeats it**: `pinnedCommentType: "question"`, the same question in its first line.
+- **A Short**: the last line of the `[PAYOFF]`, before the loop, ≤ 10 words, on screen as well; the Short's pinned comment and its TikTok and Reels captions ask the same question.
+
+`script-stats.mjs` warns when the setting is on and there is no `> COMMENT`, when there's more than one, when the line isn't a question or is generic, when it sits in the hook, intro or outro or next to the subscribe ask, or when it isn't on screen.
 
 ## Pinned comment
 

@@ -2,6 +2,8 @@
 
 A Short is a **standalone retelling of one moment** from a long video, not a clip cut out of it: a new 30–45 s script, re-rendered at 1080×1920 by the same `render-video.mjs`, in the same look and voice, with burned-in captions. The long video stays the product; each Short is a door into it.
 
+Keep it that way. A channel whose uploads and new subscribers come mostly from Shorts teaches YouTube that its audience watches 30 seconds at a time, so YouTube has no reason to think those viewers will give a long video 12 minutes, and the long videos get little Browse or Suggested reach. Three Shorts per long video, each pointing at it, is the balance this skill keeps; the channel review (§11) flags a channel that has tipped the other way.
+
 ## Picking the moments
 
 Propose 5, the user picks 3. A good moment:
@@ -39,7 +41,7 @@ And next time you ask, the answer isn't generic. Full video linked above.
 ```
 
 - **[HOOK]**: one spoken line, ≤ 12 words, on a slide that already shows the tension. The scroll decides in 2–3 s: no greeting, no channel name, no "in this video". Open on the question or the claim itself. It passes the hook check (script playbook › The hook check) in that one line: it names the topic (a curiosity line with no topic, "this changed everything", isn't a hook), every word is plain, it speaks to "you" or to a pain they have, and it opens a gap between what they believe and what the Short shows ("The cable between your apps and your AI… is you.").
-- **[PAYOFF]**: retold, not copied. Cut every reference to the rest of the video. One idea, one proof, one takeaway. A slide every 3–5 s (pace 4–5).
+- **[PAYOFF]**: retold, not copied. Cut every reference to the rest of the video. One idea, one proof, one takeaway. A slide every 3–5 s (pace 4–5). With `"commentAsk": "on"`, its last line is the comment ask (`> COMMENT` before it, ≤ 10 words, on screen as an `over` card; script playbook › Comment ask).
 - **[LOOP]**: a last line that runs back into the first (the viewer rewatches, which counts) or sends them to the long video. Never "subscribe": the Shorts player has its own button.
 - **Length**: 30–45 s spoken, about 40 s at best (≈ 90–140 words at 185 wpm). On a Spanish AI channel's first 46 Shorts (December 2026), 38–42 s ones had a median of 199 views, 43 s and longer 78. YouTube takes up to 3 min, but past 60 s a Short stops looping and is shown less. `script-stats.mjs` warns outside 20–50 s and fails past 180 s.
 - **Tones**: the hook gets `intrigue` or `suspense`, the payoff its `surprise`; one or two tones per Short.

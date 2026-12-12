@@ -144,3 +144,122 @@ describe('script-stats.mjs', () => {
     })
   })
 })
+
+describe('script-stats.mjs: the comment ask (style.json commentAsk)', () => {
+  const on = { ...STYLE, commentAsk: 'on' }
+  const asked = (...lines) =>
+    script({
+      idea1: section(
+        '[IDEA 1] Say what you want',
+        'Tell the model the result you need before you tell it anything else.',
+        ...lines
+      )
+    })
+  const askWarnings = (r) =>
+    warnings(r.stderr).filter((w) => /comment ask|COMMENT|commentAsk/i.test(w))
+
+  test('off: a script without one gets no warning', (t) => {
+    const r = check(t)
+    assert.equal(r.code, 0, r.stderr)
+    assert.deepEqual(askWarnings(r), [])
+  })
+
+  test('on: a missing ask warns, never fails', (t) => {
+    const r = check(t, { style: on })
+    assert.equal(r.code, 0, r.stderr)
+    assert.ok(
+      askWarnings(r).some((w) => /commentAsk is on but the script has no/.test(w)),
+      r.stderr
+    )
+  })
+
+  test('on: one specific question at the end of an idea passes', (t) => {
+    const r = check(t, {
+      style: on,
+      body: asked('> COMMENT', 'Which result would you ask for first in your own prompts?')
+    })
+    assert.equal(r.code, 0, r.stderr)
+    assert.deepEqual(askWarnings(r), [])
+    assert.doesNotMatch(read(r.dir, 'videos/a/teleprompter.txt'), /COMMENT/)
+  })
+
+  test('a generic ask, a statement, a second ask and an ask next to subscribe all warn', (t) => {
+    const r = check(t, {
+      style: on,
+      body: script({
+        idea1: section(
+          '[IDEA 1] Say what you want',
+          'Tell the model the result you need before you tell it anything else.',
+          '> COMMENT',
+          'What do you think?'
+        ),
+        mid: section(
+          '[MID HOOK]',
+          '> SUBSCRIBE',
+          'The second habit is the one nobody uses.',
+          '> COMMENT',
+          'Tell me your favourite prompt.'
+        )
+      })
+    })
+    const w = askWarnings(r).join('\n')
+    assert.match(w, /a generic comment ask gets no answers/)
+    assert.match(w, /asks no question/)
+    assert.match(w, /2 comment asks/)
+    assert.match(w, /same section as the subscribe ask/)
+  })
+
+  test('in the hook it warns', (t) => {
+    const r = check(t, {
+      style: on,
+      body: script({
+        hook: section('[HOOK]', '> COMMENT', 'Most people ask the model the wrong way: do you?')
+      })
+    })
+    assert.ok(
+      askWarnings(r).some((w) => /comment ask in \[HOOK\]/.test(w)),
+      r.stderr
+    )
+  })
+
+  test('a Short: the ask goes at the end of the PAYOFF, short, and on screen', (t) => {
+    const slide = (text, extra = {}) =>
+      `> SLIDE ${JSON.stringify({ layout: 'statement', text, ...extra })}`
+    const short = (askLines) =>
+      [
+        '## [HOOK]',
+        slide('Wrong way'),
+        'Most people ask the model the wrong way.',
+        '',
+        '## [PAYOFF]',
+        slide('Result first'),
+        'Tell it the result you need before anything else, and the answer gets shorter.',
+        ...askLines,
+        '',
+        '## [LOOP]',
+        slide('Again'),
+        'Which is why most people ask the model the wrong way.',
+        ''
+      ].join('\n')
+    const style = { ...on, format: 'short', pace: 4 }
+    const good = check(t, {
+      style,
+      body: short([
+        slide('Your turn', { over: { type: 'card', icon: '💬', text: 'Which result first?' } }),
+        '> COMMENT',
+        'Which result would you ask for first?'
+      ])
+    })
+    assert.deepEqual(askWarnings(good), [], good.stderr)
+    const bad = check(t, {
+      style,
+      body: short([
+        '> COMMENT',
+        'Which of all the results in your own work would you ask the model for first today?'
+      ])
+    })
+    const w = askWarnings(bad).join('\n')
+    assert.match(w, /≤ 10 in a Short/)
+    assert.match(w, /an `over` card/)
+  })
+})

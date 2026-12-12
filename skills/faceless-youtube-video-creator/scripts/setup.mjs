@@ -65,7 +65,8 @@ const KEY_NAMES = {
   openai: 'OPENAI_API_KEY',
   elevenlabs: 'ELEVENLABS_API_KEY',
   zernio: 'ZERNIO_API_KEY',
-  typesafe: 'TYPESAFE_API_KEY'
+  typesafe: 'TYPESAFE_API_KEY',
+  youtube: 'YOUTUBE_API_KEY'
 }
 let hasKey = () => false
 try {
@@ -108,6 +109,8 @@ const BASE = {
   // and a sidekick (a character in a corner that reacts to the script: on = the look's mascot, or a name)
   steps: 'off',
   sidekick: 'off',
+  competition: 'off',
+  commentAsk: 'off',
   imageMode: 'day',
   generatedThumbs: null, // on when an OpenAI key is found: a generated variant C (long video) and cover C (Shorts)
   autonomy: 'checkpoints',
@@ -123,6 +126,7 @@ const AUTONOMY = ['checkpoints', 'autopilot', 'hands-on']
 const OWNERS = ['own', 'third-party']
 const PUBLISH = ['manual', 'zernio']
 const TITLE_MODES = ['default', 'model']
+const ON_OFF = ['off', 'on']
 // the thumbnail styles a channel prefers or avoids (thumbs.prefer, thumbs.avoid; SKILL.md §7): layouts and angles
 const THUMB_LAYOUTS = [
   'bold',
@@ -381,6 +385,15 @@ function merge() {
   if (settings.sidekick === false) settings.sidekick = 'off'
   if (!SIDEKICK_MODES.includes(settings.sidekick))
     stop(`sidekick must be ${SIDEKICK_MODES.join(', ')}, got ${settings.sidekick}`)
+  for (const k of ['competition', 'commentAsk']) {
+    if (settings[k] === true) settings[k] = 'on'
+    if (settings[k] === false) settings[k] = 'off'
+    if (!ON_OFF.includes(settings[k])) stop(`${k} must be on or off, got ${settings[k]}`)
+  }
+  if (settings.competition === 'on' && !hasKey('youtube'))
+    notes.push(
+      'competition: no YOUTUBE_API_KEY, so the check needs a connected YouTube search tool (it may cost credits); with neither, it is skipped'
+    )
   if (typeof settings.music !== 'string' || !settings.music)
     stop(`music is off or a music file (path relative to the video folder), got ${settings.music}`)
   if (settings.music !== 'off') {
@@ -560,6 +573,10 @@ function estimate(s) {
         (s.sidekick !== 'off' ? 0.15 : 0))
   )
   lines.push(`render: ≈ 1 min for the 30 s preview, ≈ ${renderMin} min for the whole video`)
+  if (s.competition === 'on')
+    lines.push(
+      'competition: ≈ 102 YouTube API units per finalist (free quota) or a few connector credits, < 1 min'
+    )
   if (s.titles === 'model')
     lines.push(
       'titles: a decision model of the niche first (title-model.mjs plan prints its cost): YouTube quota or connector credits, ≈ 300–700 JEV calls, 5–15 min'
@@ -595,6 +612,8 @@ const LABELS = {
   music: 'music bed',
   steps: 'progress stepper',
   sidekick: 'sidekick',
+  competition: 'competition check',
+  commentAsk: 'comment ask',
   imageMode: 'pictures',
   generatedThumbs: 'AI thumbnail (C)',
   thumbs: 'thumbnail styles',

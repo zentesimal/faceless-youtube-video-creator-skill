@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.20.0 (2026-12-12)
+
+Two settings and a round of reach lessons from Adam Ivy's "9 Reasons YouTube Stopped Showing Your Videos" (2026-11-27): who owns a topic before you pick it, a comment ask that gets answers, and the retention and traffic numbers a channel review reads.
+
+- **`"competition": "on"`** (off by default; config `video.competition`, a profile, or "check the competition"): before the topic question (§2), `scripts/competition.mjs` reads the top 5 results for each finalist's main phrase and the channels behind them, and gives a verdict: `owned` (4+ from channels with 100k+ subscribers, or a year old with 100k+ views), `contested`, `open` or `unknown`. An owned topic gets a narrower question next to it, and the topic scores gain a fifth criterion, Winnable. `check` uses `YOUTUBE_API_KEY` (≈ 102 free quota units a phrase, `--dry-run` first); `import` reads a YouTube tool's saved search. `--big` moves the line.
+- **`"commentAsk": "on"`** (off by default): one spoken question at the end of the idea it is about, marked `> COMMENT`, shown on screen with an `over` card and repeated by the pinned comment; in a Short, the last line of the `[PAYOFF]`. `script-stats.mjs` warns when it's missing, repeated, not a question, generic, in the hook, intro or outro, next to the subscribe ask, or not on screen.
+- **`setup.mjs`** carries both into `style.json` (`true`/`false` work too, anything else exits 2), shows them in the summary, notes a missing `YOUTUBE_API_KEY`, and adds the competition check to the estimate.
+- **Script playbook:** something usable before 0:30, no coasting middle (the 0:30 and 50 % marks to watch), the stranger test for titles (and click-bait level 1–2 for a channel without momentum), a description whose first lines say who the video is for, and the Comment ask section.
+- **Channel review playbook:** a young video isn't a laggard, CTR falls as reach grows, comments as an early signal, retention at 0:30 and at 50 % and the Suggested share as rules of thumb with their source, "Channels your audience watches" for drift, and a new comparison: Suggested against Browse, and the Shorts balance.
+- **SKILL.md:** the topic's Fit also reads the channel's last 10 uploads; the 30-second preview says what the viewer can already use; the delivery message says to judge a video at 30 days, not 48 hours. Shorts playbook: why Shorts stay a door into the long video.
+- Tests: `tests/competition.test.mjs` (the verdict, `check` against a stubbed API, `--dry-run`, `import`), `tests/setup.test.mjs` › competition check and comment ask, `tests/script-stats.test.mjs` › the comment ask (long video and Short).
+
 ## 0.19.2 (2026-12-11)
 
 - **Title model, original titles:** `title-model.mjs build` now checks every row that didn't come from the YouTube API against oEmbed, whatever its importer calls itself. Before, it only checked rows labelled `import`, so data imported under another label (the internal copy's `manifold`) kept a tool's auto-translated titles and could be dropped as another language or tagged wrongly. Found on a 457-title run where 121 titles were auto-translated.

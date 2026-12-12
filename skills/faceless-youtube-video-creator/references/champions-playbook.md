@@ -20,6 +20,9 @@ Rules of thumb:
 - **Groups are apart.** YouTube long videos, YouTube Shorts, TikTok and Reels are ranked separately: their numbers aren't comparable.
 - **Fewer than 6 videos in a group is an early read**: write notes per video, draw no conclusions about settings, and say so.
 - Videos younger than `review.minAgeDays` (7) are left out. The views-a-day basis favours young videos a little, because views slow down with age, so read a champion's age next to its ×.
+- **Under 30 days is an early read, not a laggard.** Many videos barely move for days, then climb for months as YouTube finds their audience. Don't propose changing a young video's title or thumbnail (Test & compare aside), and don't call it a laggard yet.
+- **CTR falls as reach grows.** The first impressions go to people who know the channel; as YouTube shows a video to colder audiences, the share who click drops. A video with falling CTR and rising impressions is doing well. Compare CTR between videos at similar impression counts, never a young video's with an old one's.
+- **Comments are an early signal.** The videos that take off fastest usually collect the most comments early (per 1,000 views). A dead comment section usually means the video never asked, or asked "what do you think" (script playbook › Comment ask).
 - **A champion made elsewhere** (no folder, so no settings) still counts for topic, title and thumbnail. Read it the way the trends playbook reads a viral video.
 - One champion is an anecdote. A pattern needs **2 or more champions** that share it, and the laggards should mostly lack it.
 
@@ -50,16 +53,26 @@ Write each finding as a claim, the evidence (videos, with ×) and a confidence l
 
 3. **Against published ranges.** Use them only as a rough frame, never as a target. Each range has its source and date. When you need one that isn't in this table, look it up, cite the URL and the date you read it, or leave it out. Never write a benchmark from memory.
 
-   | Metric                    | Range                                                                                                     | Source                                                                                                             |
-   | ------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-   | Impressions CTR (YouTube) | half of all channels and videos range between 2% and 10%; new videos and videos under 100 views vary more | YouTube Help, "Impressions & click-through-rate FAQs" (support.google.com/youtube/answer/7628154), read 2026-12-08 |
-   | Average view %, retention | no official range: compare with your own videos of similar length                                         | YouTube Studio › a video › Engagement (it compares the video with your recent ones)                                |
-   | Shorts viewed vs swiped   | no official range: compare with your own Shorts                                                           | YouTube Studio › a Short › Engagement                                                                              |
+   | Metric                    | Range                                                                                                     | Source                                                                                                                   |
+   | ------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+   | Impressions CTR (YouTube) | half of all channels and videos range between 2% and 10%; new videos and videos under 100 views vary more | YouTube Help, "Impressions & click-through-rate FAQs" (support.google.com/youtube/answer/7628154), read 2026-12-08       |
+   | Average view %, retention | no official range: compare with your own videos of similar length                                         | YouTube Studio › a video › Engagement (it compares the video with your recent ones)                                      |
+   | Shorts viewed vs swiped   | no official range: compare with your own Shorts                                                           | YouTube Studio › a Short › Engagement                                                                                    |
+   | Still watching at 0:30    | one creator's rule of thumb: 70 % or more (lower once a video passes ~100k impressions)                   | Adam Ivy, "9 Reasons YouTube Stopped Showing Your Videos" (youtube.com/watch?v=ddx5ZjEeWqk), 2026-11-27, read 2026-12-12 |
+   | Still watching at 50 %    | the same creator's rule of thumb: 35 % or more; less for videos over 30 min                               | the same video                                                                                                           |
+   | Suggested share of views  | the same creator's read: most small channels sit under 20 %; near zero is the ceiling on reach            | the same video                                                                                                           |
+
+   The retention numbers are in YouTube Studio › a video › Engagement › Audience retention: hover at 0:30 and at the middle. Read the last three videos together; a pattern shows quickly.
 
 4. **Against your ICPs and keywords.**
-   - **Fit.** For each champion: which ICP or pillar it serves (config `identity.audience` / `pillars`, an ICP CSV). A champion that fits none is **audience drift**: it brings viewers the channel won't serve next. Say so before proposing more of it.
+   - **Fit.** For each champion: which ICP or pillar it serves (config `identity.audience` / `pillars`, an ICP CSV). A champion that fits none is **audience drift**: it brings viewers the channel won't serve next. Say so before proposing more of it. Ask the user to check YouTube Studio › Analytics › Audience › "Channels your audience watches": when that list has little to do with the channel's pillars, YouTube hasn't learned who the channel is for yet, and the fix is narrower, more consistent topics before anything else.
    - **Demand.** With a keyword tool, compare the champions' main keywords (volume, trend) with the laggards'. A laggard with real demand was a packaging or execution problem; a champion with none was carried by the browse feed and won't repeat through search.
    - **Gaps.** Keywords next to a champion's (same question, the next step, a comparison) that no row in the topic sheet covers: idea candidates.
+
+5. **Where the views come from.** No API gives traffic sources: ask the user for YouTube Studio › a video › Reach › Traffic source on the last 5 videos (or Advanced mode › Traffic source, exported), and read **Suggested** against **Browse**.
+   - Browse is the home feed of people who already know the channel; its places are few. Suggested is the slot next to someone else's video, in front of people who have never heard of the channel, and it's the only place a video reaches far past the subscriber count.
+   - Suggested near zero on most videos is the ceiling. Proposals then aim at being placed next to the niche's videos: topics and titles that sit close to the champions' and the niche outliers' (the trend scan), a clear title and description first (script playbook › Title and description), and the narrower questions the competition check finds.
+   - **Shorts balance.** When Shorts are most of the uploads or most of the new subscribers and the long videos get little Browse or Suggested, say it plainly: Shorts viewers mostly don't carry over to long videos, so the long videos need their own audience. Propose fewer Shorts per long video, each pointing at it, rather than more Shorts.
 
 ## Proposals
 
@@ -96,6 +109,7 @@ Write 6–10 candidates, each scored with §2's criteria (demand, fit, depth, pr
 4. What the champions share: each finding with its evidence and confidence.
 5. Against the niche and the published ranges.
 6. ICP and keyword fit: drift, demand, gaps.
-7. Idea candidates: numbered, scored, recommended first.
-8. Proposed changes: numbered; where it goes, before → after, evidence, the video that will test it.
-9. Next review: when (30 days, or 3 more videos in a group), and what it should check.
+7. Where the views come from: Suggested against Browse, and the Shorts balance (when the user gave the traffic sources).
+8. Idea candidates: numbered, scored, recommended first.
+9. Proposed changes: numbered; where it goes, before → after, evidence, the video that will test it.
+10. Next review: when (30 days, or 3 more videos in a group), and what it should check.

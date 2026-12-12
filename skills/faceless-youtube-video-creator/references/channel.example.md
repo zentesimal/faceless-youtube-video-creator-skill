@@ -47,7 +47,7 @@ Placed at the **mid hook** (after the viewer has already got value) and in the *
 - Outro: "If you want the next experiment, subscribe. I test one AI thing like this every video."
 - Outro: "Subscribe if you want more AI that's actually been tested, not just talked about."
 
-Don't ask for likes, comments and the bell all at once. One ask per moment; a comment prompt ("tell me which hack you'll try") is fine in the outro as a second line.
+Don't ask for likes, comments and the bell all at once. One ask per moment; a comment prompt ("tell me which hack you'll try") is fine in the outro as a second line. With `"commentAsk": "on"`, the comment question moves to the end of the idea it is about instead (script playbook › Comment ask).
 
 ## Company or sponsor mentions
 

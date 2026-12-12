@@ -315,3 +315,62 @@ describe('setup.mjs: thumbnail styles', () => {
     assert.ok(on.json().notes.some((n) => /the long video gets no generated C/.test(n)))
   })
 })
+
+// 0.20.0: the competition check (§2) and the comment ask (§4), each off by default
+describe('setup.mjs: competition check and comment ask', () => {
+  test('both off by default and written to style.json', (t) => {
+    const dir = tmpProject({ [CONFIG]: {} }, t)
+    const { settings, source } = setup(['propose', '--json'], dir).json()
+    assert.deepEqual([settings.competition, settings.commentAsk], ['off', 'off'])
+    assert.equal(source.competition, 'default')
+    assert.equal(setup(['write', 'videos/a'], dir).code, 0)
+    const sj = readJson(dir, 'videos/a/style.json')
+    assert.deepEqual([sj.competition, sj.commentAsk], ['off', 'off'])
+  })
+
+  test('--set turns them on (true works too); the summary shows them', (t) => {
+    const dir = tmpProject({}, t)
+    const r = setup(['propose', '--set', 'competition=on', '--set', 'commentAsk=true'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    assert.match(r.stdout, /competition check\s+on\s+request/)
+    assert.match(r.stdout, /comment ask\s+on\s+request/)
+  })
+
+  test('anything but on or off stops with exit 2', (t) => {
+    const dir = tmpProject({}, t)
+    for (const k of ['competition', 'commentAsk']) {
+      const r = setup(['propose', '--set', `${k}=sometimes`], dir)
+      assert.equal(r.code, 2, k)
+      assert.match(r.stderr, new RegExp(`${k} must be on or off`))
+    }
+  })
+
+  test('the competition check notes a missing YouTube key and adds its cost', (t) => {
+    const dir = tmpProject({}, t)
+    const without = setup(['propose', '--set', 'competition=on', '--json'], dir).json()
+    assert.ok(without.notes.some((n) => /competition: no YOUTUBE_API_KEY/.test(n)))
+    const withKey = run('setup.mjs', ['propose', '--set', 'competition=on', '--json'], {
+      cwd: dir,
+      env: { YOUTUBE_API_KEY: 'yt-test' }
+    }).json()
+    assert.ok(!withKey.notes.some((n) => /competition:/.test(n)))
+    assert.ok(
+      withKey.estimate.some((l) => /^competition: /.test(l)),
+      withKey.estimate
+    )
+  })
+
+  test('a profile and --last carry them', (t) => {
+    const dir = tmpProject(
+      {
+        [CONFIG]: { profiles: { weekly: { competition: 'on' } } },
+        'videos/old/style.json': { preset: 'clean', commentAsk: 'on' }
+      },
+      t
+    )
+    const prof = setup(['propose', '--profile', 'weekly', '--json'], dir).json()
+    assert.equal(prof.settings.competition, 'on')
+    const last = setup(['propose', 'videos/new', '--last', '--json'], dir).json()
+    assert.equal(last.settings.commentAsk, 'on')
+  })
+})
