@@ -374,3 +374,147 @@ describe('setup.mjs: competition check and comment ask', () => {
     assert.equal(last.settings.commentAsk, 'on')
   })
 })
+
+// 0.21.0: playlists in the config ("playlists"), linked to profiles from their side
+describe('setup.mjs: playlists', () => {
+  const ID = 'PLnews1234567890'
+  const NEWS = { key: 'news', id: ID, title: 'Weekly AI news' }
+  const project = (t, extra = {}) =>
+    tmpProject(
+      {
+        [CONFIG]: {
+          profiles: { news: { level: 1 }, weekly: { level: 3 } },
+          playlists: {
+            news: {
+              id: ID,
+              title: 'Weekly AI news',
+              profiles: ['news'],
+              note: 'the Sunday episode'
+            },
+            tips: { id: 'PLtips1234567890', title: 'Quick tips' }
+          }
+        },
+        ...extra
+      },
+      t
+    )
+
+  test('a playlist linked to the profile proposes itself and goes into style.json', (t) => {
+    const dir = project(t)
+    const r = setup(['propose', '--profile', 'news', '--json'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    const { settings, source } = r.json()
+    assert.deepEqual(settings.playlist, NEWS)
+    assert.equal(source.playlist, 'profile news via playlist news')
+    const w = setup(['write', 'videos/a', '--profile', 'news'], dir)
+    assert.equal(w.code, 0, w.stderr)
+    assert.deepEqual(readJson(dir, 'videos/a/style.json').playlist, NEWS)
+    assert.match(w.stdout, /playlist\s+Weekly AI news \(news\)\s+profile news via playlist news/)
+  })
+
+  test('a profile named default links too', (t) => {
+    const dir = tmpProject(
+      {
+        [CONFIG]: {
+          profiles: { default: { level: 2 } },
+          playlists: { all: { id: ID, profiles: ['default'] } }
+        }
+      },
+      t
+    )
+    const { settings, source } = setup(['propose', '--json'], dir).json()
+    assert.deepEqual(settings.playlist, { key: 'all', id: ID })
+    assert.equal(source.playlist, 'profile default via playlist all')
+  })
+
+  test('another profile gets none; the row shows only when there are playlists', (t) => {
+    const dir = project(t)
+    const r = setup(['propose', '--profile', 'weekly'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    assert.match(r.stdout, /playlist\s+none\s+none linked to the profile/)
+    assert.equal(
+      setup(['propose', '--profile', 'weekly', '--json'], dir).json().settings.playlist,
+      undefined
+    )
+    assert.doesNotMatch(setup(['propose'], tmpProject({ [CONFIG]: {} }, t)).stdout, /^playlist/m)
+  })
+
+  test('--set overrides it: another key, a playlist ID, none', (t) => {
+    const dir = project(t)
+    const key = setup(['propose', '--profile', 'news', '--set', 'playlist=tips', '--json'], dir)
+    assert.equal(key.code, 0, key.stderr)
+    assert.equal(key.json().settings.playlist.key, 'tips')
+    assert.equal(key.json().source.playlist, 'request')
+    const raw = setup(['propose', '--set', 'playlist=PLother_12-34567', '--json'], dir).json()
+    assert.equal(raw.settings.playlist, 'PLother_12-34567')
+    const known = setup(['propose', '--set', 'playlist=PLtips1234567890', '--json'], dir).json()
+    assert.equal(
+      known.settings.playlist.key,
+      'tips',
+      "a known ID gets its playlist's key and title"
+    )
+
+    const none = setup(['write', 'videos/a', '--profile', 'news', '--set', 'playlist=none'], dir)
+    assert.equal(none.code, 0, none.stderr)
+    assert.equal(readJson(dir, 'videos/a/style.json').playlist, 'none')
+    // this video's own choice beats the profile's playlist on the next run
+    const again = setup(['propose', 'videos/a', '--profile', 'news', '--json'], dir).json()
+    assert.equal(again.settings.playlist, 'none')
+  })
+
+  test('an unknown key, a bad ID or a playlist with no valid ID stops with exit 2', (t) => {
+    const dir = project(t)
+    const unknown = setup(['propose', '--set', 'playlist=nope'], dir)
+    assert.equal(unknown.code, 2)
+    assert.match(unknown.stderr, /no playlist "nope" \(have: news, tips/)
+    for (const bad of ['PL12', 'PLbad id!!']) {
+      const r = setup(['propose', '--set', `playlist=${bad}`], dir)
+      assert.equal(r.code, 2, bad)
+      assert.match(r.stderr, /isn't a YouTube playlist ID/)
+    }
+    const broken = tmpProject(
+      { [CONFIG]: { playlists: { old: { id: 'not-an-id', title: 'Old' } } } },
+      t
+    )
+    const r = setup(['propose', '--set', 'playlist=old'], broken)
+    assert.equal(r.code, 2)
+    assert.match(r.stderr, /playlist "old" .* has no valid YouTube playlist ID/)
+  })
+
+  test('a Short never carries one', (t) => {
+    const dir = project(t, { 'videos/s/style.json': { format: 'short' } })
+    const r = setup(['propose', '--profile', 'news', '--set', 'format=short', '--json'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    assert.equal(r.json().settings.playlist, undefined)
+    assert.ok(r.json().notes.some((n) => /a Short goes in no playlist/.test(n)))
+    const w = setup(['write', 'videos/s', '--profile', 'news'], dir)
+    assert.equal(w.code, 0, w.stderr)
+    const sj = readJson(dir, 'videos/s/style.json')
+    assert.equal(sj.playlist, undefined)
+    assert.equal(sj.format, 'short')
+  })
+
+  test('save and --last leave the playlist out', (t) => {
+    const dir = project(t, {
+      'videos/old/style.json': { preset: 'clean', level: 1, playlist: NEWS }
+    })
+    assert.equal(setup(['save', 'copy', 'videos/old'], dir).code, 0)
+    assert.deepEqual(readJson(dir, CONFIG).profiles.copy, { preset: 'clean', level: 1 })
+    const last = setup(['propose', 'videos/new', '--last', '--json'], dir)
+    assert.equal(last.code, 0, last.stderr)
+    assert.equal(last.json().settings.playlist, undefined)
+  })
+
+  test('playlists lists them with their linked profiles', (t) => {
+    const dir = project(t)
+    const r = setup(['playlists'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    assert.match(
+      r.stdout,
+      /news: Weekly AI news · PLnews1234567890 · profiles news · the Sunday episode/
+    )
+    assert.match(r.stdout, /tips: Quick tips · PLtips1234567890 · profiles —/)
+    assert.deepEqual(Object.keys(setup(['playlists', '--json'], dir).json()), ['news', 'tips'])
+    assert.match(setup(['playlists'], tmpProject({ [CONFIG]: {} }, t)).stdout, /no playlists yet/)
+  })
+})

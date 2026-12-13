@@ -17,6 +17,11 @@
 //   first comment to post and pin: ≤ 300 characters recommended, one ask, at most one link) · pinnedCommentType
 //   ("question", "resource", "next" or "vote"; script playbook › Pinned comment)
 //
+// playlist (optional, a long video only): the playlist the video goes in (style.json's `playlist`, setup.mjs), as
+// {"id": "PL…", "title": "…", "url": "https://www.youtube.com/playlist?list=<id>"}. The id must be a playlist ID and
+// the url its own; it warns when style.json has a playlist that youtube.json lacks (or another one), and when the description
+// doesn't link it (the "more episodes" line, SKILL.md §6).
+//
 // A Short ($W/style.json "format": "short", or --short) is checked as one: title ≤ 70 recommended, no chapters
 // or A/B thumbnails, `cover` ("cover/cover.png": the approved 1080×1920 cover from render-thumbnails.mjs),
 // captions "out/short.srt", the description links the long video (`longVideo`: its URL, also set as the Short's
@@ -137,6 +142,38 @@ try {
     )
 } catch {}
 if (!desc.trim()) problems.push('no description')
+// the playlist (SKILL.md §6): youtube.json's own, checked against style.json's (setup.mjs) and the description
+const pl = d.playlist ?? null
+let plOk = false
+try {
+  const S = await import('./style.mjs')
+  const want = S.stylePlaylist(styleJson)
+  if (pl != null && SHORT)
+    warnings.push('a Short goes in no playlist: take `playlist` out of youtube.json')
+  else if (pl != null) {
+    if (typeof pl !== 'object' || Array.isArray(pl))
+      problems.push('playlist is {"id", "title", "url"}')
+    else if (!S.PLAYLIST_ID.test(String(pl.id || '')))
+      problems.push(`playlist.id "${pl.id ?? ''}" isn't a YouTube playlist ID (PL…)`)
+    else {
+      plOk = true
+      if (!pl.url) warnings.push(`playlist has no url: ${S.playlistUrl(pl.id)}`)
+      else if (pl.url !== S.playlistUrl(pl.id))
+        problems.push(`playlist.url isn't playlist.id's: want ${S.playlistUrl(pl.id)}`)
+      if (!desc.includes(`list=${pl.id}`))
+        warnings.push(
+          `the description doesn't link the playlist: add a "more episodes" line with ${S.playlistUrl(pl.id)} before the footer`
+        )
+      if (want && want.id !== pl.id)
+        warnings.push(`playlist ${pl.id} isn't style.json's (${want.id}): which one is it?`)
+      else if (styleJson.playlist === 'none')
+        warnings.push('style.json says no playlist, but youtube.json has one')
+    }
+  } else if (want && !SHORT)
+    warnings.push(
+      `style.json puts the video in the playlist ${want.title ? `"${want.title}" ` : ''}(${want.id}), but youtube.json has no playlist: add {"id", "title", "url"} and the "more episodes" line`
+    )
+} catch {}
 if (Buffer.byteLength(desc) > 5000)
   problems.push(`description is ${Buffer.byteLength(desc)} bytes (max 5,000)`)
 for (const [k, v] of [
@@ -320,6 +357,7 @@ console.log(`tags        ${tags.length} (${tagChars} characters)`)
 if (SHORT) console.log(`cover       ${d.cover || '—'}`)
 else console.log(`thumbnails  ${d.thumbnails.join(', ') || '—'}`)
 if (SHORT) console.log(`long video  ${d.longVideo || '—'}`)
+else console.log(`playlist    ${plOk ? `${pl.title ? `${pl.title} · ` : ''}${pl.id}` : '—'}`)
 if (SHORT)
   for (const key of ['instagram', 'tiktok'])
     console.log(

@@ -501,6 +501,23 @@ export function channelLanguages(start) {
   return row.length ? row : tagList(config.identity.language)
 }
 
+/**
+ * A YouTube playlist ID: a channel's own playlists start with PL (uploads UU, likes LL, favourites FL, albums OL,
+ * mixes RD, UL, PU), then 10 or more letters, digits, - or _.
+ */
+export const PLAYLIST_ID = /^(PL|UU|LL|FL|OL|RD|UL|PU)[A-Za-z0-9_-]{10,}$/
+export const playlistUrl = (id) => `https://www.youtube.com/playlist?list=${id}`
+/**
+ * The video's playlist from its style.json (setup.mjs writes `{key, id, title}`, a bare ID, or "none"): `{id, title?,
+ * key?}`, or null (none set, "none", or a Short: a Short never goes in a playlist).
+ */
+export function stylePlaylist(style) {
+  const p = style?.playlist
+  if (!p || style.format === 'short') return null
+  if (typeof p === 'string') return PLAYLIST_ID.test(p) ? { id: p } : null
+  return typeof p === 'object' && PLAYLIST_ID.test(String(p.id || '')) ? p : null
+}
+
 /** Playwright: the skill's own install (`npm install` in the skill folder), the project's, or the global one. */
 export async function loadPlaywright() {
   const { execFileSync } = await import('node:child_process')

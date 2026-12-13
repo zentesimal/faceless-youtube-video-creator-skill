@@ -67,6 +67,14 @@
       "autonomy": "checkpoints"
     }
   },
+  "playlists": {
+    "weekly": {
+      "id": "PLxxxxxxxxxxxxxxxx",
+      "title": "This week in AI",
+      "profiles": ["weekly-explainer"],
+      "note": "the weekly episode; never the Shorts"
+    }
+  },
   "publish": {
     "spacing": {
       "youtube": { "minGap": "20h", "maxPerDay": 1 },

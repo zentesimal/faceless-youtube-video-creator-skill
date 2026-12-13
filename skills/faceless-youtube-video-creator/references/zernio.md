@@ -65,7 +65,7 @@ Change it for the channel in `faceless-youtube.config.json`, for one video in it
 `long`, `shorts` and `check` end with it, `summary $W` prints it again (offline, from `publish.json`), and each run saves it as `$W/publish-summary.md`. `--json` gives the same as `rows`, `notes` and `todo`.
 
 - **The table:** one row per resource and platform: the long video on YouTube, then each Short on YouTube Shorts, TikTok and Instagram Reels. Each row has when it goes out (in the profile's timezone; a Short not scheduled yet shows its offset), its status (`scheduled`, `published`, `failed: <Zernio's reason>`, `skipped: <why>`, `not scheduled yet`) and its link (once the platform has one; `check` fills them in). Platforms not connected in Zernio are named once under the table instead of on every Short.
-- **Manual checks:** a checklist, problems first (a platform that failed, a video not scheduled yet), then what Zernio can't do for the long video (Studio check of the title, thumbnail and go-live time, the AI disclosure, pinning the first comment, subtitles when `uploadSubtitles` is off, the end screen, Test & compare), then for each Short (Related video, the long video's link in its description, the comment to post and pin, the cover and AI label on each platform), then when to run `check` and the topic bank values.
+- **Manual checks:** a checklist, problems first (a platform that failed, a video not scheduled yet), then what Zernio can't do for the long video (Studio check of the title, thumbnail and go-live time, its playlist (or adding it by hand, when it went up by hand or the playlist couldn't be set), the AI disclosure, pinning the first comment, subtitles when `uploadSubtitles` is off, the end screen, Test & compare), then for each Short (Related video, the long video's link in its description, the comment to post and pin, the cover and AI label on each platform), then when to run `check` and the topic bank values.
 
 The agent shows both as they are. Padded columns keep the table readable in a terminal too.
 
@@ -82,7 +82,7 @@ The agent shows both as they are. Padded columns keep the table readable in a te
 | `tags`                                             | `tags` (≤ 500 characters together)                                                                                                                                   | `tags`                                                                                      |
 | `mediaItems[0].thumbnail`                          | the first of `thumbnails` (`--thumb B` for another)                                                                                                                  | `cover` (also TikTok's and Instagram's cover)                                               |
 | YouTube `firstComment`                             | `pinnedComment` (posted, **not pinned**)                                                                                                                             | none                                                                                        |
-| YouTube `playlistId`                               | `--playlist <id>`                                                                                                                                                    | none                                                                                        |
+| YouTube `playlistId`                               | the video's playlist: `style.json`'s `playlist` (setup.mjs), else `youtube.json`'s `playlist.id`; `--playlist <id>` for another, `--playlist none` for none          | none (a Short never goes in a playlist)                                                     |
 | `mediaItems[0].subtitles` (with `uploadSubtitles`) | `captions` (`out/video.srt`) in `language`                                                                                                                           | `captions` (`out/short.srt`), YouTube only                                                  |
 | TikTok caption · AI label                          | none                                                                                                                                                                 | `tiktok.caption` · `tiktok.aiLabel` (`video_made_with_ai`), public, comments/duet/stitch on |
 | Instagram caption · AI label                       | none                                                                                                                                                                 | `instagram.caption` · `instagram.aiLabel` (`isAiGenerated`), shared to the feed             |
@@ -94,6 +94,14 @@ A platform is skipped (and `plan` says why) when its account isn't connected, th
 - YouTube: unverified channels take videos up to 15 min (`plan` warns; verify once at youtube.com/verify). Titles ≤ 100, tags ≤ 500 characters, thumbnail ≤ 2 MB (YouTube's limit, checked by `youtube-meta.mjs`), uploads ≤ 5 GB. A Short is a vertical video of 3 min or less; there's no flag.
 - TikTok: 3 s to 10 min, 9:16, ≤ 4 GB. Instagram Reels: 3 s to 15 min, ≤ 300 MB.
 
+## Playlists
+
+The long video goes in its own playlist, set per post: `plan` takes `style.json`'s `playlist` (from `setup.mjs`: a key from the playlists, linked to a profile or set with `--set playlist=…`), else `youtube.json`'s `playlist.id`, and prints it with where it came from; `--playlist <id>` names another for one run, `--playlist none` keeps it out. A Short never goes in one.
+
+**Never set a default playlist**, neither in Zernio (its YouTube account settings) nor in YouTube Studio's upload defaults: a default puts every upload in it, Shorts and off-topic videos included, and the skill can't take them out again. The playlist goes on each post, from the video's own setting.
+
+If the long video went up by hand (`plan --after`) or YouTube refused the playlist, the publish summary's manual checks say to add it in Studio.
+
 ## Still done by hand (Zernio can't)
 
 - Upload `out/video.srt` as subtitles (Studio › Subtitles), unless `uploadSubtitles` is on.
@@ -101,6 +109,7 @@ A platform is skipped (and `plan` says why) when its account isn't connected, th
 - Test & compare with A/B(/C). Zernio sets one thumbnail; add the others in Studio once the video is uploaded.
 - Pin the first comment (the comment's ⋮ › Pin).
 - Set each Short's Related video to the long video. No API sets it.
+- Add the long video to its playlist when it went up by hand or Zernio couldn't set it (the summary says).
 
 ## Analytics (channel review, SKILL.md §11)
 

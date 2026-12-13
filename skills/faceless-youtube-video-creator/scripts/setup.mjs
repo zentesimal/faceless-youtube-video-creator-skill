@@ -11,15 +11,23 @@
 //        the same merge, written to $W/style.json (the folder is created), with "setup": {how, profile, at}
 //   node setup.mjs last [--json]          the newest video's style.json in the workspace ("same as last time")
 //   node setup.mjs profiles [--json]      the saved profiles
-//   node setup.mjs save <name> <$W>       saves that video's settings as a profile (topic-specific keys dropped)
+//   node setup.mjs playlists [--json]     the playlists, each with the profiles linked to it
+//   node setup.mjs save <name> <$W>       saves that video's settings as a profile (topic-specific keys and the
+//        playlist dropped)
 //
 // Merge order (later wins): built-in defaults ← the config's "video" (open-source copy) ← profile "default" ←
-// --profile ← --last ← a source read into $W/source/ (source.mjs: its title as the topic, its URL or path) ←
-// an existing $W/style.json ← --set. Then what's still open is recommended: the length from
-// the viewer level (or the source's size), the pace from the look, the voice from the language. A video made
+// --profile ← a playlist linked to the profile ← --last ← a source read into $W/source/ (source.mjs: its title as
+// the topic, its URL or path) ← an existing $W/style.json ← --set. Then what's still open is recommended: the length
+// from the viewer level (or the source's size), the pace from the look, the voice from the language. A video made
 // from a source also needs "sourceOwner": own or third-party (asked; autopilot assumes third-party).
 // Profiles live in the config's "profiles" (faceless-youtube.config.json) when there is one, else in the
 // skill's channel/profiles.json. Exit code 2 = an invalid value (the message says which).
+//
+// Playlists live next to them: the config's "playlists" when there is one, else channel/playlists.json. Each is
+//   "<key>": {"id": "PL…", "title": "…", "profiles": ["<profile name>", …], "note": "what goes in"}
+// (profiles and note optional). The `playlist` setting is a key, a playlist ID or "none"; a playlist whose "profiles"
+// lists the profile in use (--profile, or the `default` one) proposes itself, after the profiles in the merge order.
+// style.json gets {key, id, title} (or the bare ID, or "none"); a Short (format short) never carries one.
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { ENTRANCE_MODES, entranceMode } from './entrance.mjs'
@@ -59,6 +67,14 @@ const workspace = config ? config.workspace : join(S.repo, '.youtube-videos')
 const profilesFile = config ? config.file : join(S.skill, 'channel', 'profiles.json')
 const readProfiles = () =>
   config ? rawConfig.profiles || {} : existsSync(profilesFile) ? readJson(profilesFile) : {}
+const playlistsFile = config ? config.file : join(S.skill, 'channel', 'playlists.json')
+let playlistsRead = null
+const readPlaylists = () =>
+  (playlistsRead ??= config
+    ? rawConfig.playlists || {}
+    : existsSync(playlistsFile)
+      ? readJson(playlistsFile)
+      : {})
 
 // API keys, never printed: the open-source copy reads them with env.mjs, the internal one with tts-setup.mjs
 const KEY_NAMES = {
@@ -201,11 +217,12 @@ function sets() {
   return out
 }
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !DROP.includes(k)))
-// settings reused from another video (a profile, --last) never carry its topic or its source: the new video has
-// its own. A generatedThumbs that's off isn't carried either (it may only mean there was no key then): each
-// video re-checks the key, and `--set generatedThumbs=false` turns it off for one video.
+// settings reused from another video (a profile, --last) never carry its topic, its source or its playlist: the new
+// video has its own (a playlist links itself to profiles from its side, its "profiles"). A generatedThumbs that's
+// off isn't carried either (it may only mean there was no key then): each video re-checks the key, and
+// `--set generatedThumbs=false` turns it off for one video.
 const reusable = (o) => {
-  const { topic, source, sourceOwner, ...rest } = clean(o)
+  const { topic, source, sourceOwner, playlist, ...rest } = clean(o)
   if (rest.generatedThumbs === false) delete rest.generatedThumbs
   return rest
 }
@@ -243,6 +260,17 @@ function merge() {
     if (!profiles[name])
       stop(`no profile "${name}" (have: ${Object.keys(profiles).join(', ') || 'none'})`)
     layer(reusable(profiles[name]), `profile ${name}`)
+  }
+  // a playlist linked to the profile in use proposes itself (--profile first, then the default profile)
+  const playlists = readPlaylists()
+  for (const prof of [name, profiles.default && 'default'].filter(Boolean)) {
+    const key = Object.keys(playlists).find((k) =>
+      [].concat(playlists[k]?.profiles || []).includes(prof)
+    )
+    if (key) {
+      layer({ playlist: key }, `profile ${prof} via playlist ${key}`)
+      break
+    }
   }
   let last = null
   if (args.includes('--last')) {
@@ -464,6 +492,7 @@ function merge() {
   if (settings.generatedThumbs && !hasKey('openai'))
     notes.push('the generated thumbnail (variant C) needs an OpenAI API key, and none was found')
   thumbStyles(settings, source, notes)
+  playlistSetting(settings, source, notes, playlists)
   const provider = providerOf(settings.voice)
   if (provider !== 'kokoro' && !hasKey(provider))
     notes.push(
@@ -532,6 +561,69 @@ function thumbStyles(settings, source, notes) {
       "thumbs.avoid lists generated: the long video gets no generated C (a Short's cover C still does; generatedThumbs=false turns that off too)"
     )
 }
+
+// playlist: a key from the playlists, a playlist ID, or none; style.json keeps {key, id, title} (a later run re-reads
+// the key, so a new title in the playlists reaches it). A Short never goes in a playlist.
+function playlistSetting(settings, source, notes, playlists) {
+  const v = settings.playlist
+  if (v == null || v === false || v === '') {
+    delete settings.playlist
+    delete source.playlist
+    return
+  }
+  const keys = Object.keys(playlists)
+  const has = (k) => Object.hasOwn(playlists, k)
+  const known = (id) => keys.find((k) => playlists[k]?.id === id)
+  const fromKey = (key) => {
+    const p = playlists[key]
+    if (!S.PLAYLIST_ID.test(String(p?.id || '')))
+      stop(
+        `playlist "${key}" in ${playlistsFile} has no valid YouTube playlist ID (got ${JSON.stringify(p?.id ?? null)})`
+      )
+    return { key, id: p.id, ...(p.title && { title: p.title }) }
+  }
+  if (typeof v === 'object' && !Array.isArray(v)) {
+    // this video's style.json, written by an earlier run
+    if (v.key && has(v.key)) settings.playlist = fromKey(v.key)
+    else if (S.PLAYLIST_ID.test(String(v.id || '')))
+      settings.playlist = { ...(v.title && { title: v.title }), id: v.id }
+    else stop(`playlist is a key, a playlist ID or none, got ${JSON.stringify(v)}`)
+  } else {
+    const s = String(v).trim()
+    if (['none', 'off'].includes(s.toLowerCase())) settings.playlist = 'none'
+    else if (has(s)) settings.playlist = fromKey(s)
+    else if (S.PLAYLIST_ID.test(s)) settings.playlist = known(s) ? fromKey(known(s)) : s
+    else if (/^(PL|UU|LL|FL|OL|RD|UL|PU)/.test(s))
+      stop(
+        `playlist "${s}" isn't a YouTube playlist ID (PL…, UU…, then 10 or more letters, digits, - or _)`
+      )
+    else
+      stop(
+        `no playlist "${s}" (have: ${keys.join(', ') || 'none'}; or give a playlist ID, or none)`
+      )
+  }
+  const short =
+    settings.format === 'short' ||
+    (W && existsSync(join(W, 'style.json')) && readJson(join(W, 'style.json')).format === 'short')
+  if (short) {
+    if (settings.playlist !== 'none')
+      notes.push(
+        `a Short goes in no playlist: ${playlistLabel(settings.playlist)} (${source.playlist}) left out`
+      )
+    delete settings.playlist
+    source.playlist = 'a Short (never in a playlist)'
+  }
+}
+const playlistLabel = (p) =>
+  !p || p === 'none'
+    ? 'none'
+    : typeof p === 'string'
+      ? p
+      : p.title
+        ? `${p.title} (${p.key || p.id})`
+        : p.key
+          ? `${p.key} (${p.id})`
+          : p.id
 
 // ---------- cost and time (estimates; gen-images --dry-run and the render give the real numbers) ----------
 function estimate(s) {
@@ -617,15 +709,18 @@ const LABELS = {
   imageMode: 'pictures',
   generatedThumbs: 'AI thumbnail (C)',
   thumbs: 'thumbnail styles',
+  playlist: 'playlist',
   autonomy: 'autonomy',
   publish: 'publish',
   shortsSchedule: 'Shorts go out',
   uploadSubtitles: 'upload subtitles'
 }
 function show({ settings, source, notes }) {
+  // the playlist row only when one is set or there are playlists to pick from
   const rows = Object.keys(LABELS).filter(
     (k) =>
-      settings[k] !== undefined &&
+      (settings[k] !== undefined ||
+        (k === 'playlist' && Object.keys(readPlaylists()).length > 0)) &&
       (!['shortsSchedule', 'uploadSubtitles'].includes(k) || settings.publish === 'zernio')
   )
   const pad = Math.max(...rows.map((k) => LABELS[k].length)) + 2
@@ -636,7 +731,10 @@ function show({ settings, source, notes }) {
       v = [v.prefer && 'prefer ' + v.prefer.join(', '), v.avoid && 'avoid ' + v.avoid.join(', ')]
         .filter(Boolean)
         .join(' · ')
-    console.log(`${LABELS[k].padEnd(pad)}${String(v).padEnd(23)} ${source[k] || ''}`)
+    if (k === 'playlist') v = playlistLabel(v)
+    console.log(
+      `${LABELS[k].padEnd(pad)}${String(v).padEnd(23)} ${source[k] || (k === 'playlist' ? 'none linked to the profile' : '')}`
+    )
   }
   const extra = Object.keys(settings).filter(
     (k) => !LABELS[k] && !['theme', 'inspiration'].includes(k)
@@ -696,6 +794,23 @@ if (cmd === 'propose' || cmd === 'write') {
           .map((k) => `${k} ${v[k]}`)
           .join(' · ')}`
       )
+} else if (cmd === 'playlists') {
+  const p = readPlaylists()
+  const profiles = readProfiles()
+  if (JSON_OUT) console.log(JSON.stringify(p, null, 2))
+  else if (!Object.keys(p).length)
+    console.log(
+      `no playlists yet (add them to "playlists" in ${config ? config.file || 'the config' : playlistsFile}: "<key>": {"id": "PL…", "title": "…", "profiles": ["<profile>"]})`
+    )
+  else
+    for (const [k, v] of Object.entries(p)) {
+      const linked = []
+        .concat(v?.profiles || [])
+        .map((n) => (profiles[n] ? n : `${n} (no such profile)`))
+      console.log(
+        `${k}: ${v?.title || '(no title)'} · ${v?.id || '(no id)'}${S.PLAYLIST_ID.test(String(v?.id || '')) ? '' : ' (not a YouTube playlist ID)'} · profiles ${linked.join(', ') || '—'}${v?.note ? ` · ${v.note}` : ''}`
+      )
+    }
 } else if (cmd === 'save') {
   const [name, dir] = positional
   if (!name || !dir) stop('usage: setup.mjs save <name> <$W>')
@@ -718,7 +833,7 @@ if (cmd === 'propose' || cmd === 'write') {
 } else {
   console.error(
     'usage: setup.mjs propose|write [<$W>] [--profile <name>] [--last] [--set key=value …] [--json]\n' +
-      '       setup.mjs last | profiles | save <name> <$W>'
+      '       setup.mjs last | profiles | playlists | save <name> <$W>'
   )
   process.exit(1)
 }

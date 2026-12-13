@@ -636,3 +636,125 @@ describe('zernio.mjs on API v2', () => {
     )
   })
 })
+
+// 0.21.0: the long video goes in the video's own playlist (style.json's `playlist`, setup.mjs) without --playlist
+describe('zernio.mjs: the playlist', () => {
+  const ID = 'PLnews1234567890'
+  const URL = `https://www.youtube.com/playlist?list=${ID}`
+  const API = [
+    [
+      '/profiles',
+      200,
+      {
+        data: [{ id: 'p1', name: 'Main', isDefault: true, timezone: 'Europe/Madrid' }],
+        pagination: { nextCursor: null, hasMore: false }
+      }
+    ],
+    [
+      '/accounts',
+      200,
+      {
+        data: [
+          { id: 'yt1', platform: 'youtube', profileId: 'p1', username: 'me', status: 'connected' }
+        ],
+        pagination: { nextCursor: null, hasMore: false }
+      }
+    ]
+  ]
+  /** A packaged long video, not planned yet, whose style.json puts it in the news playlist. */
+  const video = (t, style = {}) =>
+    tmpProject(
+      {
+        'faceless-youtube.config.json': { credit: false },
+        'video/style.json': {
+          voice: 'af_heart',
+          playlist: { key: 'news', id: ID, title: 'Weekly AI news' },
+          ...style
+        },
+        'video/out/video.mp4': 'not a real video',
+        'video/youtube.json': {
+          title: 'AI news of the week',
+          description: `What happened.\n\nMore episodes: ${URL}`,
+          language: 'en',
+          containsSyntheticMedia: true,
+          playlist: { id: ID, title: 'Weekly AI news', url: URL }
+        }
+      },
+      t
+    )
+  const plan = (dir, extra = []) =>
+    run('zernio.mjs', ['plan', 'video', '--at', '2030-01-10 18:00', '--no-spacing', ...extra], {
+      cwd: dir,
+      stub: true,
+      env: { ZERNIO_API_KEY: 'k', FETCH_STUB: JSON.stringify(API) }
+    })
+
+  test("plan takes the video's playlist without --playlist, and says where from", (t) => {
+    const dir = video(t)
+    const r = plan(dir)
+    assert.equal(r.code, 0, r.stderr)
+    assert.match(
+      r.stdout,
+      /playlist: "Weekly AI news" PLnews1234567890 \(style\.json: playlist news\)/
+    )
+    const pub = readJson(dir, 'video/publish.json')
+    assert.equal(pub.long.playlistId, ID)
+    assert.equal(pub.long.playlistTitle, 'Weekly AI news')
+  })
+
+  test('the post carries it as YouTube playlistId', (t) => {
+    const dir = video(t)
+    assert.equal(plan(dir).code, 0)
+    const r = run('zernio.mjs', ['long', 'video', '--dry-run'], { cwd: dir })
+    assert.equal(r.code, 0, r.stderr)
+    const yt = r.json().platforms[0]
+    assert.equal((yt.platformOptions || yt.platformSpecificData).playlistId, ID)
+  })
+
+  test('--playlist none leaves it out; another --playlist wins; a bad one stops (exit 2)', (t) => {
+    const dir = video(t)
+    const none = plan(dir, ['--playlist', 'none'])
+    assert.equal(none.code, 0, none.stderr)
+    assert.match(none.stdout, /playlist: none \(--playlist none\)/)
+    assert.equal(readJson(dir, 'video/publish.json').long.playlistId, null)
+    const other = plan(dir, ['--playlist', 'PLother1234567'])
+    assert.equal(other.code, 0, other.stderr)
+    assert.equal(readJson(dir, 'video/publish.json').long.playlistId, 'PLother1234567')
+    const bad = plan(dir, ['--playlist', 'news'])
+    assert.equal(bad.code, 2)
+    assert.match(bad.stderr, /PROBLEM: --playlist wants a YouTube playlist ID/)
+  })
+
+  test("style.json's none keeps youtube.json's playlist out", (t) => {
+    const dir = video(t, { playlist: 'none' })
+    const r = plan(dir)
+    assert.equal(r.code, 0, r.stderr)
+    assert.equal(readJson(dir, 'video/publish.json').long.playlistId, null)
+  })
+
+  test('the manual checks: the playlist to check, or to add by hand', (t) => {
+    const todo = (long) => {
+      const files = published()
+      Object.assign(files['video/publish.json'].long, {
+        playlistId: ID,
+        playlistTitle: 'Weekly AI news',
+        ...long
+      })
+      const r = run('zernio.mjs', ['summary', 'video', '--json'], { cwd: tmpProject(files, t) })
+      assert.equal(r.code, 0, r.stderr)
+      return r.json().todo.join('\n')
+    }
+    assert.match(
+      todo({}),
+      /Studio › Content › Playlist: it's in "Weekly AI news" \(https:\/\/www\.youtube\.com\/playlist\?list=PLnews/
+    )
+    assert.match(
+      todo({ errors: ['youtube: playlist not found'] }),
+      /the playlist couldn't be set: add it to "Weekly AI news"/
+    )
+    assert.match(
+      todo({ manual: true, postId: null }),
+      /\*\*Long video\*\* · Studio › Content › Playlist: add it to "Weekly AI news"/
+    )
+  })
+})

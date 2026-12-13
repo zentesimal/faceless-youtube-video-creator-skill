@@ -7,11 +7,13 @@
 //        the key (found or not, never printed), the Zernio profile, the connected YouTube / TikTok / Instagram
 //        accounts and the next queue slot. Read-only.
 //   node zernio.mjs plan <$W> (--at "YYYY-MM-DD HH:mm" | --queue | --now) [--tz <IANA>] [--shorts "+2d,+4d,+6d"]
-//        [--shorts-time HH:mm] [--thumb A|B|C] [--visibility public|private|unlisted] [--playlist <id>]
+//        [--shorts-time HH:mm] [--thumb A|B|C] [--visibility public|private|unlisted] [--playlist <id>|none]
 //        [--no-first-comment] [--subtitles | --no-subtitles] [--account youtube=<id> …]
 //        [--spacing tiktok=8h/2,… | --no-spacing] [--json]
 //        writes $W/publish.json: the long-video post and one post per Short (times, platforms, what is skipped
-//        and why), after checking the files, youtube.json (youtube-meta.mjs) and Zernio's limits. Reads the
+//        and why), after checking the files, youtube.json (youtube-meta.mjs) and Zernio's limits. The long video
+//        goes in the video's own playlist (style.json's `playlist` from setup.mjs, else youtube.json's) unless
+//        --playlist names another or none; a Short never goes in one, and nothing sets a default playlist. Reads the
 //        accounts and the profile's other posts; posts nothing. The spacing rule (spacing.mjs: a minimum gap and a
 //        cap per day on each network) moves a Short that clashes to the next day that clears it, and says so. With style.json "uploadSubtitles": true (or --subtitles), each video's subtitle file
 //        (out/video.srt, a Short's out/short.srt) goes with it as a caption track in youtube.json's language.
@@ -521,6 +523,37 @@ function metaProblems(dir, longPending) {
   }
 }
 
+/**
+ * The long video's playlist, {id, title, from}: --playlist <id> (or none) wins, then style.json's `playlist`
+ * (setup.mjs: {key, id, title}, an ID, or "none"), then youtube.json's {id, title}. id null = no playlist.
+ */
+function playlistFor(style, yt) {
+  const want = flag('--playlist', null)
+  if (want && /^(none|off)$/i.test(want)) return { id: null, from: '--playlist none' }
+  if (want) {
+    if (!S.PLAYLIST_ID.test(want))
+      stop(`--playlist wants a YouTube playlist ID (PL…) or none, got ${want}`)
+    const title = [S.stylePlaylist(style), yt.playlist].find((p) => p?.id === want)?.title
+    return { id: want, title: title || null, from: '--playlist' }
+  }
+  const own = S.stylePlaylist(style)
+  const ytPl = yt.playlist?.id && S.PLAYLIST_ID.test(yt.playlist.id) ? yt.playlist : null
+  if (own && ytPl && ytPl.id !== own.id)
+    warn(
+      `youtube.json's playlist (${ytPl.id}) isn't style.json's (${own.id}): style.json's goes; fix youtube.json (§6)`
+    )
+  if (own)
+    return {
+      id: own.id,
+      title: own.title || null,
+      from: `style.json${own.key ? `: playlist ${own.key}` : ''}`
+    }
+  if (style.playlist === 'none' || style.format === 'short')
+    return { id: null, from: style.format === 'short' ? 'a Short' : 'style.json says none' }
+  if (ytPl) return { id: ytPl.id, title: ytPl.title || null, from: 'youtube.json' }
+  return { id: null, from: 'none set' }
+}
+
 // ---------- publish.json ----------
 const PUB = () => join(W, 'publish.json')
 const loadPub = () => readJson(PUB(), null)
@@ -888,6 +921,11 @@ function summarize(pub) {
     }
   }
   // the long video, in YouTube Studio
+  const plName = L.playlistId
+    ? `${L.playlistTitle ? `"${L.playlistTitle}"` : 'the playlist'} (https://www.youtube.com/playlist?list=${L.playlistId})`
+    : null
+  if (L.manual && plName)
+    todo.push(`**Long video** · Studio › Content › Playlist: add it to ${plName}`)
   if (!L.postId && !L.manual)
     todo.push(
       `**Long video** isn't scheduled yet: show the plan, then \`zernio.mjs long ${$W} --confirm\` (§8b)`
@@ -900,6 +938,10 @@ function summarize(pub) {
     todo.push(
       `**Long video** · Studio › Content: title, description, tags and thumbnail match \`youtube.json\`, and it ${at}`
     )
+    // Zernio sends the playlist with the post; if YouTube refused it, the video is up but in no playlist
+    if (plName && (L.errors || []).some((e) => /playlist/i.test(e)))
+      todo.push(`**Long video** · the playlist couldn't be set: add it to ${plName} in Studio`)
+    else if (plName) todo.push(`**Long video** · Studio › Content › Playlist: it's in ${plName}`)
     if (aiDisclosure(W, yt))
       todo.push('**Long video** · Studio › Details: "Altered or synthetic content" says Yes')
     const lf = languageFields(W, yt)
@@ -1052,6 +1094,7 @@ if (cmd === 'status') {
   const style = readJson(join(W, 'style.json'), {})
   const yt = readJson(join(W, 'youtube.json'), null)
   if (!yt) stop(`no youtube.json in ${W}: package the video first (SKILL.md §6)`)
+  const pl = playlistFor(style, yt)
   const prev = loadPub()
   // the long video already with Zernio (or uploaded by hand: --after <url>): keep it as it is and (re-)plan only
   // the Shorts (\`cancel --long\` to redo a Zernio one)
@@ -1084,6 +1127,8 @@ if (cmd === 'status') {
       tz,
       visibility: 'public',
       title: yt.title,
+      playlistId: pl.id,
+      playlistTitle: pl.title || null,
       accounts: { youtube: accts.youtube._id },
       channel: who(accts.youtube),
       postId: null,
@@ -1320,7 +1365,8 @@ if (cmd === 'status') {
           title: yt.title,
           thumbnail: thumb || null,
           subtitles: longSubs,
-          playlistId: flag('--playlist', null),
+          playlistId: pl.id,
+          playlistTitle: pl.title || null,
           firstComment: !has('--no-first-comment'),
           accounts: { youtube: accts.youtube._id },
           channel: who(accts.youtube),
@@ -1357,11 +1403,15 @@ if (cmd === 'status') {
   console.log(`                "${yt.title}"`)
   if (!L.manual)
     console.log(
-      `                thumbnail ${thumb || '—'} · ${secs ? `${Math.round(secs / 60)} min · ` : ''}${existsSync(video) ? mb(statSync(video).size) : ''}${L.playlistId ? ` · playlist ${L.playlistId}` : ''}`
+      `                thumbnail ${thumb || '—'} · ${secs ? `${Math.round(secs / 60)} min · ` : ''}${existsSync(video) ? mb(statSync(video).size) : ''}`
     )
   if (!L.manual)
     console.log(
       `                first comment: ${L.firstComment && yt.pinnedComment ? `"${yt.pinnedComment}" (posted, not pinned: pin it in Studio)` : 'none'}`
+    )
+  if (!keepLong || after)
+    console.log(
+      `                playlist: ${L.playlistId ? `${L.playlistTitle ? `"${L.playlistTitle}" ` : ''}${L.playlistId}${L.manual ? ' (add it in Studio)' : ''}` : 'none'} (${pl.from})`
     )
   if (!keepLong)
     console.log(

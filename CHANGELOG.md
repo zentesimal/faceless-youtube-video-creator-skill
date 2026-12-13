@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.21.0 (2026-12-13)
+
+Playlists for a series: list them once in the config, link each to the profiles that make its videos, and every video made with that profile lands in its playlist without anyone passing an ID by hand.
+
+- **The config's `"playlists"`:** `"<key>": {"id": "PL…", "title": "…", "profiles": ["<profile>"], "note": "what goes in"}` (`profiles` and `note` optional). `setup.mjs playlists [--json]` lists them with their linked profiles, and flags an ID that isn't a playlist's or a profile that doesn't exist.
+- **The setting** `playlist` in `style.json`: a playlist key, a playlist ID or `none`. A playlist whose `profiles` lists the profile in use (`--profile`, or the `default` one) proposes itself, shown as `profile <name> via playlist <key>`; `--set playlist=<key|id|none>` overrides it ("for the weekly series"). An unknown key or a malformed ID exits 2. A Short never carries one, and `save` and `--last` leave it out (the link lives on the playlist's side). The settings summary shows a `playlist` row when one is set or there are playlists to pick from.
+- **Packaging (§6):** `youtube.json` carries `"playlist": {"id", "title", "url"}`, the description gets a "more episodes" line with the playlist URL before the footer, and the end screen points to the playlist. `youtube-meta.mjs` checks the ID and that the URL is its own, warns when `style.json` has a playlist `youtube.json` lacks (or another one) or the description doesn't link it, and prints a `playlist` line. Publishing by hand (§8) gets "add it to the playlist in Studio".
+- **Zernio:** `zernio.mjs plan` puts the long video in its playlist without `--playlist` (`style.json`'s, else `youtube.json`'s) and prints where it came from; `--playlist none` keeps it out, and a malformed `--playlist` exits 2. The publish summary's manual checks name the playlist, and say to add it in Studio when the long video went up by hand or the playlist couldn't be set. `references/zernio.md`: never set a default playlist in Zernio or Studio.
+- Tests: `tests/setup.test.mjs` › playlists (the profile link, `default`, `--set` with a key, an ID and `none`, the exit-2 cases, Shorts, `save` and `--last`, `playlists`), `tests/youtube-meta.test.mjs` › the playlist, `tests/zernio.test.mjs` › the playlist (`plan` without `--playlist`, the post's `playlistId`, `--playlist none`, the manual checks).
+
 ## 0.20.1 (2026-12-13)
 
 Topics are now scored on their angle, and the growth lessons behind the playbooks ship with the skill.
