@@ -104,6 +104,7 @@ Read before writing:
 - [`references/trends-playbook.md`](references/trends-playbook.md) (for a trend scan, §10): what counts as viral, how to read a viral video, patterns into playbook proposals, videos into ideas.
 - [`references/champions-playbook.md`](references/champions-playbook.md) (for a channel review, §11): what makes a champion, the comparisons, benchmark ranges, where each proposal goes.
 - [`references/title-model-playbook.md`](references/title-model-playbook.md) (with `titles: model`, §3 and §6): the steps, costs, how to read the model and how titles use it.
+- [`references/youtube-learnings.md`](references/youtube-learnings.md) (when a playbook rule is questioned, and for a channel review, §11): the growth lessons behind the playbooks, each with its source.
 
 ## Workflow
 
@@ -454,13 +455,16 @@ Build **8–12 candidates**, each with: working title, pillar, the viewer (ICP o
 
 Score each 1–3 on:
 
-| Criterion      | 3 means                                                                                      |
-| -------------- | -------------------------------------------------------------------------------------------- |
-| **Demand**     | a top cluster by volume / frequency, or a pain most ICP rows share                           |
-| **Fit**        | clearly one pillar; the channel promise in `channel.md` fits it                              |
-| **Depth**      | enough distinct ideas for the length (§1a), each with real proof on screen, without padding  |
-| **Proof**      | the core claim can be shown with a real artifact (a prompt, a sheet, a screenshot, a number) |
-| **Shelf life** | still true in a year (prefer mechanisms over "new model X review")                           |
+| Criterion      | 3 means                                                                                                                                               |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Demand**     | a top cluster by volume / frequency, or a pain most ICP rows share                                                                                    |
+| **Fit**        | clearly one pillar; the channel promise in `channel.md` fits it                                                                                       |
+| **Depth**      | enough distinct ideas for the length (§1a), each with real proof on screen, without padding                                                           |
+| **Proof**      | the core claim can be shown with a real artifact (a prompt, a sheet, a screenshot, a number)                                                          |
+| **Angle**      | a take the viewer hasn't heard (a first-hand test, a number, a result against what most people believe), not the summary the top results already give |
+| **Shelf life** | still true in a year (prefer mechanisms over "new model X review")                                                                                    |
+
+**The idea before the hook.** An idea is the topic, the angle and the substance that backs the angle. A great hook on a weak idea makes an average video; a strong idea with an average hook can still do well. A topic that scores 1 on Angle needs a sharper take before it's offered, however high its demand.
 
 **Fit is also the channel's pattern.** Read the topic sheet's last 10 published rows: when they spread over more subjects than the channel's pillars, or a candidate sits outside them, say so in one line. YouTube learns who a channel is for from who watches several of its videos; uploads that go in ten directions give it nobody to show the next one to.
 
@@ -477,7 +481,7 @@ node ${CLAUDE_SKILL_DIR}/scripts/competition.mjs import <saved search.json> --qu
 
 Without the key, search with a connected YouTube tool (after its `dry_run` estimate, with a `max_credits` cap), save the JSON and `import` it; with neither, say so in one line and skip it. Per phrase it prints the top 5 with each channel's subscribers, views and age, and a verdict: `owned` (4+ results from channels with 100k+ subscribers, or a year old with 100k+ views), `contested` (2–3), `open` (0–1) or `unknown`. `--big <subscribers>` moves the line for a niche where 100k is small. Then:
 
-- Score a fifth criterion, **Winnable** (3 open, 2 contested, 1 owned), and show it next to the others.
+- Score one more criterion, **Winnable** (3 open, 2 contested, 1 owned), and show it next to the others.
 - For an `owned` finalist, propose a narrower question the same viewer asks (a sub-question, a specific case, a tool + task pair, the next step after the broad answer), check it too, and offer it next to the broad one: "Fewer people search it, but the ones who do find you."
 - Put the verdicts and the phrases checked in `brief.md` under `## Competition`.
 

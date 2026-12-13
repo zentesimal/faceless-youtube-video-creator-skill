@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.1 (2026-12-13)
+
+Topics are now scored on their angle, and the growth lessons behind the playbooks ship with the skill.
+
+- **Topic scoring (§2):** a new criterion, **Angle**: a take the viewer hasn't heard (a first-hand test, a number, a result against what most people believe), not the summary the top results already give. A topic that scores 1 needs a sharper take before it's offered. Trend scans and channel reviews score their ideas with it too.
+- **Channel review playbook:** a laggard with real demand gets its idea checked (a generic angle, proof that didn't back the claim) before its packaging and hook.
+- **`references/youtube-learnings.md`:** the lessons on reach, topics, titles, retention, value, Shorts, comments, judging a video and expectations, each with its source (Adam Ivy; three Kallaway videos from 2025-03-26, 2026-09-03 and 2026-10-29) or marked as ours.
+
 ## 0.20.0 (2026-12-12)
 
 Two settings and a round of reach lessons from Adam Ivy's "9 Reasons YouTube Stopped Showing Your Videos" (2026-11-27): who owns a topic before you pick it, a comment ask that gets answers, and the retention and traffic numbers a channel review reads.

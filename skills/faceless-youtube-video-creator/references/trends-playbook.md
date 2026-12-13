@@ -53,7 +53,7 @@ Don't propose what the playbooks already say (read the section first), what cont
 
 ## From videos to ideas
 
-8–12 candidates, Shorts and long, each scored with §2's criteria (demand, fit, depth, proof, shelf life) plus the trend evidence: the outliers it is based on, and whether the topic is accelerating. A good idea takes a proven **topic or question** and answers it with this channel's angle (tested on real work, honest about the limits), not a copy of the video. Map each to a pillar; drop ones that fit none. Check the topic bank first: an idea close to an existing row becomes a note on that row instead (`trends.mjs ideas` skips near-duplicates anyway).
+8–12 candidates, Shorts and long, each scored with §2's criteria (demand, fit, depth, proof, angle, shelf life) plus the trend evidence: the outliers it is based on, and whether the topic is accelerating. A good idea takes a proven **topic or question** and answers it with this channel's angle (tested on real work, honest about the limits), not a copy of the video. Map each to a pillar; drop ones that fit none. Check the topic bank first: an idea close to an existing row becomes a note on that row instead (`trends.mjs ideas` skips near-duplicates anyway).
 
 `ideas.json`, one object per approved idea: `format` (`long` / `short`), `category` (the pillar), `topic`, `title` (a working title in the channel's voice), `target` (the viewer's question), `excerpt` (the promise), `main_keyword`, optional `supporting_keywords` and `real_proof`, `evidence` (video ids or URLs from the scan), optional `notes` (the pattern it borrows). The script adds the id, `status: idea` and the scan's evidence to `notes`.
 

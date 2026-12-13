@@ -66,7 +66,7 @@ Write each finding as a claim, the evidence (videos, with ×) and a confidence l
 
 4. **Against your ICPs and keywords.**
    - **Fit.** For each champion: which ICP or pillar it serves (config `identity.audience` / `pillars`, an ICP CSV). A champion that fits none is **audience drift**: it brings viewers the channel won't serve next. Say so before proposing more of it. Ask the user to check YouTube Studio › Analytics › Audience › "Channels your audience watches": when that list has little to do with the channel's pillars, YouTube hasn't learned who the channel is for yet, and the fix is narrower, more consistent topics before anything else.
-   - **Demand.** With a keyword tool, compare the champions' main keywords (volume, trend) with the laggards'. A laggard with real demand was a packaging or execution problem; a champion with none was carried by the browse feed and won't repeat through search.
+   - **Demand.** With a keyword tool, compare the champions' main keywords (volume, trend) with the laggards'. For a laggard with real demand, check the idea first (a generic angle, or proof that didn't back the claim), then the packaging and the hook: a great hook on a weak idea stays average; a champion with none was carried by the browse feed and won't repeat through search.
    - **Gaps.** Keywords next to a champion's (same question, the next step, a comparison) that no row in the topic sheet covers: idea candidates.
 
 5. **Where the views come from.** No API gives traffic sources: ask the user for YouTube Studio › a video › Reach › Traffic source on the last 5 videos (or Advanced mode › Traffic source, exported), and read **Suggested** against **Browse**.
@@ -99,7 +99,7 @@ Don't propose:
 
 ## Ideas
 
-Write 6–10 candidates, each scored with §2's criteria (demand, fit, depth, proof, shelf life). Base each on a champion's topic or question, or on a keyword gap next to it, answered with the channel's angle. Use the trends playbook's `ideas.json` format, with `evidence` = the champions (ids or URLs) and `notes` = what it borrows. Write them to `$C/ideas.json`. `trends.mjs ideas --dir $C` appends them as `idea` rows, with "channel review <date>" and each champion's × in `notes`, and skips near-duplicates.
+Write 6–10 candidates, each scored with §2's criteria (demand, fit, depth, proof, angle, shelf life). Base each on a champion's topic or question, or on a keyword gap next to it, answered with the channel's angle. Use the trends playbook's `ideas.json` format, with `evidence` = the champions (ids or URLs) and `notes` = what it borrows. Write them to `$C/ideas.json`. `trends.mjs ideas --dir $C` appends them as `idea` rows, with "channel review <date>" and each champion's × in `notes`, and skips near-duplicates.
 
 ## `report.md`
 
