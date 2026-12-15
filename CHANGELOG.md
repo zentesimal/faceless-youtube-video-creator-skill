@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.21.1 (2026-12-15)
+
+Titles start from the viewer and the click-bait level, and the title model can no longer stand in for them.
+
+- **Title brief (§6, script playbook › Titles):** before any candidate, three lines in `youtube.md`: the viewer in their words, the job they click for (the outcome or the pain gone, not the tool) and the click-bait level with its shapes. Every title passes the **viewer test**: that viewer, scrolling, sees their own outcome in it. A list of what the tool does fails it, whatever the model's signal.
+- **`title-model.mjs rank`:** `titles.md` opens with **To offer**, the three candidates that fit the video's click-bait level (`style.json` `clickbait`), best signal first. At level 3 the three include one with a number and one with a curiosity gap when a candidate has them; from level 2 topic labels are left out; at 4–5 each one carries a number or a gap. Every candidate shows its shape (number, gap, label). `rank.json` adds `clickbait`, `offer`, `levelWarnings` (the same checks as `youtube-meta.mjs`) and `viewerWarning`, set when the model was built for another viewer level, viewer or keyword.
+- **`title-model.mjs reuse`:** plan first, then reuse. With no `plan.json` it offers nothing (it used to call every sibling "the same keyword and viewer"), and a fit now needs the same viewer level too. `plan --init` records the video's `level`. `reuse --from` keeps this video's plan and says how the copied model differs.
+- **A new viewer at the outline (§3b):** "aim it at …" updates `style.json` (`level`, `audience`) and the brief's viewer, re-proposes the click-bait level for that viewer, and with `titles: model` the plan follows the new viewer; a model reused for the old viewer is dropped.
+- **Curiosity gaps** (`youtube-meta.mjs`, `rank`, the channel review): "el truco para…" and "the trick to…" count, like "el truco que…" already did.
+- Tests: `tests/title-model.test.mjs` › reuse without a plan and across viewer levels, `pickOffer` at levels 1, 3 and 4, `planDiffers`.
+  `tests/packaging.test.mjs` › the two new gap shapes.
+
 ## 0.21.0 (2026-12-13)
 
 Playlists for a series: list them once in the config, link each to the profiles that make its videos, and every video made with that profile lands in its playlist without anyone passing an ID by hand.

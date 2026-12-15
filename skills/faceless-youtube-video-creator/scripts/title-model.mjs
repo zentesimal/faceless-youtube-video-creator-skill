@@ -34,6 +34,14 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  CLICKBAIT_LEVELS,
+  hasCuriosity,
+  hasNumber,
+  isDefinitional,
+  isHype,
+  titleWarnings
+} from './packaging.mjs'
 import * as S from './style.mjs'
 import {
   SETS,
@@ -397,6 +405,7 @@ async function main(args) {
         topic: style.topic || basename(W).replace(/^\d{4}-\d{2}-\d{2}-/, ''),
         icp: '',
         keyword: '',
+        level: style.level ?? null,
         language: style.language || cfg.identity?.language || 'en',
         regionCode: (style.language || cfg.identity?.language) === 'es' ? 'ES' : 'US',
         queries: [],
@@ -472,9 +481,13 @@ async function main(args) {
       const src = join(resolve(from), 'analysis')
       if (!existsSync(join(src, 'model.json'))) die(`no model.json in ${src}`)
       mkdirSync(A, { recursive: true })
-      // everything but this video's own titles (titles.md, rank.json, the candidates' tags)
+      const own = maybe(P('plan.json'))
+      // everything but this video's own titles (titles.md, rank.json, the candidates' tags) and its own plan
       for (const f of readdirSync(src))
-        if (!['titles.md', 'rank.json', 'jev-candidates.json'].includes(f))
+        if (
+          !['titles.md', 'rank.json', 'jev-candidates.json'].includes(f) &&
+          !(own && f === 'plan.json')
+        )
           cpSync(join(src, f), join(A, f), { recursive: true })
       const m = readJson(P('model.json'))
       m.reusedFrom = resolve(from)
@@ -482,9 +495,15 @@ async function main(args) {
       console.log(
         `copied the analysis of ${basename(resolve(from))} into ${A} (model from ${m.createdAt?.slice(0, 10)})`
       )
+      const differs = planDiffers(own, m.plan, style)
+      if (differs.length)
+        console.log(
+          `warning: that model was built for ${differs.join(' and ')}: its signal is weak for this video; build a model for this viewer (status shows the steps)`
+        )
       process.exit(0)
     }
     const mine = maybe(P('plan.json')) || {}
+    const myLevel = mine.level ?? style.level ?? null
     const ws = cfg.workspace
     const found = []
     for (const d of existsSync(ws) ? readdirSync(ws) : []) {
@@ -496,26 +515,39 @@ async function main(args) {
       const age = (Date.now() - Date.parse(m.createdAt || statSync(mp).mtime)) / DAY
       const sameKeyword = !!mine.keyword && norm(m.plan?.keyword) === norm(mine.keyword)
       const sameIcp = !!mine.icp && norm(m.plan?.icp) === norm(mine.icp)
+      // a model only knows its viewer's level when its plan recorded it
+      const sameLevel =
+        myLevel == null || m.plan?.level == null || Number(m.plan.level) === Number(myLevel)
       found.push({
         dir,
         age: Math.round(age),
         keyword: m.plan?.keyword,
         icp: m.plan?.icp,
+        level: m.plan?.level,
         sameKeyword,
-        sameIcp
+        sameIcp,
+        sameLevel
       })
     }
-    const fit = found.filter(
-      (f) => f.age <= days && (f.sameKeyword || !mine.keyword) && (f.sameIcp || !mine.icp)
-    )
+    // no plan yet means no viewer and no keyword to compare: nothing is "the same niche" by default
+    const noPlan = !mine.keyword || !mine.icp
+    const fit = noPlan
+      ? []
+      : found.filter((f) => f.age <= days && f.sameKeyword && f.sameIcp && f.sameLevel)
     if (!found.length) {
       console.log('no other video has a title model yet: build one (status shows the steps)')
       process.exit(1)
     }
     for (const f of found.sort((a, b) => a.age - b.age))
       console.log(
-        `${fit.includes(f) ? '✓' : '·'} ${basename(f.dir)} · ${f.age} d old · keyword "${f.keyword}" · viewer ${f.icp}`
+        `${fit.includes(f) ? '✓' : '·'} ${basename(f.dir)} · ${f.age} d old · keyword "${f.keyword}" · viewer ${f.icp}${f.level != null ? ` (level ${f.level})` : ''}`
       )
+    if (noPlan) {
+      console.log(
+        "this video has no plan yet: plan --init, fill icp (the brief's viewer, in their words) and keyword, then reuse. A model built for another viewer or keyword ranks the wrong titles"
+      )
+      process.exit(1)
+    }
     console.log(
       fit.length
         ? `reusable (≤ ${days} days, same keyword and viewer): title-model.mjs reuse ${positional[0]} --from ${fit[0].dir}`
@@ -949,6 +981,7 @@ async function main(args) {
     const tm = m.titles[fmt] || m.titles.long || Object.values(m.titles)[0]
     const usedFormat = m.titles[fmt] ? fmt : Object.keys(m.titles).find((k) => m.titles[k] === tm)
     const file = flag('--file', null)
+    const clickbait = Number(style.clickbait ?? 3)
     const titles = (file ? readFileSync(resolve(file), 'utf8').split('\n') : positional.slice(1))
       .map((t) => t.replace(/^\s*(\d+[.)]|[-*])\s+/, '').trim())
       .filter(Boolean)
@@ -970,10 +1003,25 @@ async function main(args) {
           ...Object.fromEntries(labels.map((l) => [l, (sc[l] ?? 0) >= THRESHOLD])),
           ...shapeOf(it.text)
         }
-        return scoreTitle(it.text, tags, tm)
+        return withShape(scoreTitle(it.text, tags, tm), clickbait)
       })
       .sort((a, b) => b.signal - a.signal || a.chars - b.chars)
-    const out = { format: usedFormat, at: new Date().toISOString(), model: mdir, ranked }
+    const offer = pickOffer(ranked, clickbait)
+    const out = {
+      format: usedFormat,
+      at: new Date().toISOString(),
+      model: mdir,
+      clickbait,
+      ranked,
+      offer: offer.map((r) => r.title),
+      levelWarnings: titleWarnings(
+        offer[0]?.title,
+        offer.slice(1).map((r) => r.title),
+        clickbait
+      )
+    }
+    const differs = planDiffers(maybe(P('plan.json')), m.plan, style)
+    if (differs.length) out.viewerWarning = `this model was built for ${differs.join(' and ')}`
     if (usedFormat !== fmt) out.note = `no ${fmt} model: ranked against the ${usedFormat} one`
     writeJson(join(A, 'rank.json'), out)
     writeFileSync(join(A, 'titles.md'), titlesMd(out, tm, m))
@@ -1302,6 +1350,62 @@ function report(m) {
   return L.join('\n')
 }
 
+/** A title's shape for the click-bait level (script playbook › Titles), and the checks the level adds. */
+export function withShape(r, level = 3) {
+  const shape = {
+    number: hasNumber(r.title),
+    curiosity: hasCuriosity(r.title),
+    label: isDefinitional(r.title),
+    hype: isHype(r.title)
+  }
+  const checks = [...r.checks]
+  if (shape.label && level >= 2)
+    checks.push('topic label: lead with what the viewer gets or avoids, in their words')
+  if (shape.hype && level <= 1) checks.push(`hype: louder than click-bait level ${level}`)
+  return { ...r, shape, checks }
+}
+
+/**
+ * The three titles to offer: the best signal among the ones the video's click-bait level allows, and at
+ * level 3 at least one with a number and one with a curiosity gap (when a candidate has them). The model's
+ * signal orders titles that already fit the level; it never stands in for it.
+ */
+export function pickOffer(ranked, level = 3, n = 3) {
+  const fits = ranked.filter((r) => {
+    if (r.shape?.label && level >= 2) return false
+    if (r.shape?.hype && level <= 1) return false
+    if (level >= 4) return r.shape?.number || r.shape?.curiosity
+    return true
+  })
+  const pick = []
+  const add = (r) => r && !pick.includes(r) && pick.length < n && pick.push(r)
+  add(fits[0])
+  if (level === 3) {
+    if (!pick.some((r) => r.shape?.number)) add(fits.find((r) => r.shape?.number))
+    if (!pick.some((r) => r.shape?.curiosity)) add(fits.find((r) => r.shape?.curiosity))
+  }
+  for (const r of fits) add(r)
+  return pick
+}
+
+/** How a model's plan differs from this video's viewer: the level, the viewer, the keyword. */
+export function planDiffers(mine, theirs, style = {}) {
+  const out = []
+  const norm = (v) =>
+    String(v || '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim()
+  const myLevel = mine?.level ?? style.level
+  if (myLevel != null && theirs?.level != null && Number(theirs.level) !== Number(myLevel))
+    out.push(`viewer level ${theirs.level}, not ${myLevel}`)
+  if (mine?.icp && theirs?.icp && norm(mine.icp) !== norm(theirs.icp))
+    out.push(`another viewer ("${theirs.icp}")`)
+  if (mine?.keyword && theirs?.keyword && norm(mine.keyword) !== norm(theirs.keyword))
+    out.push(`another keyword ("${theirs.keyword}")`)
+  return out
+}
+
 function titlesMd(out, tm, m) {
   const L = []
   L.push(`# Title candidates, ranked against the ${out.format} model`, '')
@@ -1310,11 +1414,31 @@ function titlesMd(out, tm, m) {
     `Model: "${m.plan.topic}" (${m.createdAt.slice(0, 10)}), ${tm.n} titles from ${tm.channels} channels. Signal = the product of the within-channel lifts of the features a title carries: a direction, not a forecast.`,
     ''
   )
-  L.push('| # | Title | Chars | Signal | + | − | Checks |')
-  L.push('| ---: | --- | ---: | ---: | --- | --- | --- |')
+  if (out.viewerWarning)
+    L.push(
+      `**Warning:** ${out.viewerWarning}. Its signal says little about this video's viewer: build a model for this viewer, or lean on the level's rules and the viewer test.`,
+      ''
+    )
+  const level = out.clickbait ?? 3
+  L.push(
+    `## To offer (click-bait level ${level}, ${CLICKBAIT_LEVELS[level] || '?'})`,
+    '',
+    "The signal orders titles that already fit the level and pass the viewer test (script playbook › Titles); it never replaces them. Offer these, best first, after checking each against the brief's viewer and promise:",
+    ''
+  )
+  if (out.offer?.length) out.offer.forEach((t, i) => L.push(`${i + 1}. ${t}`))
+  else L.push('_None fits the level: write candidates in its shapes (script playbook › Titles)._')
+  for (const w of out.levelWarnings || []) L.push('', `- ${w}`)
+  L.push('', '## All candidates', '')
+  const shapeOfRow = (r) =>
+    [r.shape?.number && 'number', r.shape?.curiosity && 'gap', r.shape?.label && 'label']
+      .filter(Boolean)
+      .join(', ') || '–'
+  L.push('| # | Title | Chars | Signal | Shape | + | − | Checks |')
+  L.push('| ---: | --- | ---: | ---: | --- | --- | --- | --- |')
   out.ranked.forEach((r, i) =>
     L.push(
-      `| ${i + 1} | ${r.title.replace(/\|/g, '/')} | ${r.chars} | ${r.signal}× | ${[...r.plus, ...r.combos.map((c) => `**${c}**`)].join(', ') || '–'} | ${r.minus.join(', ') || '–'} | ${r.checks.join('; ') || '–'} |`
+      `| ${i + 1} | ${r.title.replace(/\|/g, '/')} | ${r.chars} | ${r.signal}× | ${shapeOfRow(r)} | ${[...r.plus, ...r.combos.map((c) => `**${c}**`)].join(', ') || '–'} | ${r.minus.join(', ') || '–'} | ${r.checks.join('; ') || '–'} |`
     )
   )
   const wins = tm.features.filter((f) => f.verdict === 'wins' && f.kind === 'jev')

@@ -32,6 +32,8 @@ describe('packaging.mjs: titles', () => {
     assert.ok(P.hasCuriosity('El consejo que te hará ahorrar dinero con tus prompts'))
     assert.ok(P.hasCuriosity('The one setting that makes ChatGPT stop guessing'))
     assert.ok(P.hasCuriosity('Lo que nadie te cuenta del contexto'))
+    assert.ok(P.hasCuriosity('El truco para tener la web de tu idea SIN programar'))
+    assert.ok(P.hasCuriosity('The trick to getting your site on Google'))
     assert.ok(!P.hasCuriosity('Prompt caching: what it is'))
   })
 

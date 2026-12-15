@@ -22,7 +22,7 @@ export const hasNumber = (title) => NUMBER.test(String(title))
 
 // a payoff named and the how held back: "The one setting…", "The tip that…", "Why your…", "El consejo que…"
 const CURIOSITY =
-  /\b(the (one|only|real|hidden|secret|simple|exact)|this (one|trick|setting|mistake|tip|habit|prompt)|nobody|no one|why|what happens|stop|never|the mistake|the trick)\b|\bthe (tip|trick|secret|setting|mistake|habit|reason|prompt)s? that\b|\b(el|la|los|las) (consejo|truco|error|secreto|ajuste|motivo|raz[óo]n|clave|trampa|prompt|h[áa]bito)s? que\b|\b(lo que|nadie|por qu[ée]|deja de|nunca|esto)\b/i
+  /\b(the (one|only|real|hidden|secret|simple|exact)|this (one|trick|setting|mistake|tip|habit|prompt)|nobody|no one|why|what happens|stop|never|the mistake|the trick)\b|\bthe (tip|trick|secret|setting|mistake|habit|reason|prompt)s? (that|to)\b|\b(el|la|los|las) (consejo|truco|error|secreto|ajuste|motivo|raz[óo]n|clave|trampa|prompt|h[áa]bito)s? (que|para)\b|\b(lo que|nadie|por qu[ée]|deja de|nunca|esto)\b/i
 export const hasCuriosity = (title) => CURIOSITY.test(String(title))
 
 // selling harder than an informational title should: an exclamation, hype, a withheld subject

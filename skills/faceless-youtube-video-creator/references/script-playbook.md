@@ -320,6 +320,14 @@ How hard a title sells is a setting: the **click-bait level** (`"clickbait"` in 
 | 4     | Bold              | every option has a gap or stakes, the chosen one included; capitals on one stake word            | Stop paying TWICE for the same prompt                    |
 | 5     | Clickbait         | the subject may be withheld, emotional words, one `!` allowed; every option a gap                | The tip that will make you save money with your prompts! |
 
+**Write the title brief first** (three lines in `youtube.md`, before any candidate), from the brief's viewer and the approved outline, not from the tool or the topic:
+
+- **Viewer:** who this video is for, in their words and at their level (the brief's viewer, after any change at the outline): "a solo founder who wants a site for their product and doesn't code", not "developers" or the product's own audience.
+- **Job:** what they want when they click: the outcome they're after or the pain they want gone ("a website for my idea, live, without getting stuck on the technical part"). The tool is how the video gets there, not the payoff.
+- **Level:** the click-bait level and the shapes it asks for (below), plus the search phrase the title should carry.
+
+Every candidate then passes the **viewer test**: read it as that viewer, scrolling. They see their own outcome or pain in it, in words they'd use; a list of what the tool does ("creates and PUBLISHES your web"), the tool's internal names or a feature label fails, even with a good model signal. A named tool earns its place as the search hook or the proof, after the outcome or beside it.
+
 At **level 3** (the default), write the three options this way; levels 2 and 4–5 keep the same spirit, softer or harder:
 
 - **Lead with what the viewer gets or avoids** (money, time, a mistake, a better result), in their words, not the topic's name. The topic's term can come second ("…with prompt caching") or stay in the description.
@@ -350,7 +358,7 @@ Formulas that carry the most-viewed faceless videos right now (a December 2026 s
 | Introduction to AI agents  | 5 tasks an AI agent already does better than you      |
 | Temperature in LLMs        | The one setting that makes ChatGPT stop guessing      |
 
-**With the title model** (`"titles": "model"`, [title-model playbook](title-model-playbook.md)), the niche's own numbers come before these formulas. Write 8–10 candidates at the same level. Use the features that win in this niche for this viewer, when the video makes them true, and the winning pairs. Avoid the losing features, even ones these rules suggest: in the December 2026 scan of AI-video titles, a number barely mattered and a title with no word in capitals went with 0.56× its channel. Rank the candidates with `title-model.mjs rank`. A feature the model doesn't measure keeps these rules.
+**With the title model** (`"titles": "model"`, [title-model playbook](title-model-playbook.md)), the niche's numbers tune the wording; they don't replace the title brief, the viewer test or the level. Write 8–10 candidates that pass the viewer test, in the level's shapes (at 3: some with a number the video proves, some with a curiosity gap). Then use the features that win in this niche for this viewer, when the video makes them true, and the winning pairs, and avoid the losing features: in the December 2026 scan of AI-video titles, a number barely mattered and a title with no word in capitals went with 0.56× its channel. Rank them with `title-model.mjs rank`: its **To offer** list picks the three that fit the level (best signal first, plus a number and a gap at level 3) and warns when the model was built for another viewer, level or keyword. A model built for another viewer says little about this one: lean on these rules. A feature the model doesn't measure keeps these rules.
 
 `youtube-meta.mjs` checks the titles against the video's level (warnings only): at 0–1 a title with hype or a `!`; from 2 a title that only names the topic; at 3 none of the title and its `titleOptions` with a number or a curiosity gap; at 4–5 a chosen title with neither. Spanish videos follow the same levels, in Spanish. The same rules apply to a Short's title (shorts playbook › Packaging) and to the thumbnail's words (thumbnail playbook › How to use it).
 

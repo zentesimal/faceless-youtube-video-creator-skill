@@ -18,10 +18,13 @@ import {
   analyzeTitles,
   featureStats,
   openingWords,
+  pickOffer,
+  planDiffers,
   scoreTitle,
   signTest,
   topOutliers,
-  verdict
+  verdict,
+  withShape
 } from '../scripts/title-model.mjs'
 import { readJson, run, tmpProject, write } from './helpers.mjs'
 
@@ -416,6 +419,76 @@ describe('title-model.mjs CLI', () => {
     r = TM(['status', W], dir)
     assert.equal(r.code, 0)
     assert.match(r.stdout, /✓ titles ranked/)
+  })
+
+  test('reuse: no plan yet means nothing is reusable; another viewer level does not match', (t) => {
+    const fresh = () => ({ version: 1, createdAt: new Date().toISOString(), titles: {} })
+    const dir = tmpProject(
+      {
+        [CONFIG]: {},
+        ['videos/2026-12-01-jev/analysis/model.json']: {
+          ...fresh(),
+          plan: { keyword: 'jev ia', icp: 'founder, level 3', level: 3 }
+        },
+        ['videos/2026-12-02-same/analysis/model.json']: {
+          ...fresh(),
+          plan: { keyword: 'free ai video', icp: 'Founder, level 2', level: 3 }
+        }
+      },
+      t
+    )
+    // no plan.json: the siblings are listed, none is offered
+    let r = TM(['reuse', W], dir)
+    assert.equal(r.code, 1, r.stdout + r.stderr)
+    assert.doesNotMatch(r.stdout, /^✓/m)
+    assert.match(r.stdout, /no plan yet/)
+    // same keyword and viewer, but the model was built for level 3 and this video is level 2
+    write(dir, `${W}/analysis/plan.json`, plan({ level: 2 }))
+    r = TM(['reuse', W], dir)
+    assert.equal(r.code, 1, r.stdout + r.stderr)
+    assert.match(r.stdout, /none fits/)
+    // --from still copies on request, keeps this video's plan and says why the signal is weak
+    r = TM(['reuse', W, '--from', 'videos/2026-12-01-jev'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    assert.equal(readJson(dir, `${W}/analysis/plan.json`).keyword, 'free ai video')
+    assert.match(r.stdout, /viewer level 3, not 2/)
+    assert.match(r.stdout, /another keyword/)
+  })
+
+  test('pickOffer: the level decides which titles are offered, the signal orders them', () => {
+    const r = (title, signal) => withShape({ title, signal, chars: title.length, checks: [] }, 3)
+    const ranked = [
+      r('This skill BUILDS and PUBLISHES your website', 2.4),
+      r('Website builder explained', 2.2),
+      r('Your website live in 17 minutes', 1.1),
+      r('The one setting that makes your site show on Google', 1.0),
+      r('A website from your README', 0.9)
+    ]
+    const three = pickOffer(ranked, 3).map((x) => x.title)
+    assert.equal(three[0], 'This skill BUILDS and PUBLISHES your website', 'best signal first')
+    assert.ok(three.includes('Your website live in 17 minutes'), 'one with a number')
+    assert.ok(
+      three.some((t) => /one setting/.test(t)),
+      'one with a curiosity gap'
+    )
+    assert.ok(!three.includes('Website builder explained'), 'no topic label from level 2')
+    const four = pickOffer(ranked, 4).map((x) => x.title)
+    assert.ok(
+      four.every((t) => /17|one setting/.test(t)),
+      'level 4: each one carries a number or a gap'
+    )
+    assert.ok(pickOffer(ranked, 1).some((x) => x.title === 'Website builder explained'))
+    assert.ok(r('Website builder explained', 1).checks.some((c) => /topic label/.test(c)))
+  })
+
+  test('planDiffers: level, viewer and keyword', () => {
+    const mine = { icp: 'solo founder, no code', keyword: 'web con claude code', level: 2 }
+    const theirs = { icp: 'technical founder', keyword: 'jev ia', level: 3 }
+    const d = planDiffers(mine, theirs)
+    assert.equal(d.length, 3)
+    assert.match(d[0], /viewer level 3, not 2/)
+    assert.deepEqual(planDiffers(mine, { ...mine }), [])
+    assert.deepEqual(planDiffers(null, theirs, { level: 3 }), [])
   })
 
   test('reuse: finds a sibling with the same keyword and viewer, and copies its analysis', (t) => {

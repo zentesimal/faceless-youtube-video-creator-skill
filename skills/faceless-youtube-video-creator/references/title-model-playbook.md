@@ -24,8 +24,8 @@ The key is `TYPESAFE_API_KEY` (environment or the project's `.env`). **Without i
 
 ## The steps (SKILL.md §3)
 
-1. **Reuse first.** Run `title-model.mjs reuse $W`. If another video has a model under 30 days old with the same keyword and viewer, offer it and copy it with `reuse $W --from <that $W>`. It costs nothing.
-2. **Plan.** Run `title-model.mjs plan $W --init`, then fill `$A/plan.json`:
+1. **Plan first, then reuse.** Run `title-model.mjs plan $W --init` and fill `$A/plan.json` (below), then `title-model.mjs reuse $W`. It only offers a model under 30 days old with the same keyword, the same viewer and the same viewer level; with no plan it offers nothing, because a model built for another viewer ranks the wrong titles. Copy a fit with `reuse $W --from <that $W>` (free; this video's plan stays). `--from` on a model that doesn't fit copies it anyway and says how it differs: use it only as a weak hint.
+2. **Plan** (`plan.json`, written by `plan --init` with the video's `level`):
    - `icp`: the brief's viewer, with their level.
    - `keyword`: the main search phrase.
    - `queries`: 8–16 phrases this viewer would search. Include the topic, its neighbours, the tools they'd name, and "free" or "for beginners" variants when the viewer would type them.
@@ -65,10 +65,10 @@ The key is `TYPESAFE_API_KEY` (environment or the project's `.env`). **Without i
 
 - **The brief (§3)** gets a `## Title model` section: the 3–5 findings that matter for this video (winning features the video can honestly use, losing ones to avoid), your gaps, and the hook findings. The outline's hook takes them into account: a losing opening (a greeting, "today I'll show you", "stay until the end", a finished example first) needs a reason.
 - **The titles (§6):**
-  - Read the top outliers in `report.md` first, then write 8–10 candidates that keep the promise, at the click-bait level.
-  - Use the winning features the video makes true, try the winning pairs, and avoid the losing ones.
-  - Rank them: `title-model.mjs rank $W --file $A/candidates.txt` writes `titles.md` and `rank.json`.
-  - The top 3 that pass the checks go to `youtube.json` as `title` and `titleOptions`; `youtube.md` links `analysis/titles.md`.
+  - Write the title brief first (viewer in their words, the job they click for, the level: script playbook › Titles). Then read the top outliers in `report.md` and write 8–10 candidates that keep the promise, pass the viewer test and come in the level's shapes.
+  - Use the winning features the video makes true, try the winning pairs, and avoid the losing ones. Never trade the viewer's outcome for a feature: a title that lists what the tool does fails the viewer test whatever its signal.
+  - Rank them: `title-model.mjs rank $W --file $A/candidates.txt` writes `titles.md` (a **To offer** list at the video's click-bait level, then every candidate with its shape) and `rank.json` (`offer`, `levelWarnings`, `viewerWarning`).
+  - The **To offer** three (after your own viewer test) go to `youtube.json` as `title` and `titleOptions`; `youtube.md` links `analysis/titles.md`. A `viewerWarning` (a model built for another viewer, level or keyword) means its signal is weak here: say so when you offer the titles.
   - The **signal** is the product of the within-channel lifts a title carries. It shows a direction, not a forecast, and the user decides.
 - **Honesty, always:** a feature is used only when the video makes it true. "Free" means free to follow, with no card and no trial. "New" means new this month. A number must be one the video proves, and money claims need real figures. `rank` prints these checks next to each title, and they beat the signal.
 - **Shorts (§9):** `rank $W/shorts/<n>-<slug> …` uses the long video's model, its `short` part when the plan measured Shorts, otherwise the long one with a note. The shorts playbook's title rules come first. Shorts from your own channel are better evidence for Shorts than long videos from the niche.
