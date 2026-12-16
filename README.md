@@ -1,5 +1,7 @@
 # Faceless YouTube Video Creator
 
+[![skills.sh](https://skills.sh/b/zentesimal/faceless-youtube-video-creator-skill)](https://skills.sh/zentesimal/faceless-youtube-video-creator-skill)
+
 **A Claude Code skill that makes the whole faceless YouTube video, on your machine:** topic, script, AI voiceover, animated slides with illustrated scenes, subtitles, chapters, title, description and two A/B thumbnails. You type "make a YouTube video about how tokens work" and get an MP4 you can upload.
 
 Built and used by [Zentesimal](https://zentesimal.com/?utm_source=github&utm_medium=oss&utm_campaign=faceless-youtube-video-creator-skill) for our own channel. Free and MIT-licensed.
@@ -13,6 +15,12 @@ Built and used by [Zentesimal](https://zentesimal.com/?utm_source=github&utm_med
    ```
    /plugin marketplace add zentesimal/faceless-youtube-video-creator-skill
    /plugin install faceless-youtube-video-creator@zentesimal-skills
+   ```
+
+   Or with the [skills CLI](https://skills.sh/docs):
+
+   ```bash
+   npx skills add zentesimal/faceless-youtube-video-creator-skill
    ```
 
    Or copy `skills/faceless-youtube-video-creator/` into your project's `.claude/skills/` (or `~/.claude/skills/` for every project).
