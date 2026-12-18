@@ -2,6 +2,8 @@
 
 [![skills.sh](https://skills.sh/b/zentesimal/faceless-youtube-video-creator-skill)](https://skills.sh/zentesimal/faceless-youtube-video-creator-skill)
 
+**[Website](https://www.openvideocreator.com/?utm_source=github&utm_medium=oss&utm_campaign=faceless-youtube-video-creator-skill)** · [Quickstart](#quickstart) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+
 **A Claude Code skill that makes the whole faceless YouTube video, on your machine:** topic, script, AI voiceover, animated slides with illustrated scenes, subtitles, chapters, title, description and two A/B thumbnails. You type "make a YouTube video about how tokens work" and get an MP4 you can upload.
 
 Built and used by [Zentesimal](https://zentesimal.com/?utm_source=github&utm_medium=oss&utm_campaign=faceless-youtube-video-creator-skill) for our own channel. Free and MIT-licensed.
