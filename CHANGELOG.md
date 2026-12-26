@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.22.0 (2026-12-26)
+
+The renderer stops on a slide cue it can't read instead of leaving the slide out, and another program can follow the scripts with `--jsonl`.
+
+- **One reader for `script.md`** (`scripts/script-reader.mjs`): the checker, the renderer, `hook.mjs`, `gen-images.mjs` and `title-model.mjs` now read a script the same way. Three things change, all in scripts with a mistake in them:
+  - `render-video.mjs` stops on a `> SLIDE` cue it can't read, with its line number. It used to leave the slide out of the video without saying so when the cue had no closing brace or had text after it.
+  - `> SLIDE{"layout": …}`, without the space, is a slide everywhere. The checker accepted it and the renderer left it out.
+  - `gen-images.mjs` no longer makes pictures for a cue above the first `## [SECTION]`, which no video shows.
+- **`--jsonl`** on `render-video.mjs`, `script-stats.mjs`, `render-thumbnails.mjs`, `youtube-meta.mjs` and `gen-images.mjs`: stages, progress, problems (with their slide and script line) and output files as one JSON object per line, for a program that runs them. The format is in `references/json-lines.md`. Without the option they print what they did before.
+- Tests: `tests/script-reader.test.mjs`, `tests/jsonl.test.mjs`.
+
 ## 0.21.1 (2026-12-15)
 
 Titles start from the viewer and the click-bait level, and the title model can no longer stand in for them.

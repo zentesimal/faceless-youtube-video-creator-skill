@@ -69,8 +69,10 @@ import {
   readHookCheck,
   sameSentence
 } from './hook.mjs'
+import { stage, wrote } from './jsonl.mjs'
 import { readOutline } from './outline.mjs'
 import { cueProblems, findWord, reactOf, resolvePins, wordTimes } from './overlays.mjs'
+import { readScript } from './script-reader.mjs'
 import {
   STORY_MAX,
   cuePrompts,
@@ -79,7 +81,7 @@ import {
   unknownCharacters
 } from './storyteller.mjs'
 import { loadConfig, scriptMoves } from './style.mjs'
-import { TONE_NAMES, delivery, parseTone } from './tones.mjs'
+import { TONE_NAMES, delivery } from './tones.mjs'
 import { voiceWpm } from './voices.mjs'
 
 const GENERIC_ASK =
@@ -125,6 +127,19 @@ function commentAskWarnings({ asks, pending, on, short }) {
   }
   return out
 }
+// each `> COMMENT` and the spoken line it marks; `over`: its slide shows a card (null without a slide)
+function commentAsks(lines, slides) {
+  const asks = []
+  let pendingAsk = null
+  for (const l of lines) {
+    if (l.kind === 'comment') pendingAsk = l.line
+    if (l.kind !== 'say' || !pendingAsk) continue
+    const over = l.slide === null ? null : [].concat(slides[l.slide].spec?.over ?? []).length > 0
+    asks.push({ ln: pendingAsk, section: l.section, text: l.text, over })
+    pendingAsk = null
+  }
+  return { asks, pendingAsk }
+}
 const commentOn = (sj) => sj.commentAsk === 'on' || sj.commentAsk === true
 
 const args = process.argv.slice(2)
@@ -144,6 +159,7 @@ try {
   const sj = join(dirname(file), 'style.json')
   if (existsSync(sj)) styleJson = JSON.parse(readFileSync(sj, 'utf8'))
 } catch {}
+stage('script')
 // ---------- a Short ($W/style.json "format": "short", or --short): its own, smaller checks ----------
 // [HOOK] [PAYOFF] [LOOP] in that order, a SLIDE before each section's first line, no chapter/subscribe/end slides
 // or channel reminders, 30–45 s spoken (20–50 warns, over 180 s fails: YouTube's cap), a hook whose first line
@@ -152,60 +168,31 @@ if (args.includes('--short') || styleJson.format === 'short') {
   const wpm = flag('--wpm', voiceWpm(styleJson.voice, styleJson.speed))
   const problems = []
   const warnings = []
-  const secs = []
-  const cues = []
-  const asks = []
-  let pendingAsk = null
-  let cur = null
-  let slideSeen = false
-  readFileSync(file, 'utf8')
-    .split('\n')
-    .forEach((raw, ln) => {
-      const line = raw.trim()
-      const h = line.match(/^##\s*\[([A-Z ]+?)(?:\s+\d+)?\]/)
-      if (h) {
-        cur = { tag: h[1].trim(), lines: [] }
-        secs.push(cur)
-        slideSeen = false
-        return
-      }
-      if (!cur || !line || line.startsWith('#') || line.startsWith('<!--')) return
-      if (line.startsWith('>')) {
-        const m = line.match(/^>\s*SLIDE\s+(\{.*\})\s*$/)
-        if (m) {
-          try {
-            const c = JSON.parse(m[1])
-            if (['chapter', 'subscribe', 'end'].includes(c.layout))
-              problems.push(`line ${ln + 1}: no "${c.layout}" slide in a Short`)
-            if (['table', 'doc', 'fields', 'flow'].includes(c.layout))
-              warnings.push(`line ${ln + 1}: a "${c.layout}" slide is hard to read on a phone`)
-            cues.push({ spec: c, line: ln + 1, say: [] })
-          } catch (e) {
-            problems.push(`line ${ln + 1}: SLIDE cue is not valid JSON (${e.message})`)
-          }
-          slideSeen = true
-        } else if (/^>\s*(CHANNEL|SUBSCRIBE)\b/i.test(line))
-          problems.push(`line ${ln + 1}: no channel reminder or subscribe ask in a Short`)
-        else if (/^>\s*COMMENT\s*$/i.test(line)) pendingAsk = ln + 1
-        else if (/^>\s*SLIDE\b/i.test(line))
-          problems.push(`line ${ln + 1}: SLIDE cue must be {…} JSON on one line`)
-        return
-      }
-      if (!slideSeen)
-        problems.push(`line ${ln + 1}: spoken text in [${cur.tag}] before any SLIDE cue`)
-      else cues.at(-1)?.say.push(line)
-      if (pendingAsk) {
-        const over = cues.at(-1)?.spec.over
-        asks.push({
-          ln: pendingAsk,
-          tag: cur.tag,
-          text: line,
-          over: !!over && [].concat(over).length > 0
-        })
-        pendingAsk = null
-      }
-      cur.lines.push(line)
-    })
+  const { sections, slides, lines } = readScript(readFileSync(file, 'utf8'))
+  const { asks, pendingAsk } = commentAsks(lines, slides)
+  for (const l of lines) {
+    const at = `line ${l.line}: `
+    if (l.kind === 'slide') {
+      const { spec, error } = slides[l.slide]
+      if (!spec) problems.push(`${at}SLIDE cue is not valid JSON on one line (${error})`)
+      else if (['chapter', 'subscribe', 'end'].includes(spec.layout))
+        problems.push(`${at}no "${spec.layout}" slide in a Short`)
+      else if (['table', 'doc', 'fields', 'flow'].includes(spec.layout))
+        warnings.push(`${at}a "${spec.layout}" slide is hard to read on a phone`)
+    } else if (l.kind === 'cue' && /^(CHANNEL|SUBSCRIBE)\b/i.test(l.text))
+      problems.push(`${at}no channel reminder or subscribe ask in a Short`)
+    else if (l.kind === 'cue' && /^SLIDE\b/i.test(l.text))
+      problems.push(`${at}SLIDE cue must be {…} JSON on one line`)
+    else if (l.kind === 'say' && l.slide === null)
+      problems.push(`${at}spoken text in [${sections[l.section].tag}] before any SLIDE cue`)
+  }
+  const secs = sections.map((x, i) => ({
+    tag: x.tag,
+    lines: lines.filter((l) => l.kind === 'say' && l.section === i).map((l) => l.text)
+  }))
+  const cues = slides
+    .filter((x) => x.spec)
+    .map((x) => ({ spec: x.spec, line: x.line, say: x.say.map((l) => l.text) }))
   // overlays, pins, the sidekick's reactions, grid and versus: the renderer's own checks, as in a long video
   for (const c of cues) {
     for (const m of cueProblems(c.spec)) problems.push(`line ${c.line}: ${m}`)
@@ -247,7 +234,12 @@ if (args.includes('--short') || styleJson.format === 'short') {
   }))
     warnings.push(`hook check (${s.check}): ${s.msg}`)
   warnings.push(
-    ...commentAskWarnings({ asks, pending: pendingAsk, on: commentOn(styleJson), short: true })
+    ...commentAskWarnings({
+      asks: asks.map((a) => ({ ...a, tag: sections[a.section].tag, over: !!a.over })),
+      pending: pendingAsk,
+      on: commentOn(styleJson),
+      short: true
+    })
   )
   if (total > 180) problems.push(`≈ ${Math.round(total)} s spoken: YouTube Shorts end at 3 min`)
   else if (total < 20 || total > 50)
@@ -262,10 +254,12 @@ if (args.includes('--short') || styleJson.format === 'short') {
   console.log(
     `total     ${String(rows.reduce((a, r) => a + r.words, 0)).padStart(5)}   ${total.toFixed(1).padStart(7)}  (at ${wpm} wpm)`
   )
+  const teleprompter = join(dirname(file), 'teleprompter.txt')
   writeFileSync(
-    join(dirname(file), 'teleprompter.txt'),
+    teleprompter,
     secs.map((x) => `[${x.tag}]\n` + x.lines.join('\n')).join('\n\n') + '\n'
   )
+  wrote('teleprompter', teleprompter)
   warnings.forEach((w) => console.warn('warning: ' + w))
   if (problems.length) {
     problems.forEach((p) => console.error('PROBLEM: ' + p))
@@ -301,85 +295,44 @@ const IDEAS_MAX = MAX <= 10 ? 3 : MAX <= 14 ? 4 : 5
 
 const EXPRESSIVE = Math.max(0, Number(styleJson.expressive ?? 1))
 const STORY = isStoryteller(styleJson)
-const sections = []
 const problems = []
 const warnings = []
-let cur = null
-let pendingTone = null
-const asks = []
-let pendingAsk = null
-// slides, as the renderer builds them: a cue and the spoken lines under it (until the next cue or section)
-const slides = []
-let slide = null
-readFileSync(file, 'utf8')
-  .split('\n')
-  .forEach((raw, ln) => {
-    const line = raw.trim()
-    const h = line.match(/^##\s*\[([A-Z ]+?)(?:\s+(\d+))?\]\s*(.*)$/)
-    if (h) {
-      if (pendingTone)
-        problems.push(`line ${pendingTone.ln}: TONE must come right before a spoken line`)
-      pendingTone = null
-      cur = {
-        tag: h[1].trim(),
-        n: h[2] ? Number(h[2]) : null,
-        title: h[3].trim(),
-        spoken: [],
-        tones: [],
-        cues: []
-      }
-      sections.push(cur)
-      slide = null
-      return
-    }
-    if (!cur || !line || line.startsWith('#') || line.startsWith('<!--')) return
-    if (line.startsWith('>')) {
-      const tn = parseTone(line)
-      if (tn === '')
-        problems.push(`line ${ln + 1}: unknown TONE; use one of ${TONE_NAMES.join(', ')}`)
-      else if (tn) {
-        if (pendingTone)
-          problems.push(`line ${pendingTone.ln}: TONE must come right before a spoken line`)
-        pendingTone = { name: tn, ln: ln + 1 }
-      }
-      const sm = line.match(/^>\s*SLIDE\b\s*(.*)$/)
-      if (sm) {
-        let spec = null
-        try {
-          spec = JSON.parse(sm[1])
-        } catch (e) {
-          problems.push(
-            `line ${ln + 1}: SLIDE cue is not valid JSON on one line (${e.message.split('\n')[0]}); a line break inside it splits the cue: write \\n inside the text instead`
-          )
-        }
-        slide = { spec: spec || {}, line: ln + 1, sec: cur, say: [] }
-        slides.push(slide)
-      }
-      if (/^>\s*COMMENT\s*$/i.test(line)) pendingAsk = ln + 1
-      cur.cues.push(line.replace(/^>\s*/, ''))
-    } else {
-      // a JSON key in a spoken line is almost always the tail of a SLIDE cue broken by a line break
-      if (/"[A-Za-z]+"\s*:\s*["[{\d]/.test(line))
-        problems.push(
-          `line ${ln + 1}: this spoken line looks like the rest of a SLIDE cue (a line break inside the cue?): the voice would read it`
-        )
-      if (slide) slide.say.push({ text: line, tone: pendingTone?.name || null })
-      else cur.orphan ??= ln + 1
-      if (pendingAsk) {
-        asks.push({
-          ln: pendingAsk,
-          sec: cur,
-          text: line,
-          over: slide ? [].concat(slide.spec.over ?? []).length > 0 : null
-        })
-        pendingAsk = null
-      }
-      cur.tones.push(pendingTone?.name || null)
-      cur.spoken.push(line)
-      pendingTone = null
-    }
-  })
-if (pendingTone) problems.push(`line ${pendingTone.ln}: TONE must come right before a spoken line`)
+const script = readScript(readFileSync(file, 'utf8'))
+const { asks, pendingAsk } = commentAsks(script.lines, script.slides)
+for (const l of script.lines) {
+  const at = `line ${l.line}: `
+  if (l.kind === 'slide' && !script.slides[l.slide].spec)
+    problems.push(
+      `${at}SLIDE cue is not valid JSON on one line (${script.slides[l.slide].error.split('\n')[0]}); a line break inside it splits the cue: write \\n inside the text instead`
+    )
+  if (l.kind === 'tone' && !l.tone)
+    problems.push(`${at}unknown TONE; use one of ${TONE_NAMES.join(', ')}`)
+  else if (l.kind === 'tone' && !l.spoken)
+    problems.push(`${at}TONE must come right before a spoken line`)
+  // a JSON key in a spoken line is almost always the tail of a SLIDE cue broken by a line break
+  if (l.kind === 'say' && /"[A-Za-z]+"\s*:\s*["[{\d]/.test(l.text))
+    problems.push(
+      `${at}this spoken line looks like the rest of a SLIDE cue (a line break inside the cue?): the voice would read it`
+    )
+}
+const sections = script.sections.map(({ tag, n, title }, i) => {
+  const own = script.lines.filter((l) => l.section === i && l.kind !== 'section')
+  const said = own.filter((l) => l.kind === 'say')
+  return {
+    tag,
+    n,
+    title,
+    spoken: said.map((l) => l.text),
+    tones: said.map((l) => l.tone),
+    cues: own.filter((l) => l.kind !== 'say').map((l) => l.text),
+    orphan: said.find((l) => l.slide === null)?.line
+  }
+})
+const slides = script.slides.map((s) => ({
+  ...s,
+  spec: s.spec || {},
+  sec: sections[s.section]
+}))
 
 const words = (s) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length
 const MAX_PAUSE = styleJson.maxPause ?? 0.2
@@ -548,15 +501,13 @@ ideas.forEach((s, i) => {
       `[IDEA ${s.n}] has no "> BEAT": mark its wow line (the reveal, the number, the payoff)`
     )
   else if (s.title.length > 40) warnings.push(`[IDEA ${s.n}] chapter title is over 40 characters`)
+  const layouts = slides.filter((sl) => sl.sec === s).map((sl) => sl.spec.layout)
   if (
-    !s.cues.some(
-      (c) =>
-        /^(DEMO|SCREEN)/i.test(c) ||
-        /^SLIDE\s*\{.*"layout"\s*:\s*"(image|screen|doc|table|fields|chat)"/.test(c)
-    )
+    !s.cues.some((c) => /^(DEMO|SCREEN)/i.test(c)) &&
+    !layouts.some((x) => ['image', 'screen', 'doc', 'table', 'fields', 'chat'].includes(x))
   )
     warnings.push(
-      s.cues.some((c) => /^SLIDE\s*\{.*"layout"\s*:\s*"mock"/.test(c))
+      layouts.includes('mock')
         ? `[IDEA ${s.n}] shows the product only as a \`mock\` (recreated UI, not proof): add a real \`screen\`, or a doc, table, fields or chat with the real artifact`
         : `[IDEA ${s.n}] has no DEMO/SCREEN cue or SLIDE showing a real artifact (image, screen, doc, table, fields, chat): every idea needs proof on screen`
     )
@@ -632,7 +583,11 @@ for (const tag of ['HOOK', 'INTRO'])
     problems.push(`no subscribe ask in [${tag}]: ask after the viewer got value`)
 warnings.push(
   ...commentAskWarnings({
-    asks: asks.map((a) => ({ ...a, tag: a.sec.tag, withSubscribe: a.sec.has('SUBSCRIBE') })),
+    asks: asks.map((a) => ({
+      ...a,
+      tag: sections[a.section].tag,
+      withSubscribe: sections[a.section].has('SUBSCRIBE')
+    })),
     pending: pendingAsk,
     on: commentOn(styleJson),
     short: false
@@ -924,6 +879,8 @@ writeFileSync(
 console.log(
   `wrote ${join(dir, 'teleprompter.txt')} and chapters.txt (estimates: re-time from the final edit)`
 )
+wrote('teleprompter', join(dir, 'teleprompter.txt'))
+wrote('chapters', join(dir, 'chapters.txt'))
 
 for (const w of warnings) console.warn('warning: ' + w)
 for (const p of problems) console.error('PROBLEM: ' + p)

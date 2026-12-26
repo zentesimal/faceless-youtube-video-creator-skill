@@ -25,6 +25,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readOutline } from './outline.mjs'
+import { readScript } from './script-reader.mjs'
 
 export const CHECKS = ['delay', 'confusion', 'irrelevance', 'disinterest']
 export const QUESTIONS = {
@@ -238,31 +239,15 @@ export function readHook(dir) {
     if (existsSync(join(dir, 'style.json')))
       style = JSON.parse(readFileSync(join(dir, 'style.json'), 'utf8'))
   } catch {}
-  const spoken = []
-  let firstSlide = null
-  let inHook = false
-  for (const raw of readFileSync(file, 'utf8').split('\n')) {
-    const line = raw.trim()
-    const h = line.match(/^##\s*\[([A-Z ]+?)(?:\s+\d+)?\]/)
-    if (h) {
-      if (inHook) break
-      inHook = h[1].trim() === 'HOOK'
-      continue
-    }
-    if (!inHook || !line || line.startsWith('#') || line.startsWith('<!--')) continue
-    if (line.startsWith('>')) {
-      const m = line.match(/^>\s*SLIDE\s+(\{.*\})\s*$/)
-      if (m && !firstSlide && !spoken.length)
-        try {
-          firstSlide = JSON.parse(m[1])
-        } catch {}
-      continue
-    }
-    spoken.push(line)
-  }
+  const { sections, slides, lines } = readScript(readFileSync(file, 'utf8'))
+  const hook = sections.findIndex((s) => s.tag === 'HOOK')
+  const said = lines.filter((l) => l.kind === 'say' && l.section === hook)
+  const opening = slides.find(
+    (s) => s.section === hook && s.spec && !(said.length && said[0].line < s.line)
+  )
   return {
-    spoken,
-    firstSlide,
+    spoken: said.map((l) => l.text),
+    firstSlide: opening?.spec ?? null,
     language: style.language,
     short: style.format === 'short',
     level: style.level

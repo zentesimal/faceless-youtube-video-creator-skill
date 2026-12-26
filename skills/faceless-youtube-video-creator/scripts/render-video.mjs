@@ -52,6 +52,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ENTRANCE_MODES, assignEntrances, entranceMode } from './entrance.mjs'
+import { CHILD_OUT, note, problem, progress, stage, warning, wrote } from './jsonl.mjs'
 import {
   addSidekick,
   addSteps,
@@ -73,6 +74,7 @@ import {
   wordTimes
 } from './overlays.mjs'
 import { loadScreen } from './screens.mjs'
+import { readScript } from './script-reader.mjs'
 import { STORY_FADE, STORY_MAX, STORY_MOVES, isStoryteller, storyChecks } from './storyteller.mjs'
 import {
   channel,
@@ -85,15 +87,17 @@ import {
   skill,
   themeWarnings
 } from './style.mjs'
-import { NARRATOR, TONE_NAMES, delivery, parseTone } from './tones.mjs'
+import { NARRATOR, TONE_NAMES, delivery } from './tones.mjs'
 import { langFor, providerOf, speak } from './tts-setup.mjs'
 import { DEFAULT_MODEL, defaultSpeed, readsTags, voiceWpm } from './voices.mjs'
 
 const args = process.argv.slice(2)
-const stop = (m, code = 1) => {
-  console.error('render-video: ' + m)
+const stop = (m, code = 1, at) => {
+  problem('render-video: ' + m, at)
   process.exit(code)
 }
+// a slide's place in an event (jsonl.mjs)
+const where = (s) => ({ slide: s.id, line: s.line })
 const flag = (name, d) => {
   const i = args.indexOf(name)
   return i < 0 ? d : (args[i + 1] ?? d)
@@ -243,62 +247,35 @@ const vdir = join(W, 'video')
 mkdirSync(join(vdir, 'slides'), { recursive: true })
 for (const w of style.story ? themeWarnings(style) : []) console.warn('warning: style.json ' + w)
 
-// ---------- parse script.md into slides ----------
-const sections = []
-let sec = null
-let slide = null
-const cues = []
+// ---------- script.md into slides ----------
+stage('script')
 const problems = []
-// a `> TONE <name>` cue waits for the next spoken line
-let tone = null
-readFileSync(join(W, 'script.md'), 'utf8')
-  .split('\n')
-  .forEach((raw, ln) => {
-    const line = raw.trim()
-    const h = line.match(/^##\s*\[([A-Z ]+?)(?:\s+(\d+))?\]\s*(.*)$/)
-    if (h) {
-      if (tone) problems.push(`line ${tone.ln}: TONE must come right before a spoken line`)
-      tone = null
-      sec = { tag: h[1].trim(), n: h[2] ? Number(h[2]) : null, title: h[3].trim() }
-      sections.push(sec)
-      slide = null
-      return
-    }
-    if (!sec || !line || line.startsWith('#') || line.startsWith('<!--')) return
-    if (line.startsWith('>')) {
-      if (/^>\s*BEAT\s*$/i.test(line)) {
-        if (slide?.say.length) (slide.beats ??= []).push(slide.say.length - 1)
-        else problems.push(`line ${ln + 1}: BEAT must come right after a spoken line`)
-        return
-      }
-      const tn = parseTone(line)
-      if (tn !== null) {
-        if (!tn)
-          problems.push(
-            `line ${ln + 1}: unknown TONE (${line.replace(/^>\s*TONE\s*:?\s*/i, '') || 'none given'}); use one of ${TONE_NAMES.join(', ')}`
-          )
-        else tone = { name: tn, ln: ln + 1 }
-        return
-      }
-      const m = line.match(/^>\s*SLIDE\s+(\{.*\})\s*$/)
-      if (m) {
-        try {
-          slide = { ...JSON.parse(m[1]), say: [], sec, line: ln + 1 }
-          cues.push(slide)
-        } catch (e) {
-          problems.push(`line ${ln + 1}: SLIDE cue is not valid JSON (${e.message})`)
-        }
-      }
-      return
-    }
-    if (!slide) problems.push(`line ${ln + 1}: spoken text in [${sec.tag}] before any SLIDE cue`)
-    else {
-      if (tone) (slide.tones ??= {})[slide.say.length] = tone.name
-      slide.say.push(line)
-    }
-    tone = null
-  })
-if (tone) problems.push(`line ${tone.ln}: TONE must come right before a spoken line`)
+const script = readScript(readFileSync(join(W, 'script.md'), 'utf8'))
+const sections = script.sections.map(({ tag, n, title }) => ({ tag, n, title }))
+for (const l of script.lines) {
+  const at = `line ${l.line}: `
+  if (l.kind === 'slide' && !script.slides[l.slide].spec)
+    problems.push(`${at}SLIDE cue is not valid JSON (${script.slides[l.slide].error})`)
+  if (l.kind === 'beat' && !l.spoken) problems.push(`${at}BEAT must come right after a spoken line`)
+  if (l.kind === 'tone' && !l.tone)
+    problems.push(
+      `${at}unknown TONE (${l.text.replace(/^TONE\s*:?\s*/i, '') || 'none given'}); use one of ${TONE_NAMES.join(', ')}`
+    )
+  else if (l.kind === 'tone' && !l.spoken && !l.replaced)
+    problems.push(`${at}TONE must come right before a spoken line`)
+  if (l.kind === 'say' && l.slide === null)
+    problems.push(`${at}spoken text in [${sections[l.section].tag}] before any SLIDE cue`)
+}
+const cues = script.slides
+  .filter((s) => s.spec)
+  .map((s) => ({
+    ...s.spec,
+    say: s.say.map((l) => l.text),
+    sec: sections[s.section],
+    line: s.line,
+    beats: s.beats,
+    tones: Object.fromEntries(s.say.flatMap((l, i) => (l.tone ? [[i, l.tone]] : [])))
+  }))
 if (!cues.length) problems.push('no `> SLIDE {…}` cues in script.md')
 // overlays, pins, sound and meter slides (overlays.mjs)
 for (const c of cues) for (const m of cueProblems(c)) problems.push(`line ${c.line}: ${m}`)
@@ -558,7 +535,8 @@ all.forEach((s, i) => {
     if (!p || p.layout !== s.layout)
       stop(
         `script line ${s.line}: this ${s.layout} cue has no ${s.layout === 'screen' ? '`shot` or `src`' : '`page`'} and doesn't follow another ${s.layout} cue to continue`,
-        2
+        2,
+        where(s)
       )
     for (const k of INHERIT) if (s[k] === undefined && p[k] !== undefined) s[k] = p[k]
   }
@@ -601,7 +579,7 @@ if (SIDEKICK) addSidekick(all, SIDEKICK, noPins)
 const pinRes = resolvePins(all, noPins)
 if (pinRes.problems.length) {
   for (const { i, msg } of pinRes.problems)
-    console.error(`PROBLEM: line ${all[i].line ?? '?'}: ${msg}`)
+    problem(`PROBLEM: line ${all[i].line ?? '?'}: ${msg}`, where(all[i]))
   process.exit(2)
 }
 all.forEach((s, i) => (s._pinList = pinRes.pins[i]))
@@ -612,9 +590,10 @@ all.forEach((s, i) => (s._pinList = pinRes.pins[i]))
     const ws = wordTimes(s.say.join(' '), 1)
     const check = (at, what) => {
       if (typeof at === 'string' && findWord(ws, at) < 0)
-        bad.push(
-          `line ${s.line}: ${what} at "${at}": not a word of this slide's voiceover (use one of its words, or seconds)`
-        )
+        bad.push([
+          `line ${s.line}: ${what} at "${at}": not a word of this slide's voiceover (use one of its words, or seconds)`,
+          where(s)
+        ])
     }
     ;[].concat(s.over ?? []).forEach((o, j) => check(o?.at, `over[${j}]`))
     ;[].concat(s.pin ?? []).forEach((p, j) => check(p?.at, `pin[${j}]`))
@@ -622,7 +601,7 @@ all.forEach((s, i) => (s._pinList = pinRes.pins[i]))
     check(reactOf(s)?.at, 'react')
   }
   if (bad.length) {
-    bad.forEach((m) => console.error('PROBLEM: ' + m))
+    bad.forEach(([m, at]) => problem('PROBLEM: ' + m, at))
     process.exit(2)
   }
 }
@@ -872,14 +851,15 @@ if (!onlySlides) {
   )
   if (far.length) {
     for (const s of far)
-      console.error(
-        `PROBLEM [${s.id}, script line ${s.line}, ${s.layout}] ${s.dur.toFixed(1)}s on screen with the real voice; ${STORY ? 'story teller' : `pace ${PACE}`} wants ≤ ${P.max}s: ${STORY ? 'split the sentence in two, each with its own picture' : 'add a SLIDE cue between its lines (no new words, nothing re-bought) or split a sentence'}`
+      problem(
+        `PROBLEM [${s.id}, script line ${s.line}, ${s.layout}] ${s.dur.toFixed(1)}s on screen with the real voice; ${STORY ? 'story teller' : `pace ${PACE}`} wants ≤ ${P.max}s: ${STORY ? 'split the sentence in two, each with its own picture' : 'add a SLIDE cue between its lines (no new words, nothing re-bought) or split a sentence'}`,
+        where(s)
       )
     await browser.close()
-    stop(
-      'fix the slides above and re-run: stopped before filming the clips; the voice is already cached.',
-      2
+    note(
+      'render-video: fix the slides above and re-run: stopped before filming the clips; the voice is already cached.'
     )
+    process.exit(2)
   }
 }
 
@@ -1065,7 +1045,7 @@ async function animClip(fr, i, spec) {
       ...ENC,
       file
     ],
-    { stdio: ['pipe', 'inherit', 'inherit'] }
+    { stdio: ['pipe', CHILD_OUT, 'inherit'] }
   )
   const done = new Promise((ok, ko) =>
     ffp.on('close', (c) => (c === 0 ? ok() : ko(new Error('ffmpeg exited ' + c))))
@@ -1096,6 +1076,7 @@ const loadFonts = (pg) =>
   pg.evaluate(() => Promise.all([...document.fonts].map((f) => f.load().catch(() => null))))
 await loadFonts(page)
 let failed = false
+stage('slides', frames.length)
 for (const fr of frames) {
   const s = fr.s
   const spec = {
@@ -1125,14 +1106,14 @@ for (const fr of frames) {
   if (s.layout === 'screen') {
     const r = loadScreen(W, s, style.language)
     if (r.error) {
-      console.error(`PROBLEM [${s.id}, line ${s.line}]: ${r.error}`)
+      problem(`PROBLEM [${s.id}, line ${s.line}]: ${r.error}`, where(s))
       failed = true
     } else spec._scr = r.scr
   }
   if (s.layout === 'image' && s.src) {
     const p = resolve(W, s.src)
     if (!existsSync(p)) {
-      console.error(`PROBLEM [${s.id}, line ${s.line}]: image not found: ${s.src}`)
+      problem(`PROBLEM [${s.id}, line ${s.line}]: image not found: ${s.src}`, where(s))
       failed = true
     } else spec._src = dataUrl(p)
   }
@@ -1142,9 +1123,9 @@ for (const fr of frames) {
     const p = src ? resolve(W, src) : prompt ? genPath(W, prompt, style, kind) : null
     if (p && existsSync(p)) return dataUrl(p)
     const msg = `[${s.id}, line ${s.line}]: ${src ? 'image not found: ' + src : 'picture not generated yet: run scripts/gen-images.mjs'}`
-    if (onlySlides) console.warn('warning ' + msg + ' (placeholder for now)')
+    if (onlySlides) warning('warning ' + msg + ' (placeholder for now)', where(s))
     else {
-      console.error('PROBLEM ' + msg)
+      problem('PROBLEM ' + msg, where(s))
       failed = true
     }
     return null
@@ -1184,12 +1165,13 @@ for (const fr of frames) {
   await page.waitForTimeout(
     ['image', 'subscribe', 'illustration', 'screen'].includes(s.layout) || spec._bg ? 120 : 0
   )
-  if (errors.length) stop(`slide ${s.id}: template error: ${errors.join(' | ')}`, 2)
+  if (errors.length) stop(`slide ${s.id}: template error: ${errors.join(' | ')}`, 2, where(s))
   if (fr.k === 0) {
     const issues = await page.evaluate(() => window.check())
     for (const i of issues)
-      console.error(
-        `PROBLEM [${s.id}${s.line ? ', script line ' + s.line : ''}, ${s.layout}]: ${i}`
+      problem(
+        `PROBLEM [${s.id}${s.line ? ', script line ' + s.line : ''}, ${s.layout}]: ${i}`,
+        where(s)
       )
     if (issues.length) failed = true
   }
@@ -1198,6 +1180,8 @@ for (const fr of frames) {
   const i = frames.indexOf(fr)
   if (fr.f == null && filmed(s) && (!onlySlides || preview.has(s.id)))
     fr.animFile = await animClip(fr, i, spec)
+  wrote('slide', fr.png, where(s))
+  progress(where(s))
 }
 rmSync(pagePath, { force: true })
 console.log(`rendered ${frames.length} frames (${all.length} slides) to ${join(vdir, 'slides')}`)
@@ -1210,9 +1194,9 @@ for (const s of tooLong) {
   const hard = HARD && s.dur > P.max * 1.3
   const msg = `[${s.id}, script line ${s.line}, ${s.layout}] ${s.dur.toFixed(1)}s on screen; ${STORY ? 'story teller' : `pace ${PACE}`} wants ≤ ${P.max}s: ${STORY ? 'split the sentence, each half with its own picture' : 'split it (another cue, or reveal on points)'}`
   if (hard) {
-    console.error('PROBLEM ' + msg)
+    problem('PROBLEM ' + msg, where(s))
     failed = true
-  } else console.warn('warning ' + msg)
+  } else warning('warning ' + msg, where(s))
 }
 
 // contact sheet: every frame small, with its start time
@@ -1236,6 +1220,7 @@ for (const s of tooLong) {
   await p2.screenshot({ path: join(vdir, 'sheet.png'), fullPage: true })
   rmSync(sheetHtml, { force: true })
   console.log(`wrote ${join(vdir, 'sheet.png')}`)
+  wrote('sheet', join(vdir, 'sheet.png'))
 }
 // burned-in captions: one transparent PNG per 2–4-word chunk (karaoke: per word), drawn by the page in the
 // video's fonts (this ffmpeg may lack libass/drawtext), laid over the video as one track when muxing
@@ -1244,7 +1229,10 @@ let capList = null
 if (CAPTIONS && !onlySlides && !failed)
   capList = await renderCaptions(WORDCAPS ? wordCues(CAPTIONS) : captionCues())
 await browser.close()
-if (failed) stop('fix the slide problems above and re-run.', 2)
+if (failed) {
+  note('render-video: fix the slide problems above and re-run.')
+  process.exit(2)
+}
 
 console.log(
   `${onlySlides ? 'estimated' : 'total'} length ${fmt(total)} (${all.length} slides, ${STORY ? `story teller, ${all.filter((s) => s.layout === 'illustration').length} pictures, pace ${PACE}: ≤ ${P.max}s a sentence` : `pace ${PACE}: ≤ ${P.max}s a slide`}${P.fade ? `, ${P.fade}s crossfades` : ', cuts'}${P.push.length ? ', push-ins' : ''})`
@@ -1296,11 +1284,13 @@ if (preview.size) {
     console.log(
       `wrote ${out} (${frames[i].dur.toFixed(1)}s${frames[i].animFile ? ', animated' : ''})`
     )
+    wrote('preview', out, where(frames[i].s))
   }
 }
 if (onlySlides) process.exit(0)
 
 // ---------- audio ----------
+stage('sound')
 const ff = (a, opts) =>
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...a], opts)
 const tmp = join(vdir, '.build')
@@ -1510,6 +1500,7 @@ if (!moving) {
   vList.push(`file '${frames[frames.length - 1].png}'`)
   writeFileSync(join(tmp, 'v.txt'), vList.join('\n'))
   console.log('encoding video (still slides, cuts)…')
+  stage('join', 1)
   ff(
     [
       '-f',
@@ -1530,14 +1521,17 @@ if (!moving) {
       'medium',
       silent
     ],
-    { stdio: 'inherit' }
+    { stdio: ['inherit', CHILD_OUT, 'inherit'] }
   )
 } else {
   // pace 3–5 or animated slides: one clip per frame (see "clip plan"), joined with crossfades
   mkdirSync(clipsDir, { recursive: true })
+  stage('clips', frames.length)
   const clips = frames.map((fr, i) => {
     const { T, n } = plan(i)
-    return { file: fr.animFile || stillClip(fr, i), len: n / FPS, T }
+    const clip = { file: fr.animFile || stillClip(fr, i), len: n / FPS, T }
+    progress(where(fr.s))
+    return clip
   })
   console.log(`rendered ${clips.length} clips (cached in ${clipsDir})`)
 
@@ -1585,9 +1579,16 @@ if (!moving) {
   }
   const CHUNK = Number(process.env.YT_CHUNK) || 25 // clips per ffmpeg join (env only to test the multi-pass path)
   let level = clips
+  // every join, plus the encode of the joined video
+  let joins = 1
+  for (let n = clips.length; n > 1; n = Math.ceil(n / CHUNK)) joins += Math.ceil(n / CHUNK)
+  stage('join', joins)
   while (level.length > 1) {
     const next = []
-    for (let i = 0; i < level.length; i += CHUNK) next.push(join_(level.slice(i, i + CHUNK)))
+    for (let i = 0; i < level.length; i += CHUNK) {
+      next.push(join_(level.slice(i, i + CHUNK)))
+      progress()
+    }
     level = next
     console.log(`joined into ${level.length} part${level.length > 1 ? 's' : ''}…`)
   }
@@ -1607,11 +1608,13 @@ if (!moving) {
       'yuv420p',
       silent
     ],
-    { stdio: 'inherit' }
+    { stdio: ['inherit', CHILD_OUT, 'inherit'] }
   )
 }
+progress()
 
 console.log(capList ? 'muxing sound and captions…' : 'muxing sound…')
+stage('mux')
 ff(
   [
     '-i',
@@ -1653,7 +1656,7 @@ ff(
     '-shortest',
     outFile
   ],
-  { stdio: 'inherit' }
+  { stdio: ['inherit', CHILD_OUT, 'inherit'] }
 )
 rmSync(tmp, { recursive: true, force: true })
 
@@ -1750,6 +1753,7 @@ async function renderCaptions(cues) {
   await p.screenshot({ path: blank, omitBackground: true })
   const list = []
   let t = 0
+  stage('captions', cues.length)
   for (const [i, c] of cues.entries()) {
     if (c.at - t > 0.001) list.push(`file '${blank}'`, `duration ${(c.at - t).toFixed(3)}`)
     const png = join(capDir, `c${String(i + 1).padStart(4, '0')}.png`)
@@ -1774,6 +1778,7 @@ async function renderCaptions(cues) {
     await p.screenshot({ path: png, omitBackground: true })
     list.push(`file '${png}'`, `duration ${(c.end - c.at).toFixed(3)}`)
     t = c.end
+    progress()
   }
   list.push(`file '${blank}'`, `duration ${Math.max(0.1, total - t).toFixed(3)}`, `file '${blank}'`)
   await p.close()
@@ -1790,8 +1795,11 @@ const srt = timedPieces(sentencesOf).map(
 const srtFile = FIRST ? `${outBase}.srt` : join(out, VERT ? 'short.srt' : 'video.srt')
 writeFileSync(srtFile, srt.join('\n'))
 // the timeline as rendered: lets a later step cut a clip (a hook preview) or find a moment by time
+const timelineFile = FIRST
+  ? `${outBase}-timeline.json`
+  : join(out, VERT ? 'short-timeline.json' : 'timeline.json')
 writeFileSync(
-  FIRST ? `${outBase}-timeline.json` : join(out, VERT ? 'short-timeline.json' : 'timeline.json'),
+  timelineFile,
   JSON.stringify(
     {
       total: Math.round(total * 1000) / 1000,
@@ -1821,7 +1829,11 @@ if (!VERT && !FIRST) {
     join(out, 'chapters.txt'),
     chapters.map((c) => `${fmt(c.at)} ${c.title}`).join('\n') + '\n'
   )
+  wrote('chapters', join(out, 'chapters.txt'))
 }
+wrote('subtitles', srtFile)
+wrote('timeline', timelineFile)
+wrote('video', outFile)
 const endSlide = all[all.length - 1]
 const mb = (statSync(outFile).size / 1048576).toFixed(1)
 console.log(

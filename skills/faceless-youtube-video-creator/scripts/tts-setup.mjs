@@ -2,10 +2,11 @@
 // default; a voice named `openai:<voice>` or `elevenlabs:<voice id>` uses that paid API instead, with its key from
 // the environment or the project's .env (env.mjs).
 // Shared by render-video.mjs and voice-samples.mjs.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { env } from './env.mjs'
+import { CHILD_OUT, JSONL, stage } from './jsonl.mjs'
 import { loadConfig, skill } from './style.mjs'
 
 // cached in the project's workspace (shared by every video), not in the skill folder: a plugin's folder changes per version
@@ -47,11 +48,14 @@ export function ensureKokoro({ model = true } = {}) {
   const files = ['kokoro-v1.0.int8.onnx', 'voices-v1.0.bin']
   if (existsSync(py) && (!model || files.every((f) => existsSync(join(ttsDir, f))))) return py
   console.log(`setting up the Kokoro voice in ${ttsDir} (once, ~120 MB)…`)
+  stage('voice-setup')
   mkdirSync(ttsDir, { recursive: true })
   if (!existsSync(py))
-    execFileSync('python3', ['-m', 'venv', join(ttsDir, 'venv')], { stdio: 'inherit' })
+    execFileSync('python3', ['-m', 'venv', join(ttsDir, 'venv')], {
+      stdio: ['inherit', CHILD_OUT, 'inherit']
+    })
   execFileSync(join(ttsDir, 'venv', 'bin', 'pip'), ['install', '-q', 'kokoro-onnx', 'soundfile'], {
-    stdio: 'inherit'
+    stdio: ['inherit', CHILD_OUT, 'inherit']
   })
   for (const f of model ? files : [])
     if (!existsSync(join(ttsDir, f)))
@@ -63,7 +67,7 @@ export function ensureKokoro({ model = true } = {}) {
           join(ttsDir, f),
           `https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/${f}`
         ],
-        { stdio: 'inherit' }
+        { stdio: ['inherit', CHILD_OUT, 'inherit'] }
       )
   return py
 }
@@ -105,32 +109,39 @@ export function speak(
     env[KEYS[provider]] = key
   }
   const py = ensureKokoro({ model: provider === 'kokoro' })
+  stage('voice', lines.length)
   mkdirSync(outDir, { recursive: true })
   const linesPath = join(outDir, '.lines.json')
   writeFileSync(linesPath, JSON.stringify(lines, null, 1))
-  const out = execFileSync(
-    py,
-    [
-      join(skill, 'scripts', 'tts.py'),
-      linesPath,
-      outDir,
-      '--voice',
-      voice,
-      '--speed',
-      String(speed),
-      '--lang',
-      lang,
-      '--max-pause',
-      String(maxPause),
-      ...(model ? ['--model', model] : []),
-      ...(instructions ? ['--instructions', instructions] : [])
-    ],
-    {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'inherit'],
-      maxBuffer: 1 << 26,
-      env
-    }
-  )
+  const argv = [
+    join(skill, 'scripts', 'tts.py'),
+    linesPath,
+    outDir,
+    '--voice',
+    voice,
+    '--speed',
+    String(speed),
+    '--lang',
+    lang,
+    '--max-pause',
+    String(maxPause),
+    ...(model ? ['--model', model] : []),
+    ...(instructions ? ['--instructions', instructions] : [])
+  ]
+  const opts = { encoding: 'utf8', maxBuffer: 1 << 26 }
+  let out
+  if (JSONL) {
+    // tts.py writes its own progress lines to our standard output, on its file descriptor 3
+    const r = spawnSync(py, argv, {
+      ...opts,
+      stdio: ['ignore', 'pipe', 'pipe', 1],
+      env: { ...env, TTS_PROGRESS_FD: '3' }
+    })
+    if (r.error) throw r.error
+    const said = r.stderr.trimEnd()
+    if (said) console.log(said)
+    if (r.status !== 0) throw new Error(said.split('\n').pop() || `tts.py exited ${r.status}`)
+    out = r.stdout
+  } else out = execFileSync(py, argv, { ...opts, stdio: ['ignore', 'pipe', 'inherit'], env })
   return JSON.parse(out.trim().split('\n').pop())
 }

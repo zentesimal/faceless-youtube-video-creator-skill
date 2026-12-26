@@ -32,6 +32,7 @@
 // realistic-sounding AI audio, so an AI voiceover (style.json `voice`) with `instagram.aiLabel: false` fails.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { stage } from './jsonl.mjs'
 import { tiktokWarnings, titleWarnings } from './packaging.mjs'
 
 const args = process.argv.slice(2)
@@ -40,6 +41,7 @@ if (!W || !existsSync(join(W, 'youtube.json'))) {
   console.error('usage: youtube-meta.mjs <video folder with youtube.json>')
   process.exit(1)
 }
+stage('details')
 let m
 try {
   m = JSON.parse(readFileSync(join(W, 'youtube.json'), 'utf8'))

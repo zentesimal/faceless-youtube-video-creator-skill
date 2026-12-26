@@ -186,6 +186,8 @@ cloud = provider != "kokoro"
 
 kokoro = None
 durations = {}
+# set by tts-setup.mjs for `--jsonl`: where to write one JSON line per take
+progress_fd = int(os.environ.get("TTS_PROGRESS_FD") or 0)
 for i, line in enumerate(lines):
     lid = line["id"]
     # a line's own delivery (its tone) wins over the run's settings
@@ -239,6 +241,9 @@ for i, line in enumerate(lines):
         cuts[lid] = cut_key
     info = sf.info(wav)
     durations[lid] = round(info.frames / info.samplerate, 3)
+    if progress_fd:
+        event = {"type": "progress", "stage": "voice", "done": i + 1, "total": len(lines), "slide": lid.split("-")[0]}
+        os.write(progress_fd, (json.dumps(event) + "\n").encode())
     # saved as it goes, so an interrupted run keeps what it already bought
     if i % 10 == 9:
         json.dump(cache, open(cache_path, "w"))

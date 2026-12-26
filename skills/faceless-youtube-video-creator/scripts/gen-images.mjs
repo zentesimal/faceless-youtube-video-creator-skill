@@ -29,6 +29,8 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { env, openaiHint } from './env.mjs'
+import { note, problem, progress, stage, wrote } from './jsonl.mjs'
+import { readScript } from './script-reader.mjs'
 import { isStoryteller, unknownCharacters } from './storyteller.mjs'
 import { genPath, imagePrompt, loadStyle } from './style.mjs'
 import { isVertical, thumbJobs, thumbSize } from './thumb-image.mjs'
@@ -96,28 +98,19 @@ if (THUMBS) {
       `no \`generated\` variant with an image.prompt (and no image.src) in ${SOURCE}: nothing to make`
     )
 } else
-  readFileSync(join(W, 'script.md'), 'utf8')
-    .split('\n')
-    .forEach((raw, ln) => {
-      const m = raw.trim().match(/^>\s*SLIDE\s+(\{.*\})\s*$/)
-      if (!m) return
-      let c
-      try {
-        c = JSON.parse(m[1])
-      } catch {
-        return
-      }
-      // a layered illustration: the first layer is the opaque backdrop, the rest are cut-outs on transparency
-      if (c.layout === 'illustration' && Array.isArray(c.layers) && c.layers.length)
-        c.layers.forEach((l, j) => {
-          if (l && l.prompt && !l.src)
-            jobs.push({ line: ln + 1, prompt: l.prompt, kind: j ? 'layer' : 'backdrop' })
-        })
-      else if (c.layout === 'illustration' && c.prompt && !c.src)
-        jobs.push({ line: ln + 1, prompt: c.prompt, kind: 'illustration' })
-      if (c.layout === 'scene' && c.bg && typeof c.bg === 'object' && c.bg.prompt && !c.bg.src)
-        jobs.push({ line: ln + 1, prompt: c.bg.prompt, kind: 'background' })
-    })
+  for (const { spec: c, line } of readScript(readFileSync(join(W, 'script.md'), 'utf8')).slides) {
+    if (!c) continue
+    // a layered illustration: the first layer is the opaque backdrop, the rest are cut-outs on transparency
+    if (c.layout === 'illustration' && Array.isArray(c.layers) && c.layers.length)
+      c.layers.forEach((l, j) => {
+        if (l && l.prompt && !l.src)
+          jobs.push({ line, prompt: l.prompt, kind: j ? 'layer' : 'backdrop' })
+      })
+    else if (c.layout === 'illustration' && c.prompt && !c.src)
+      jobs.push({ line, prompt: c.prompt, kind: 'illustration' })
+    if (c.layout === 'scene' && c.bg && typeof c.bg === 'object' && c.bg.prompt && !c.bg.src)
+      jobs.push({ line, prompt: c.bg.prompt, kind: 'background' })
+  }
 // a {Name} the style.json "characters" don't describe would be drawn as a random stranger in every picture
 const unknown = [
   ...new Set(
@@ -149,6 +142,7 @@ const todo = jobs.filter((j) => {
 console.log(
   `${jobs.length} picture cue${jobs.length === 1 ? '' : 's'} in ${SOURCE}, ${seen.size} distinct, ${todo.length} to generate (${model}, ${quality}, ${SIZE}${todo.length > 1 ? `, ${Math.min(JOBS, todo.length)} at a time` : ''})${STORY ? ' · story teller: one picture per sentence' : ''}`
 )
+stage('pictures', todo.length)
 // many pictures (a story-teller video): the full prompt for the first few, one line for the rest
 const full = args.includes('--full') || todo.length <= 20
 // what a thumbnail's picture is sent with: the presenter's photo and/or the character's picture
@@ -207,6 +201,7 @@ const generate = async (j, k) => {
   const tag =
     `[${++done}/${todo.length}] ` +
     (j.kind === 'thumbnail' ? `thumbnail ${j.variant}` : `line ${j.line}`)
+  const where = j.kind === 'thumbnail' ? { variant: j.variant } : { line: j.line }
   // reference pictures (a thumbnail's presenter photo, its character) go to the edits endpoint as a multipart upload
   const request = j.refs?.length
     ? [
@@ -235,7 +230,8 @@ const generate = async (j, k) => {
   } catch (e) {
     // curl's own message (never the command line: it carries the key)
     const why = String(e.stderr || '').trim() || (e.code ? `curl exit ${e.code}` : 'no response')
-    console.error(`${tag}: request failed: ${why.split(key).join('***')}`)
+    problem(`${tag}: request failed: ${why.split(key).join('***')}`, where)
+    progress(where)
     failed++
     // the network or the host is blocked: every picture would fail the same way
     if (!saved && failed >= 3) fatal = true
@@ -245,10 +241,12 @@ const generate = async (j, k) => {
   }
   const b64 = json.data?.[0]?.b64_json
   if (!b64) {
-    console.error(
+    problem(
       `${tag}: no image: ` +
-        (json.error ? openaiHint(0, json.error) : JSON.stringify(json).slice(0, 400))
+        (json.error ? openaiHint(0, json.error) : JSON.stringify(json).slice(0, 400)),
+      where
     )
+    progress(where)
     failed++
     // a key, access or credit problem fails every picture the same way: start no more
     if (
@@ -261,6 +259,8 @@ const generate = async (j, k) => {
   writeFileSync(j.out, Buffer.from(b64, 'base64'))
   saved++
   console.log(`${tag} → ${j.out}`)
+  wrote('picture', j.out, where)
+  progress(where)
 }
 // a small pool: JOBS pictures in flight, the next one starting as soon as one is back
 let next = 0
@@ -274,11 +274,11 @@ await Promise.all(
 )
 const skipped = todo.filter((j) => !existsSync(j.out)).length - failed
 if (fatal && skipped > 0)
-  console.error(
+  note(
     `\nstopped: ${skipped} more not started (fix the problem above, then re-run: done ones are kept)`
   )
 if (failed) {
-  console.error(`\n${failed} picture${failed === 1 ? '' : 's'} failed`)
+  note(`\n${failed} picture${failed === 1 ? '' : 's'} failed`)
   process.exit(1)
 }
 console.log(

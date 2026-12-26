@@ -2,6 +2,8 @@
 
 Maintained by [Zentesimal](https://zentesimal.com/?utm_source=github&utm_medium=oss&utm_campaign=faceless-youtube-video-creator-skill). Issues and pull requests are welcome; we read every one, usually within a week.
 
+How the code fits together: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Run it locally
 
 1. `npm install --prefix skills/faceless-youtube-video-creator` and `npx playwright install chromium`.

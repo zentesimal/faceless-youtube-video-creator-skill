@@ -42,6 +42,7 @@ import {
   isHype,
   titleWarnings
 } from './packaging.mjs'
+import { readScript } from './script-reader.mjs'
 import * as S from './style.mjs'
 import {
   SETS,
@@ -1047,11 +1048,12 @@ const hashOf = (t) => 'c' + createHash('sha1').update(String(t)).digest('hex').s
 
 /** The first ~80 spoken words of a script (a long video), or its [HOOK] section (a Short). */
 export function openingWords(md, short = false) {
-  let text = md
-  if (short) text = md.split(/^## \[HOOK\]/m)[1]?.split(/^## /m)[0] || md
-  const spoken = text
-    .split('\n')
-    .filter((l) => l.trim() && !/^\s*(>|#|<!--|\|)/.test(l))
+  const { sections, lines } = readScript(md)
+  const hook = sections.findIndex((s) => s.tag === 'HOOK')
+  const spoken = lines
+    .filter((l) => l.kind === 'say' && !l.text.startsWith('|'))
+    .filter((l) => !short || hook < 0 || l.section === hook)
+    .map((l) => l.text)
     .join(' ')
     .replace(/\*\*/g, '')
     .replace(/\s+/g, ' ')

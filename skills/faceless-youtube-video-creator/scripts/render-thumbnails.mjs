@@ -36,12 +36,13 @@ import {
 import { dirname, extname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { claimWarnings } from './claims.mjs'
+import { note, problem, progress, stage, warning, wrote } from './jsonl.mjs'
 import { channel, dataUrl, families, fontsCss, launchBrowser, loadStyle, skill } from './style.mjs'
 import { thumbImagePath } from './thumb-image.mjs'
 
 const args = process.argv.slice(2)
-const stop = (m, code = 1) => {
-  console.error('render-thumbnails: ' + m)
+const stop = (m, code = 1, at) => {
+  problem('render-thumbnails: ' + m, at)
   process.exit(code)
 }
 const flag = (name) => {
@@ -72,6 +73,7 @@ if (pick) {
   spec.picked = pick
   writeFileSync(specPath, JSON.stringify(spec, null, 2) + '\n')
   console.log(`wrote ${to}  (variant ${pick}; "picked" saved in the spec)`)
+  wrote('cover', to, { variant: pick })
   process.exit(0)
 }
 const variants = Object.entries(spec.variants || {}).filter(([k]) => !only || k === only)
@@ -148,9 +150,10 @@ const kb = (p) => Math.round(statSync(p).size / 1024)
 const rendered = []
 let failed = false
 
+stage('thumbnails', variants.length)
 for (const [name, v] of variants) {
   if (v.photo && !existsSync(resolve(specDir, v.photo)))
-    stop(`variant ${name}: photo not found: ${v.photo}`)
+    stop(`variant ${name}: photo not found: ${v.photo}`, 1, { variant: name })
   const photo = v.photo ? imgUrl(resolve(specDir, v.photo)) : ''
   // generated: the picture behind the headline (thumb-image.mjs)
   let genImg = ''
@@ -167,7 +170,9 @@ for (const [name, v] of variants) {
           ? `variant ${name}: image.src not found: ${v.image.src}`
           : v.image?.prompt
             ? `variant ${name}: no picture yet at ${p.replace(dirname(specDir) + '/', '')}: run gen-images.mjs ${dirname(specDir)} --thumbs (or set image.src)`
-            : `variant ${name}: a generated variant needs "image": { "prompt": … } or { "src": … }`
+            : `variant ${name}: a generated variant needs "image": { "prompt": … } or { "src": … }`,
+        1,
+        { variant: name }
       )
     genImg = imgUrl(p)
   }
@@ -182,8 +187,9 @@ for (const [name, v] of variants) {
     else missingLogos.push(`logo [${n}] not found: add logos/${n}.svg (or .png) next to the spec`)
   }
   if (VERT && v.layout === 'generated' && v.textSide && v.textSide !== 'top')
-    console.warn(
-      `  warning [${name}]: textSide "${v.textSide}" ignored: a cover's headline always goes at the top`
+    warning(
+      `  warning [${name}]: textSide "${v.textSide}" ignored: a cover's headline always goes at the top`,
+      { variant: name }
     )
   const paint = style.story && style.theme.texture === 'paint'
   // the video's language goes along (the news layout's default bar: "Última hora" / "Breaking")
@@ -210,7 +216,8 @@ for (const [name, v] of variants) {
   await page.reload()
   await page.evaluate(() => document.fonts.ready)
   rmSync(pagePath, { force: true })
-  if (errors.length) stop(`variant ${name}: template error: ${errors.join(' | ')}`, 2)
+  if (errors.length)
+    stop(`variant ${name}: template error: ${errors.join(' | ')}`, 2, { variant: name })
   const { issues, warnings, textSize, words } = await page.evaluate(() => window.check())
   let file = join(out, `${prefix}-${name}.png`)
   await page.screenshot({ path: file })
@@ -225,10 +232,13 @@ for (const [name, v] of variants) {
       ')'
   )
   for (const w of [...claimWarnings(v, { clickbait: style.clickbait }), ...warnings])
-    console.warn(`  warning [${name}]: ${w}`)
-  for (const i of [...missingLogos, ...issues]) console.error(`  PROBLEM [${name}]: ${i}`)
+    warning(`  warning [${name}]: ${w}`, { variant: name })
+  for (const i of [...missingLogos, ...issues])
+    problem(`  PROBLEM [${name}]: ${i}`, { variant: name })
   if (issues.length || missingLogos.length) failed = true
   rendered.push({ name, file, hypothesis: v.hypothesis, layout: v.layout || 'bold', look: v.look })
+  wrote('thumbnail', file, { variant: name })
+  progress({ variant: name })
 }
 
 // ---------- gallery: every layout side by side, at a feed size and at 168 px, to pick from ----------
@@ -274,6 +284,7 @@ if (gallery && rendered.length) {
   console.log(
     `wrote ${galleryPng}  (${rendered.length} layouts at ${big} and ${small} px; pick 2–3 and copy them into thumbs/spec.json as A, B, C)`
   )
+  wrote('gallery', galleryPng)
 }
 
 // ---------- compare sheet: how each variant reads in a feed ----------
@@ -332,6 +343,7 @@ if (rendered.length && !gallery) {
         : `each variant at ${sizes.join(', ')} px wide`) +
       ')'
   )
+  wrote('compare', compare)
   if (VERT && !only && !failed && rendered.length > 1)
     console.log(
       `once one is approved: render-thumbnails.mjs ${args[0]} --pick <${rendered.map((r) => r.name).join('|')}>  → cover.png`
@@ -340,6 +352,6 @@ if (rendered.length && !gallery) {
 
 await browser.close()
 if (failed) {
-  console.error('render-thumbnails: fix the problems above and re-run.')
+  note('render-thumbnails: fix the problems above and re-run.')
   process.exit(2)
 }
