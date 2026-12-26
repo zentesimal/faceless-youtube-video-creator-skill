@@ -1,0 +1,24 @@
+{
+  "name": "openvideocreator-mcp",
+  "version": "0.23.0",
+  "description": "Runs the Faceless YouTube Video Creator scripts as jobs that a program can follow and cancel.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    "./engine": "./lib/engine.mjs"
+  },
+  "files": [
+    "lib"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zentesimal/faceless-youtube-video-creator-skill.git",
+    "directory": "mcp"
+  }
+}

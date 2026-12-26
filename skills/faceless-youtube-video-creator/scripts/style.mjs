@@ -121,9 +121,9 @@ const merge = (a, b) => {
   return out
 }
 
-/** Finds faceless-youtube.config.json walking up from `start` (a video folder), then from the cwd. */
-export function findConfig(start) {
-  for (const from of [start, process.cwd()].filter(Boolean)) {
+/** Finds faceless-youtube.config.json walking up from `start` (a video folder), then from `home`. */
+export function findConfig(start, home = process.cwd()) {
+  for (const from of [start, home].filter(Boolean)) {
     let d = resolve(from)
     for (;;) {
       if (existsSync(join(d, CONFIG_FILE))) return join(d, CONFIG_FILE)
@@ -145,10 +145,10 @@ const firstIn = (dir, names) =>
  * ./channel.md still works), `kitLogo` and `kitAvatar` (logo.* / avatar.* in the kit, used when the config names none),
  * and `kitMascot` (mascot.* in the kit: your mascot's picture, the reference for generated thumbnails).
  */
-export function loadConfig(start) {
-  const file = findConfig(start)
+export function loadConfig(start, home = process.cwd()) {
+  const file = findConfig(start, home)
   const cfg = merge(DEFAULTS, file ? readJson(file, CONFIG_FILE) : {})
-  const project = file ? dirname(file) : process.cwd()
+  const project = file ? dirname(file) : home
   const at = (p) => (p ? (isAbsolute(p) ? p : resolve(project, p)) : null)
   const workspace = at(cfg.paths.workspace)
   const kit = at(cfg.paths.kit)
@@ -519,13 +519,13 @@ export function stylePlaylist(style) {
 }
 
 /** Playwright: the skill's own install (`npm install` in the skill folder), the project's, or the global one. */
-export async function loadPlaywright() {
+export async function loadPlaywright(home = process.cwd()) {
   const { execFileSync } = await import('node:child_process')
   const { createRequire } = await import('node:module')
   for (const [from, name] of [
     [join(skill, 'package.json'), 'playwright'],
-    [join(process.cwd(), 'package.json'), 'playwright'],
-    [join(process.cwd(), 'package.json'), '@playwright/test']
+    [join(home, 'package.json'), 'playwright'],
+    [join(home, 'package.json'), '@playwright/test']
   ]) {
     try {
       return createRequire(from)(name)
@@ -546,10 +546,11 @@ export async function loadPlaywright() {
  */
 export async function launchBrowser(
   args = ['--font-render-hinting=none', '--force-color-profile=srgb'],
-  opts = {}
+  opts = {},
+  start
 ) {
   const pw = await loadPlaywright()
-  const chromium = env('CHROMIUM_PATH')
+  const chromium = env('CHROMIUM_PATH', start)
   for (const o of chromium
     ? [{ executablePath: chromium }]
     : [{}, { channel: 'chrome' }, { executablePath: '/opt/pw-browsers/chromium' }]) {

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.23.0 (2026-12-26)
+
+Another program can now run the scripts as jobs and stop them, and a re-render after a small edit encodes only the parts of the video the edit touched. The progress bar now moves chapter by chapter, and the first render after upgrading rebuilds every clip and part.
+
+- **The video is encoded in parts** (`scripts/parts.mjs`): a new part at each section and every 8 slides inside one, cached in `video/parts/`. Each part is compressed once, with its burned-in captions, at the quality the old final pass used (H.264, crf 20); one last call then copies the parts into one file without compressing them again and adds the sound. A first render skips the two or three full-length encodes it used to make, and an edit to one slide's text or voice re-encodes one or two parts.
+- **The timeline counts whole frames.** An edit moves the slides after it by whole frames and leaves their lengths as they were, so their clips are reused, the video has exactly one frame per 1/30 s of its length, and the slides no longer drift by a fraction of a second over a long video. At pace 6, a sentence spread over several slides no longer gets stray silences.
+- **The progress bar counts chapters, then slides.** Each chapter (the intro, each idea, the summary and outro) gets the same share of the bar, and the bar moves slide by slide inside it. A voice edit never changes it; adding or removing a slide changes it only in that slide's chapter. It used to follow the time, so any edit re-filmed every slide after it.
+- **Filmed clips are named after what they draw**, not where they sit in the video. Clips filmed for `--first` are reused by the full render with the right progress bar; they used to keep a bar drawn against the preview's 30 seconds.
+- **Captions are kept** in `video/captions/`, one picture per caption named after its words and look, so a re-render draws only new ones.
+- **Engine** (`mcp/`, the `openvideocreator-mcp` package, MIT, no dependencies): `createEngine()` runs `render-video.mjs`, `script-stats.mjs`, `render-thumbnails.mjs`, `youtube-meta.mjs` and `gen-images.mjs` with `--jsonl` in a project folder, follows their lines and gives each job's result: status, problems, warnings and files. `job.cancel()` stops the script and everything it started, Chromium included. It runs one render per video at a time, and `keyStatus()` says which keys are set and where, never their values. macOS and Linux. Its version is the skill's. API in `mcp/README.md`.
+- **Stopping a script:** with `--jsonl`, a SIGTERM or SIGHUP to the script's process group ends it with exit 1 and the problem `cancelled: stopped before the end; run it again to go on, what was finished is kept` (`references/json-lines.md` › Stopping a script).
+- **No half-written files:** slide clips, video parts, caption pictures, voice takes, the voice cache, generated pictures, the Kokoro model and the final video are written to a temporary name and renamed once complete. A stopped or crashed run used to leave a cut-off file that the next run reused. A voice setup that stopped halfway is redone.
+- **One render per video:** `render-video.mjs` holds `video/.render.lock` while it runs. A second render of the same video exits 1 and names the process that holds it; a lock left by a process that is gone is taken over.
+- **Project folder:** `env.mjs` and `style.mjs` take the project folder from their caller instead of always reading the working folder, and `tts-setup.mjs` looks up the voice folder when it is called, not when it is loaded.
+- **`--jsonl`:** each `progress` line of the `join` stage is a part of the video, with `reused: true` or `false` (`references/json-lines.md`).
+- Tests: `tests/parts.test.mjs`, `tests/render-parts.test.mjs` (a one-slide edit rebuilds only its parts and matches a render from scratch). `tests/bench/render-bench.mjs` times a 10-minute video's first render and three edits with a stand-in voice; `.github/workflows/bench.yml` runs it on GitHub against a base branch or tag (`main` by default); `tests/guard.test.mjs`; `tests/jsonl.test.mjs` › stopping a script; `tests/env.test.mjs` › the folder that stands in for the cwd, `keyStatus`; `mcp/tests/` (a fake skill, then a real render with a stand-in voice, cancelled during the slides and run again). GitHub Actions installs ffmpeg, runs the engine's tests and also runs on pushes to `next`.
+
 ## 0.22.0 (2026-12-26)
 
 The renderer stops on a slide cue it can't read instead of leaving the slide out, and another program can follow the scripts with `--jsonl`.

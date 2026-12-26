@@ -40,6 +40,21 @@ Ignore a `type`, `stage`, `kind` or field you don't know: later versions can add
 
 `render-video.mjs` leaves out the stages a video doesn't need: `captions` without burned-in captions, `clips` when no slide moves. With `--slides` it stops after `slides`.
 
+Its `join` stage has one `progress` line per part of the video, with `reused`: `true` when the part was kept from an earlier render, `false` when it was encoded again. `mux` then joins the parts and adds the sound.
+
+```json
+{"type":"stage","stage":"join","total":14}
+{"type":"progress","stage":"join","done":1,"total":14,"reused":true}
+```
+
+## Stopping a script
+
+Start the script in a process group of its own (`detached: true` in Node) and send `SIGTERM` or `SIGHUP` to the group (the negative pid), so the ffmpeg or voice process it is waiting on stops too.
+
+- The script writes the problem `cancelled: stopped before the end; run it again to go on, what was finished is kept` and exits with 1. Chromium, which runs in its own group, is closed on the way out.
+- Clips, voice takes, pictures and the video are written to a temporary name and renamed once complete, so a stopped run leaves nothing half-written for the next one to reuse. Run the same command again to pick up from what was finished.
+- `render-video.mjs` holds `video/.render.lock` while it runs. A second render of the same video exits with 1 and a problem naming the process that holds it. A lock left by a process that is no longer running is taken over.
+
 ## Example
 
 ```json

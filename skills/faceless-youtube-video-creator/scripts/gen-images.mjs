@@ -29,6 +29,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { env, openaiHint } from './env.mjs'
+import { writeAtomic } from './guard.mjs'
 import { note, problem, progress, stage, wrote } from './jsonl.mjs'
 import { readScript } from './script-reader.mjs'
 import { isStoryteller, unknownCharacters } from './storyteller.mjs'
@@ -256,7 +257,7 @@ const generate = async (j, k) => {
       fatal = true
     return
   }
-  writeFileSync(j.out, Buffer.from(b64, 'base64'))
+  writeAtomic(j.out, Buffer.from(b64, 'base64'))
   saved++
   console.log(`${tag} → ${j.out}`)
   wrote('picture', j.out, where)

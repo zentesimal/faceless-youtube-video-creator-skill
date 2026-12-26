@@ -50,9 +50,9 @@ export function parseEnv(text) {
   return out
 }
 
-/** The project folder: the one holding faceless-youtube.config.json above `start` (or the cwd), else the cwd. */
-export function projectDir(start) {
-  for (const from of [start, process.cwd()].filter(Boolean)) {
+/** The project folder: the one holding faceless-youtube.config.json above `start` (or `home`), else `home`. */
+export function projectDir(start, home = process.cwd()) {
+  for (const from of [start, home].filter(Boolean)) {
     let d = resolve(from)
     for (;;) {
       if (existsSync(join(d, CONFIG_FILE))) return d
@@ -61,30 +61,42 @@ export function projectDir(start) {
       d = up
     }
   }
-  return process.cwd()
+  return home
 }
+
+const readEnvFile = (path) => (existsSync(path) ? parseEnv(readFileSync(path, 'utf8')) : {})
 
 const cache = new Map()
 /** {path, vars} of the project's .env (vars empty when there is no file). */
-export function envFile(start) {
-  const path = join(projectDir(start), '.env')
-  if (!cache.has(path))
-    cache.set(path, existsSync(path) ? parseEnv(readFileSync(path, 'utf8')) : {})
+export function envFile(start, home) {
+  const path = join(projectDir(start, home), '.env')
+  if (!cache.has(path)) cache.set(path, readEnvFile(path))
   return { path, vars: cache.get(path) }
 }
 
 /** The value of `name`: the environment first, then the project's .env; undefined when neither has it. */
-export function env(name, start) {
+export function env(name, start, home) {
   if (process.env[name]) return process.env[name]
-  const v = envFile(start).vars[name]
+  const v = envFile(start, home).vars[name]
   return v ? v : undefined
 }
 
 /** Where `name` comes from: 'environment', the .env path, or null. */
-export function envSource(name, start) {
+export function envSource(name, start, home) {
   if (process.env[name]) return 'environment'
-  const f = envFile(start)
+  const f = envFile(start, home)
   return f.vars[name] ? f.path : null
+}
+
+export function keyStatus(home = process.cwd(), environment = process.env) {
+  const path = join(projectDir(undefined, home), '.env')
+  const vars = readEnvFile(path)
+  return Object.fromEntries(
+    Object.keys(KNOWN).map((name) => {
+      const source = environment[name] ? 'environment' : vars[name] ? path : null
+      return [name, { set: source !== null, source }]
+    })
+  )
 }
 
 /** What an OpenAI error status means for the user, and what to do about it. */

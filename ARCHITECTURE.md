@@ -57,24 +57,30 @@ flowchart TD
   Check -->|no| Stop(["PROBLEM with its line, exit 2"])
   Check -->|yes| Voice["Voice: tts.py<br/>Kokoro, OpenAI or ElevenLabs"]
   Voice --> Takes[("video/voice/raw/<br/>one file per take")]
-  Takes --> Time["Timeline<br/>from the real length of each take"]
+  Takes --> Time["Timeline in whole frames<br/>from the real length of each take"]
   Time --> Slides["Draw every slide<br/>slide.html in Chromium"]
   Slides --> Film["Film the slides that move,<br/>frame by frame"]
   Film --> Clips[("video/clips/<br/>one file per slide")]
   Slides --> Overflow{"Text fits and<br/>slides short enough?"}
   Overflow -->|no| Stop
   Overflow -->|yes| Captions["Captions, when burned in"]
+  Captions --> CapPng[("video/captions/<br/>one picture per caption")]
   Captions --> Sound["Sound: voice, pauses,<br/>effects and music"]
-  Clips --> Join["Join the clips<br/>with cuts and crossfades"]
-  Sound --> Still["Make clips of the still slides"]
+  Sound --> Still["Make clips of the still slides<br/>that a changed part needs"]
   Still --> Clips
-  Join --> Mux["Add the sound<br/>and even out the volume"]
+  Clips --> Parts["Encode the parts that changed (H.264, crf 20),<br/>with cuts, crossfades and captions"]
+  CapPng --> Parts
+  Parts --> PartFiles[("video/parts/<br/>one file per part")]
+  PartFiles --> Mux["Join the parts as they are, no second encode,<br/>add the sound and even out the volume"]
   Mux --> Out(["MP4, subtitles, chapters, timeline"])
   classDef cache fill:#fff3c4,stroke:#b7791f,color:#3d2c00
-  class Takes,Clips cache
+  class Takes,Clips,CapPng,PartFiles cache
 ```
 
 - **The voice sets the timing.** A slide stays on screen as long as its lines take to say, so chapters and subtitles have real times.
+- **The timeline counts whole frames.** An edit moves the slides after it by whole frames and leaves their lengths as they were, so their clips and parts are reused.
+- **The video is encoded in parts.** A part starts at each section and again every 8 slides inside a section. A crossfade belongs to the part after it. Each part is encoded once, at the final quality, and the parts are joined as they are.
+- **The progress bar counts chapters, then slides.** Each chapter gets the same share of the bar and the bar moves slide by slide inside it, so a voice edit never changes a drawing. Adding or removing a slide redraws the slides of its chapter.
 - **`--slides`** stops after the drawings and estimates the timing from the voice's usual speed. It needs no voice and no ffmpeg.
 - **`--first 30`** makes the opening only, with the same takes and clips the full render uses later.
 
@@ -85,12 +91,16 @@ Each file is named after a hash of what it was made from, so an edit only makes 
 | What              | Where                                    | Made again when these change                                                         |
 | ----------------- | ---------------------------------------- | ------------------------------------------------------------------------------------ |
 | Voice take        | `video/voice/raw/`                       | the words, the voice, the language, and the tone (paid voices) or the speed (Kokoro) |
-| Slide clip        | `video/clips/`                           | the slide, its length, the look, the slide page's code                               |
+| Slide clip        | `video/clips/`                           | the slide, its length, its progress bar, the look, the slide page's code             |
+| Caption picture   | `video/captions/`                        | the caption's words, or the look of the captions                                     |
+| Part of the video | `video/parts/`                           | its clips and their lengths, the crossfade into it, its captions, ffmpeg's version   |
 | Generated picture | `assets/gen/`                            | the prompt or the image style                                                        |
 | Thumbnail picture | `thumbs/gen/`                            | the prompt or its reference photos                                                   |
 | Voice model       | `.tts/` in the workspace, for all videos | never: it is downloaded once                                                         |
 
-Slide drawings, captions, the joining and the sound are made again on every render.
+Slide drawings and the sound are made again on every render, and the parts are joined again. After a full render, the parts and caption pictures it didn't use are deleted.
+
+Every file a later run trusts (these, the voice cache and the finished video) is written to a temporary name, such as `.<name>.part-<pid>.mp4`, and renamed once it is complete. A run that is stopped or crashes leaves no half-written file behind to be reused.
 
 ## The slide page
 
@@ -112,10 +122,12 @@ Slide drawings, captions, the joining and the sound are made again on every rend
 | `script-reader.mjs`                        | reading `script.md`; the only parser, and it also runs in a browser                                                       |
 | `style.mjs`                                | the project config, the look, fonts, the channel and starting the browser                                                 |
 | `env.mjs`                                  | API keys: the environment first, then the project's `.env`                                                                |
+| `guard.mjs`                                | writing a file under a temporary name and renaming it once complete; the render lock                                      |
 | `jsonl.mjs`                                | `--jsonl`: progress and problems for a program ([format](skills/faceless-youtube-video-creator/references/json-lines.md)) |
 | `overlays.mjs`, `entrance.mjs`             | cards, pins, captions, word timing and how text comes in                                                                  |
 | `tones.mjs`, `voices.mjs`, `tts-setup.mjs` | how a line is said, each voice's speed, and installing and calling the voice                                              |
 | `storyteller.mjs`                          | the mode with one picture per sentence                                                                                    |
+| `parts.mjs`                                | the timeline in frames, the progress bar, and the parts a video is encoded in                                             |
 
 Settings are merged in this order, the last one winning: defaults, the look in `styles/`, the config's `"video"`, the video's `style.json`, then the command's flags.
 
@@ -124,12 +136,14 @@ Settings are merged in this order, the last one winning: defaults, the look in `
 - **Exit codes:** 0 is done, 1 is a wrong call or a failed step, 2 is a problem to fix in the video's files. The AI fixes the file and runs the script again.
 - **A problem names its place:** the line in `script.md`, and the slide when there is one.
 - **Keys are never printed.**
+- **How a script stops:** with `--jsonl`, a SIGTERM or SIGHUP to the script's process group ends it with exit 1 and the problem `cancelled: …`. On the way out it closes Chromium and deletes the files it hadn't finished, so running it again picks up from what was done.
+- **One render per video:** `render-video.mjs` holds `video/.render.lock` (its pid and start time) while it runs, and a second render of the same video exits 1. A lock whose process is gone is taken over.
 - **Nothing is posted without a yes.** Only `zernio.mjs` posts, and only with `--confirm`. Its `check` can later add the long video's link to the description of a Short already posted.
 - **The skill folder stands on its own.** Installers copy only `skills/faceless-youtube-video-creator/`, so nothing in it may read files outside it, except the user's project.
 
 ## Where this is going
 
-Planned, not built: the MCP server and the web UI of the [roadmap](README.md#roadmap). Both would run the same scripts, on the same folders.
+The engine is built: [`mcp/lib/engine.mjs`](mcp/lib/engine.mjs) runs the scripts as jobs that a program can start, follow and cancel. The MCP server and the web UI of the [roadmap](README.md#roadmap) are planned on top of it, running the same scripts on the same folders.
 
 ```mermaid
 flowchart TD
@@ -138,13 +152,15 @@ flowchart TD
   Browser["Web UI<br/>in the browser"] -.-> Server["Local server"]
   Mcp -.-> Engine["Engine<br/>starts, follows and cancels scripts"]
   Server -.-> Engine
-  Engine -. "runs with --jsonl" .-> Scripts["The scripts"]
+  Engine -- "runs with --jsonl" --> Scripts["The scripts"]
   Scripts --> Folder[("The video's folder")]
   classDef planned fill:#f3f4f6,stroke:#6b7280,stroke-dasharray:5 4,color:#374151
-  class App,Mcp,Browser,Server,Engine planned
+  class App,Mcp,Browser,Server planned
 ```
 
 - **Scripts stay separate processes**, so a long render can be cancelled, or crash, without taking the app down.
+- **Cancelling stops everything a job started.** The engine sends SIGTERM to the script's process group, waits (5 s by default), then kills whatever it started that is still running, Chromium included.
+- **One render per video:** the engine refuses a second render of a video it is already rendering, and the lock file catches a render started from the command line.
 - **One folder format** means a video started in Claude Code can be finished in the web UI, and the other way round.
 
 ## Keeping this up to date

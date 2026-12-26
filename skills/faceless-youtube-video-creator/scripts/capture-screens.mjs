@@ -43,7 +43,7 @@ const flag = (name, d) => {
   const i = args.indexOf(name)
   return i < 0 ? d : (args[i + 1] ?? d)
 }
-const firstArg = args[0] && !args[0].startsWith('--') ? resolve(args[0]) : process.cwd()
+const firstArg = args[0] && !args[0].startsWith('--') ? resolve(args[0]) : undefined
 const config = loadConfig(firstArg)
 const authDir = join(config.workspace, '.auth')
 const authPath = (name) => join(authDir, String(name).replace(/[^\w.-]/g, '_') + '.json')

@@ -48,10 +48,19 @@
 // Exit code 2 = a slide overflows or runs too long for the pace, a spoken line has no slide, or the script is malformed.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ENTRANCE_MODES, assignEntrances, entranceMode } from './entrance.mjs'
+import { keep, lock, partFor } from './guard.mjs'
 import { CHILD_OUT, note, problem, progress, stage, warning, wrote } from './jsonl.mjs'
 import {
   addSidekick,
@@ -73,6 +82,20 @@ import {
   wordStates,
   wordTimes
 } from './overlays.mjs'
+import {
+  barValues,
+  captionList,
+  captionSlices,
+  drawSpec,
+  layoutFrames,
+  partFilter,
+  partKey,
+  splitFrames,
+  stillList,
+  subFrames,
+  tailFrames,
+  voiceTrack
+} from './parts.mjs'
 import { loadScreen } from './screens.mjs'
 import { readScript } from './script-reader.mjs'
 import { STORY_FADE, STORY_MAX, STORY_MOVES, isStoryteller, storyChecks } from './storyteller.mjs'
@@ -92,6 +115,7 @@ import { langFor, providerOf, speak } from './tts-setup.mjs'
 import { DEFAULT_MODEL, defaultSpeed, readsTags, voiceWpm } from './voices.mjs'
 
 const args = process.argv.slice(2)
+const started = Date.now()
 const stop = (m, code = 1, at) => {
   problem('render-video: ' + m, at)
   process.exit(code)
@@ -245,6 +269,8 @@ const cameraFor = (s) => {
 
 const vdir = join(W, 'video')
 mkdirSync(join(vdir, 'slides'), { recursive: true })
+const busy = lock(vdir)
+if (busy) stop(busy)
 for (const w of style.story ? themeWarnings(style) : []) console.warn('warning: style.json ' + w)
 
 // ---------- script.md into slides ----------
@@ -421,6 +447,10 @@ for (const s of slides) {
   lastSec = s.sec
 }
 all.forEach((s, i) => (s.id = 's' + String(i + 1).padStart(3, '0')))
+{
+  const bars = barValues(all, { off: VERT || !style.brand })
+  all.forEach((s, i) => (s._bar = bars[i]))
+}
 // the Subscribe pill and the "n of N" counter speak the video's language unless the cue sets them
 all.forEach((s) => {
   if (s.layout === 'subscribe') {
@@ -664,7 +694,7 @@ const CHROME = {
 
 let browser
 try {
-  browser = await launchBrowser()
+  browser = await launchBrowser(undefined, undefined, W)
 } catch (e) {
   stop(e.message)
 }
@@ -776,35 +806,33 @@ const partLen = (k, s) => {
 const voiceLen = (s) =>
   s.takes.reduce((a, k) => a + k.gap + (k.parts ? partLen(k, s) : takeLen(k)), 0) +
   (s._glued ? partLen(s._glued, s) : 0)
-let t = 0
-all.forEach((s, i) => {
-  const next = all[i + 1]
-  s.audio = voiceLen(s)
-  s.start = t
-  s.astart = s.carry ?? t
-  if (s.auto && next && next.say.length) {
-    s.dur = Math.min(CHAPTER, Math.max(0.8, voiceLen(next) * 0.45))
-    next.carry = t
-  } else if (s.say.length) {
-    let pad = GAP + (next && next.sec !== s.sec ? SECTION_GAP : 0)
-    if (s.beatEnd && next) pad = Math.max(pad, BEAT)
-    // glued to the next slide: the sentence goes straight on
-    if (s.glueNext) pad = 0
-    s.dur = s.astart + s.audio + pad - t
-  } else s.dur = s.hold ?? 2
-  if (s.layout === 'end' && !next) s.dur = Math.max(s.dur, END_HOLD)
-  t += s.dur
+const laid = layoutFrames(all, {
+  fps: FPS,
+  voiceLen,
+  gap: GAP,
+  sectionGap: SECTION_GAP,
+  beat: BEAT,
+  chapter: CHAPTER,
+  endHold: END_HOLD
 })
-const total = t
+all.forEach((s, i) => {
+  Object.assign(s, laid.slides[i])
+  s.audio = voiceLen(s)
+  s.start = s.f0 / FPS
+  s.dur = s.nf / FPS
+  s.astart = s.af0 / FPS
+})
+const totalFrames = laid.frames
+const total = totalFrames / FPS
 
 // ---------- words and overlay timing (overlays.mjs) ----------
 // when each word is spoken (estimated within its take), on the slide it's shown under
 for (const s of all) s._words = []
 for (const s of all) {
-  let c = s.astart
+  let c = 0
   for (const k of s.takes) {
     c += k.gap
-    const ws = wordTimes(k.text, takeLen(k), c)
+    const ws = wordTimes(k.text, takeLen(k), c).map((w) => ({ ...w, fa: s.af0 }))
     if (!k.parts) s._words.push(...ws)
     else {
       let n = 0
@@ -824,7 +852,7 @@ const atFor = (s, at) => {
   let sec = at
   if (typeof at === 'string') {
     const i = findWord(s._words, at)
-    sec = i < 0 ? 0 : s._words[i].at - s.start
+    sec = i < 0 ? 0 : (s._words[i].fa - s.f0) / FPS + s._words[i].at
   }
   return Math.round(Math.max(0, Math.min(sec, s.dur - 0.3)) * 1000) / 1000
 }
@@ -867,26 +895,21 @@ if (!onlySlides) {
 // timed against its voice; every other slide is one frame.
 const frames = []
 for (const s of all) {
-  const parts =
-    s.layout === 'subscribe'
-      ? [
-          [0, 0.4],
-          [1, 0.15],
-          [2, 0.45]
-        ]
-      : [[null, 1]]
-  let at = s.start
-  parts.forEach(([f, frac], k) => {
-    const dur = k === parts.length - 1 ? s.start + s.dur - at : s.dur * frac
+  const split = s.layout === 'subscribe' ? subFrames(s.nf) : [s.nf]
+  let f0 = s.f0
+  split.forEach((nf, k) => {
+    const f = split.length > 1 ? k : null
     frames.push({
       s,
       f,
       k,
       png: join(vdir, 'slides', s.id + (f == null ? '' : `-${k + 1}`) + '.png'),
-      start: at,
-      dur
+      f0,
+      nf,
+      start: f0 / FPS,
+      dur: nf / FPS
     })
-    at += dur
+    f0 += nf
   })
 }
 
@@ -905,14 +928,14 @@ const fadeOut = (i) => {
   if (!b || P.fade === 0) return 0
   if (a.s === b.s) return 0
   if (punchy(a.s) || punchy(b.s)) return 0
-  return P.fade
+  return tailFrames(P.fade, FPS)
 }
 // `filmed` = the slide's own camera moves it for the whole slot (slide.html), so no push-in on top. A slide that
 // draws pins has no push-in either: a pin stays steady across the cuts instead of zooming with each slide.
 const plan = (i, filmed = false) => {
   const fr = frames[i]
   const T = fadeOut(i)
-  const n = Math.max(1, Math.round((fr.dur + T) * FPS))
+  const n = Math.max(1, fr.nf + T)
   const punch = punchy(fr.s)
   const z =
     !filmed && pushes(fr.s) && !fr.s._pins?.length
@@ -927,15 +950,20 @@ const plan = (i, filmed = false) => {
   return { T, n, vf }
 }
 const ENC = ['-c:v', 'libx264', '-crf', '16', '-preset', 'veryfast', '-pix_fmt', 'yuv420p']
-const stillClip = (fr, i) => {
+const stillFile = (fr, i) => {
   const { n, vf } = plan(i)
   const key = createHash('sha1')
     .update(readFileSync(fr.png))
     .update(`|${n}|${vf}`)
     .digest('hex')
     .slice(0, 16)
-  const file = join(clipsDir, key + '.mp4')
-  if (!existsSync(file))
+  return join(clipsDir, key + '.mp4')
+}
+const stillClip = (fr, i) => {
+  const { n, vf } = plan(i)
+  const file = stillFile(fr, i)
+  if (!existsSync(file)) {
+    const part = partFor(file)
     execFileSync('ffmpeg', [
       '-hide_banner',
       '-loglevel',
@@ -952,8 +980,10 @@ const stillClip = (fr, i) => {
       '-vf',
       vf,
       ...ENC,
-      file
+      part
     ])
+    keep(part, file)
+  }
   return file
 }
 
@@ -977,12 +1007,12 @@ async function animClip(fr, i, spec) {
       [
         animTemplate,
         label(fr.s.sec),
-        JSON.stringify(spec),
-        style.brand ? fr.start.toFixed(2) : '',
-        fr.dur.toFixed(2),
+        JSON.stringify(drawSpec(spec)),
+        fr.s._bar ?? '',
+        fr.nf,
         n,
         vf,
-        VERT ? 'anim1v' : 'anim1',
+        VERT ? 'anim2v' : 'anim2',
         overOnly ? 'over' : '',
         CAPBAND ? 'cap' : ''
       ].join('|')
@@ -1023,6 +1053,7 @@ async function animClip(fr, i, spec) {
       ? `loop=loop=-1:size=${L}:start=${intro},`
       : 'tpad=stop_mode=clone:stop=-1,'
   const filter = info.full ? plan(i, true).vf : vf
+  const part = partFor(file)
   const ffp = spawn(
     'ffmpeg',
     [
@@ -1043,7 +1074,7 @@ async function animClip(fr, i, spec) {
       '-frames:v',
       String(n),
       ...ENC,
-      file
+      part
     ],
     { stdio: ['pipe', CHILD_OUT, 'inherit'] }
   )
@@ -1057,6 +1088,7 @@ async function animClip(fr, i, spec) {
   }
   ffp.stdin.end()
   await done
+  keep(part, file)
   return file
 }
 
@@ -1154,7 +1186,7 @@ for (const fr of frames) {
       spec,
       {
         label: label(s.sec),
-        progress: total ? fr.start / total : 0,
+        progress: s._bar,
         ...CHROME
       }
     ]
@@ -1223,11 +1255,11 @@ for (const s of tooLong) {
   wrote('sheet', join(vdir, 'sheet.png'))
 }
 // burned-in captions: one transparent PNG per 2–4-word chunk (karaoke: per word), drawn by the page in the
-// video's fonts (this ffmpeg may lack libass/drawtext), laid over the video as one track when muxing
+// video's fonts (this ffmpeg may lack libass/drawtext), laid over each part of the video as it is encoded
 const capDir = join(vdir, 'captions')
-let capList = null
+let capCues = null
 if (CAPTIONS && !onlySlides && !failed)
-  capList = await renderCaptions(WORDCAPS ? wordCues(CAPTIONS) : captionCues())
+  capCues = await renderCaptions(WORDCAPS ? wordCues(CAPTIONS) : captionCues())
 await browser.close()
 if (failed) {
   note('render-video: fix the slide problems above and re-run.')
@@ -1314,18 +1346,9 @@ const silence = (sec) => {
   return p
 }
 // laid out by voice start, not by slide: a line that starts under a chapter card plays straight on
-const aList = []
-let at = 0
-for (const s of all) {
-  if (!s.say.length) continue
-  if (s.astart - at > 0.001) aList.push(silence(s.astart - at))
-  s.takes.forEach((k) => {
-    if (k.gap > 0.0005) aList.push(silence(k.gap))
-    aList.push(join(vdir, 'voice', k.id + '.wav'))
-  })
-  at = s.astart + s.audio
-}
-if (total - at > 0.001) aList.push(silence(total - at))
+const aList = voiceTrack(all, takeLen, total).map((p) =>
+  p.take ? join(vdir, 'voice', p.take + '.wav') : silence(p.silence)
+)
 writeFileSync(join(tmp, 'a.txt'), aList.map((p) => `file '${p}'`).join('\n'))
 // normalise every piece to the same PCM format, then join
 ff([
@@ -1492,173 +1515,162 @@ let audioFile = join(tmp, 'voice.wav')
 }
 
 // ---------- video ----------
-const silent = join(tmp, 'video.mp4')
-if (!moving) {
-  // pace 1–2: still slides joined with hard cuts (fast)
-  const vList = []
-  for (const fr of frames) vList.push(`file '${fr.png}'`, `duration ${fr.dur.toFixed(3)}`)
-  vList.push(`file '${frames[frames.length - 1].png}'`)
-  writeFileSync(join(tmp, 'v.txt'), vList.join('\n'))
-  console.log('encoding video (still slides, cuts)…')
-  stage('join', 1)
-  ff(
-    [
-      '-f',
-      'concat',
-      '-safe',
-      '0',
-      '-i',
-      join(tmp, 'v.txt'),
-      '-vf',
-      'fps=30,format=yuv420p',
-      '-c:v',
-      'libx264',
-      '-tune',
-      'stillimage',
-      '-crf',
-      '20',
-      '-preset',
-      'medium',
-      silent
-    ],
-    { stdio: ['inherit', CHILD_OUT, 'inherit'] }
-  )
-} else {
+const partsDir = join(vdir, 'parts')
+mkdirSync(partsDir, { recursive: true })
+const ffVersion = execFileSync('ffmpeg', ['-version'], { encoding: 'utf8' }).split('\n')[0]
+const PART_ENC = [
+  '-c:v',
+  'libx264',
+  ...(moving ? [] : ['-tune', 'stillimage']),
+  '-crf',
+  '20',
+  '-preset',
+  'medium',
+  '-pix_fmt',
+  'yuv420p',
+  '-profile:v',
+  'high',
+  '-level:v',
+  '4.0',
+  '-video_track_timescale',
+  '15360'
+]
+const pngId = (p) => createHash('sha1').update(readFileSync(p)).digest('hex').slice(0, 16)
+const clipOf = (i) => {
+  const fr = frames[i]
+  const file = fr.animFile || stillFile(fr, i)
+  return { i, file, id: basename(file), slot: fr.nf, tail: plan(i).T }
+}
+const parts = splitFrames(frames, Number(process.env.YT_CHUNK) || 8).map(({ from, to }) => {
+  const items = []
+  for (let i = from; i < to; i++)
+    items.push(
+      moving ? clipOf(i) : { i, png: frames[i].png, id: pngId(frames[i].png), slot: frames[i].nf }
+    )
+  const head = moving && from > 0 && fadeOut(from - 1) > 0 ? clipOf(from - 1) : null
+  const f0 = frames[from].f0
+  const len = items.reduce((a, it) => a + it.slot, 0)
+  const caps = capCues ? captionSlices(capCues.cues, f0, f0 + len) : []
+  const key = partKey({
+    base: ['part1', ffVersion, VW, VH, FPS, moving ? 'move' : 'still', PART_ENC],
+    head,
+    items,
+    captions: caps,
+    blank: capCues?.blank
+  })
+  const file = join(partsDir, key + '.mp4')
+  return { key, file, head, items, caps, len, reused: existsSync(file) }
+})
+if (moving) {
   // pace 3–5 or animated slides: one clip per frame (see "clip plan"), joined with crossfades
   mkdirSync(clipsDir, { recursive: true })
+  const needed = new Set()
+  for (const p of parts.filter((x) => !x.reused))
+    for (const it of [p.head, ...p.items]) if (it) needed.add(it.i)
   stage('clips', frames.length)
-  const clips = frames.map((fr, i) => {
-    const { T, n } = plan(i)
-    const clip = { file: fr.animFile || stillClip(fr, i), len: n / FPS, T }
+  frames.forEach((fr, i) => {
+    if (needed.has(i) && !fr.animFile) stillClip(fr, i)
     progress(where(fr.s))
-    return clip
   })
-  console.log(`rendered ${clips.length} clips (cached in ${clipsDir})`)
-
-  // join a run of clips: crossfade where T > 0, cut otherwise. Output length = Σ slot + last T.
-  let chunkNo = 0
-  const join_ = (list) => {
-    const out = join(tmp, `chunk-${++chunkNo}.mp4`)
-    if (list.length === 1) return { ...list[0] }
-    const inputs = list.flatMap((c) => ['-i', c.file])
-    // every input and every intermediate on the same frame rate + timebase, or xfade refuses to join them
-    const f = list.map((_, i) => `[${i}:v]fps=${FPS},settb=AVTB[i${i}]`)
-    let prev = '[i0]'
-    let acc = list[0].len
-    for (let i = 1; i < list.length; i++) {
-      const T = list[i - 1].T
-      const lab = `[v${i}]`
-      if (T > 0) {
-        f.push(
-          `${prev}[i${i}]xfade=transition=fade:duration=${T}:offset=${(acc - T).toFixed(4)},settb=AVTB${lab}`
-        )
-        acc = acc - T + list[i].len
-      } else {
-        f.push(`${prev}[i${i}]concat=n=2:v=1:a=0,settb=AVTB${lab}`)
-        acc += list[i].len
-      }
-      prev = lab
+  console.log(`rendered ${needed.size} clips (cached in ${clipsDir})`)
+} else console.log('encoding video (still slides, cuts)…')
+stage('join', parts.length)
+parts.forEach((p, k) => {
+  if (!p.reused) {
+    const inputs = []
+    if (moving) {
+      for (const it of [p.head, ...p.items]) if (it) inputs.push('-i', it.file)
+    } else {
+      const list = join(tmp, `still-${k}.txt`)
+      writeFileSync(list, stillList(p.items, FPS))
+      inputs.push('-f', 'concat', '-safe', '0', '-i', list)
     }
-    ff([
-      ...inputs,
-      '-filter_complex',
-      f.join(';'),
-      '-map',
-      prev,
-      '-c:v',
-      'libx264',
-      '-crf',
-      '16',
-      '-preset',
-      'veryfast',
-      '-pix_fmt',
-      'yuv420p',
-      out
-    ])
-    return { file: out, len: acc, T: list[list.length - 1].T }
-  }
-  const CHUNK = Number(process.env.YT_CHUNK) || 25 // clips per ffmpeg join (env only to test the multi-pass path)
-  let level = clips
-  // every join, plus the encode of the joined video
-  let joins = 1
-  for (let n = clips.length; n > 1; n = Math.ceil(n / CHUNK)) joins += Math.ceil(n / CHUNK)
-  stage('join', joins)
-  while (level.length > 1) {
-    const next = []
-    for (let i = 0; i < level.length; i += CHUNK) {
-      next.push(join_(level.slice(i, i + CHUNK)))
-      progress()
+    if (p.caps.length) {
+      const list = join(tmp, `captions-${k}.txt`)
+      writeFileSync(list, captionList(p.caps, p.len, capCues.blank, FPS))
+      inputs.push('-f', 'concat', '-safe', '0', '-i', list)
     }
-    level = next
-    console.log(`joined into ${level.length} part${level.length > 1 ? 's' : ''}…`)
+    const part = partFor(p.file)
+    ff(
+      [
+        ...inputs,
+        '-filter_complex',
+        partFilter({
+          fps: FPS,
+          head: p.head,
+          items: p.items,
+          captions: p.caps.length > 0,
+          still: !moving
+        }),
+        '-map',
+        '[v]',
+        '-frames:v',
+        String(p.len),
+        ...PART_ENC,
+        part
+      ],
+      { stdio: ['inherit', CHILD_OUT, 'inherit'] }
+    )
+    keep(part, p.file)
   }
-  ff(
-    [
-      '-i',
-      level[0].file,
-      '-t',
-      total.toFixed(3),
-      '-c:v',
-      'libx264',
-      '-crf',
-      '20',
-      '-preset',
-      'medium',
-      '-pix_fmt',
-      'yuv420p',
-      silent
-    ],
-    { stdio: ['inherit', CHILD_OUT, 'inherit'] }
-  )
-}
-progress()
+  progress({ reused: p.reused })
+})
+console.log(`joined ${parts.length} parts (${parts.filter((p) => p.reused).length} reused)`)
 
-console.log(capList ? 'muxing sound and captions…' : 'muxing sound…')
+console.log('muxing sound…')
 stage('mux')
+writeFileSync(
+  join(tmp, 'parts.txt'),
+  parts.map((p) => `file '${p.file}'\nduration ${(p.len / FPS).toFixed(6)}`).join('\n')
+)
+const muxPart = partFor(outFile)
 ff(
   [
+    '-f',
+    'concat',
+    '-safe',
+    '0',
     '-i',
-    silent,
+    join(tmp, 'parts.txt'),
     '-i',
     audioFile,
-    ...(capList
-      ? [
-          '-f',
-          'concat',
-          '-safe',
-          '0',
-          '-i',
-          capList,
-          '-filter_complex',
-          `[2:v]fps=${FPS},format=rgba[c];[0:v][c]overlay=0:0:eof_action=pass,format=yuv420p[v]`,
-          '-map',
-          '[v]',
-          '-c:v',
-          'libx264',
-          '-crf',
-          '18',
-          '-preset',
-          'medium'
-        ]
-      : ['-map', '0:v', '-c:v', 'copy']),
+    '-map',
+    '0:v',
     '-map',
     '1:a',
+    '-c:v',
+    'copy',
     '-af',
-    'loudnorm=I=-16:TP=-1.5:LRA=11',
+    'loudnorm=I=-16:TP=-1.5:LRA=11,apad',
     '-c:a',
     'aac',
     '-b:a',
     '160k',
     '-ar',
     '48000',
+    '-t',
+    total.toFixed(6),
     '-movflags',
     '+faststart',
-    '-shortest',
-    outFile
+    muxPart
   ],
   { stdio: ['inherit', CHILD_OUT, 'inherit'] }
 )
+keep(muxPart, outFile)
 rmSync(tmp, { recursive: true, force: true })
+if (!FIRST) {
+  const sweep = (dir, keep) => {
+    for (const f of existsSync(dir) ? readdirSync(dir) : []) {
+      const p = join(dir, f)
+      if (!keep.has(f) && statSync(p).mtimeMs < started) rmSync(p, { force: true })
+    }
+  }
+  sweep(partsDir, new Set(parts.map((p) => basename(p.file))))
+  sweep(
+    capDir,
+    new Set(capCues ? [...capCues.cues.map((c) => basename(c.png)), basename(capCues.blank)] : [])
+  )
+}
 
 // ---------- subtitles + chapters (real times) ----------
 const ts = (sec) => {
@@ -1669,11 +1681,11 @@ const ts = (sec) => {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`
 }
 // each spoken take split into pieces (sentences for the .srt, 2–4-word chunks for a Short's captions), its
-// length shared out by characters: [{ at, end, text }]
+// length shared out by characters: [{ at, end, from, to, text }] (from and to in frames)
 function timedPieces(split) {
   const out = []
   for (const s of all.filter((x) => x.say.length)) {
-    let c = s.astart
+    let c = 0
     for (const k of s.takes) {
       c += k.gap
       const pieces = split(k.text)
@@ -1681,7 +1693,13 @@ function timedPieces(split) {
       const len = takeLen(k)
       for (const x of pieces) {
         const d = (x.length / chars) * len
-        out.push({ at: c, end: c + d, text: x })
+        out.push({
+          at: s.astart + c,
+          end: s.astart + c + d,
+          from: s.af0 + Math.round(c * FPS),
+          to: s.af0 + Math.round((c + d) * FPS),
+          text: x
+        })
         c += d
       }
     }
@@ -1697,10 +1715,15 @@ const sentencesOf = (text) =>
 function wordCues(mode) {
   const out = []
   for (const s of all) {
-    let c = s.astart
+    let c = 0
     for (const k of s.takes) {
       c += k.gap
-      out.push(...wordStates(wordTimes(k.text, takeLen(k), c), mode))
+      for (const w of wordStates(wordTimes(k.text, takeLen(k), c), mode))
+        out.push({
+          ...w,
+          from: s.af0 + Math.round(w.at * FPS),
+          to: s.af0 + Math.round(w.end * FPS)
+        })
       c += takeLen(k)
     }
   }
@@ -1723,40 +1746,49 @@ function captionCues() {
 }
 // draws each caption on a transparent page (the video's display font, white with a thick outline in the theme's
 // ink; a Short: centred at y ≈ 1340, under the slide text, above YouTube's title overlay; a long video: a band
-// at the bottom, y ≈ 900–1030, which the slides keep clear) and writes an ffmpeg concat list that shows each one
-// for its time and nothing in between. A cue is {at, end, text} (chunk) or {at, end, html} (karaoke, pill).
+// at the bottom, y ≈ 900–1030, which the slides keep clear). Each PNG is named after its text and look, so a
+// re-render draws only the new ones. A cue is {from, to, text} (chunk) or {from, to, html} (karaoke, pill).
 async function renderCaptions(cues) {
-  rmSync(capDir, { recursive: true, force: true })
   mkdirSync(capDir, { recursive: true })
   const ink = style.theme?.second || '#111'
   const acc = style.theme?.accent || '#eaa73d'
   const [box, FS, SW] = VERT
     ? ['left:90px;right:120px;top:1270px;height:170px', 76, 16]
     : ['left:240px;right:240px;top:900px;height:130px', 62, 13]
+  const pageHtml = captionPage({
+    fonts: fontsCss(style),
+    width: VW,
+    height: VH,
+    box,
+    size: FS,
+    stroke: SW,
+    family: fam.display || 'sans-serif',
+    ink,
+    accent: acc,
+    mode: CAPTIONS
+  })
+  const look = createHash('sha1').update(`${pageHtml}|${VW}x${VH}|${FS}`).digest('hex')
+  const pngFor = (what) =>
+    join(capDir, createHash('sha1').update(`${look}|${what}`).digest('hex').slice(0, 20) + '.png')
   const p = await browser.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: 1 })
-  await p.setContent(
-    captionPage({
-      fonts: fontsCss(style),
-      width: VW,
-      height: VH,
-      box,
-      size: FS,
-      stroke: SW,
-      family: fam.display || 'sans-serif',
-      ink,
-      accent: acc,
-      mode: CAPTIONS
-    })
-  )
+  await p.setContent(pageHtml)
   await loadFonts(p)
-  const blank = join(capDir, 'blank.png')
-  await p.screenshot({ path: blank, omitBackground: true })
-  const list = []
-  let t = 0
+  const blank = pngFor('blank')
+  if (!existsSync(blank)) {
+    const part = partFor(blank)
+    await p.screenshot({ path: part, omitBackground: true })
+    keep(part, blank)
+  }
+  const out = []
+  let drawn = 0
   stage('captions', cues.length)
-  for (const [i, c] of cues.entries()) {
-    if (c.at - t > 0.001) list.push(`file '${blank}'`, `duration ${(c.at - t).toFixed(3)}`)
-    const png = join(capDir, `c${String(i + 1).padStart(4, '0')}.png`)
+  for (const c of cues) {
+    const png = pngFor(c.html != null ? 'html:' + c.html : 'text:' + c.text)
+    out.push({ png, from: c.from, to: c.to })
+    if (existsSync(png)) {
+      progress()
+      continue
+    }
     await p.evaluate(
       ([cue, FS]) => {
         const e = document.getElementById('c')
@@ -1775,17 +1807,15 @@ async function renderCaptions(cues) {
       },
       [c, FS]
     )
-    await p.screenshot({ path: png, omitBackground: true })
-    list.push(`file '${png}'`, `duration ${(c.end - c.at).toFixed(3)}`)
-    t = c.end
+    const part = partFor(png)
+    await p.screenshot({ path: part, omitBackground: true })
+    keep(part, png)
+    drawn++
     progress()
   }
-  list.push(`file '${blank}'`, `duration ${Math.max(0.1, total - t).toFixed(3)}`, `file '${blank}'`)
   await p.close()
-  const file = join(capDir, 'captions.txt')
-  writeFileSync(file, list.join('\n'))
-  console.log(`rendered ${cues.length} captions to ${capDir}`)
-  return file
+  console.log(`rendered ${cues.length} captions (${drawn} new) to ${capDir}`)
+  return { cues: out, blank }
 }
 
 const out = dirname(outFile)
@@ -1837,7 +1867,7 @@ wrote('video', outFile)
 const endSlide = all[all.length - 1]
 const mb = (statSync(outFile).size / 1048576).toFixed(1)
 console.log(
-  `wrote ${outFile}  (${VW}×${VH}, ${fmt(total)}, ${mb} MB, MP4 · H.264 + AAC, pace ${PACE}, voice ${VOICE}${capList ? `, ${CAPTIONS} captions` : ''}${SFX !== 'off' ? `, sfx ${SFX}` : ''}${MUSIC ? ', music' : ''})`
+  `wrote ${outFile}  (${VW}×${VH}, ${fmt(total)}, ${mb} MB, MP4 · H.264 + AAC, pace ${PACE}, voice ${VOICE}${capCues ? `, ${CAPTIONS} captions` : ''}${SFX !== 'off' ? `, sfx ${SFX}` : ''}${MUSIC ? ', music' : ''})`
 )
 console.log(
   FIRST

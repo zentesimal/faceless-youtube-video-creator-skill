@@ -19,7 +19,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig, skill } from './style.mjs'
 import { NARRATOR, TONES } from './tones.mjs'
-import { apiKey, langFor, listVoices, providerOf, speak, ttsDir } from './tts-setup.mjs'
+import { apiKey, langFor, listVoices, providerOf, speak, ttsDirFor } from './tts-setup.mjs'
 import { DEFAULT_MODEL, readsTags } from './voices.mjs'
 
 const args = process.argv.slice(2)
@@ -155,7 +155,7 @@ if (missing.length) {
   process.exit(2)
 }
 
-const outDir = join(ttsDir, 'samples')
+const outDir = join(ttsDirFor(), 'samples')
 const speed = Number(flag('--speed', '0.92'))
 for (const voice of voices) {
   const id = voice.replace(/[^\w.-]/g, '_')

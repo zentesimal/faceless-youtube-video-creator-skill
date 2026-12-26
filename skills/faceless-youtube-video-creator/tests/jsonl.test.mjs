@@ -1,7 +1,8 @@
 // The `--jsonl` option (scripts/jsonl.mjs, references/json-lines.md): standard output is one JSON object per line,
 // the text and the exit codes stay as they are without it, and no API key gets out.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { chmodSync, existsSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { describe, test } from 'node:test'
@@ -175,6 +176,45 @@ describe('the voice --jsonl', () => {
     ])
     assert.ok(!(r.stdout + r.stderr).includes(KEY))
   })
+})
+
+describe('stopping a script --jsonl', () => {
+  const stopped = async (t, body) => {
+    const dir = tmpProject(
+      {
+        'wait.mjs': `import { execFileSync } from 'node:child_process'
+          import { stage } from '${pathToFileURL(join(SCRIPTS, 'jsonl.mjs')).href}'
+          stage('wait')
+          ${body}`
+      },
+      t
+    )
+    const child = spawn(process.execPath, [join(dir, 'wait.mjs'), 'v', '--jsonl'], {
+      cwd: dir,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
+    let stdout = ''
+    child.stdout.on('data', (d) => (stdout += d))
+    child.stderr.resume()
+    await new Promise((ok) => child.stdout.once('data', ok))
+    await new Promise((ok) => setTimeout(ok, 200))
+    process.kill(-child.pid, 'SIGTERM')
+    const [code] = await once(child, 'close')
+    return { code, stdout }
+  }
+
+  for (const [what, body] of [
+    ['waiting on a command', "execFileSync('sleep', ['30'])"],
+    ['waiting on a timer', 'await new Promise((ok) => setTimeout(ok, 30000))']
+  ])
+    test(`a SIGTERM to its group while ${what}: exit 1 and a last problem saying it was cancelled`, async (t) => {
+      const r = await stopped(t, body)
+      assert.equal(r.code, 1)
+      const problems = of(r, 'problem')
+      assert.equal(problems.length, 1)
+      assert.match(problems.at(-1).message, /^cancelled: stopped before the end/)
+    })
 })
 
 describe('the pictures --jsonl', { skip }, () => {

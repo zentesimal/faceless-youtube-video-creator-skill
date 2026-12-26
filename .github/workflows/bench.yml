@@ -1,0 +1,71 @@
+name: Render benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Branch or tag to compare against
+        default: main
+      runs:
+        description: Runs per renderer; the tables show the median
+        default: '2'
+      variant:
+        description: base, chunk (captions), pace2 or still (pace 2, no animations)
+        default: base
+  push:
+    branches: [next]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: ${{ inputs.base || 'main' }} against ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUNS: ${{ inputs.runs || '2' }}
+      VARIANT: ${{ inputs.variant || 'base' }}
+      SKILL: skills/faceless-youtube-video-creator
+      REF: ${{ github.ref_name }}
+      BASE: ${{ inputs.base || 'main' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: branch
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE }}
+          path: base
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install ${{ env.BASE }}
+        working-directory: base/${{ env.SKILL }}
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Install ${{ github.ref_name }}
+        working-directory: branch/${{ env.SKILL }}
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Bench ${{ env.BASE }}
+        working-directory: branch/${{ env.SKILL }}
+        run: |
+          node tests/bench/render-bench.mjs --skill "$GITHUB_WORKSPACE/base/$SKILL" --label "$BASE" \
+            --runs "$RUNS" --variant "$VARIANT" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+      - name: Bench ${{ github.ref_name }}
+        working-directory: branch/${{ env.SKILL }}
+        run: |
+          node tests/bench/render-bench.mjs --label "$REF" \
+            --runs "$RUNS" --variant "$VARIANT" | tee -a "$GITHUB_STEP_SUMMARY"

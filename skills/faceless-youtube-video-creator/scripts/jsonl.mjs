@@ -13,6 +13,9 @@ if (JSONL) process.argv.splice(at, 1)
 /** Standard output for a child process: never ours when it carries JSON. */
 export const CHILD_OUT = JSONL ? 2 : 'inherit'
 
+export const CANCELLED =
+  'cancelled: stopped before the end; run it again to go on, what was finished is kept'
+
 let keys = null
 function mask(text) {
   keys ??= Object.keys(KNOWN)
@@ -75,9 +78,22 @@ if (JSONL) {
   console.log = toStderr
   console.warn = (...a) => tell('warning', format(...a))
   console.error = (...a) => tell('problem', format(...a))
-  process.on('uncaughtException', (e) => {
-    toStderr(e?.stack ?? e)
-    emit('problem', { message: String(e?.message ?? e).trim() })
+  let cancelled = false
+  const cancel = () => {
+    if (cancelled) return
+    cancelled = true
+    emit('problem', { message: CANCELLED })
     process.exit(1)
-  })
+  }
+  process.on('SIGTERM', cancel)
+  process.on('SIGHUP', cancel)
+  const crash = (e) =>
+    setTimeout(() => {
+      if (cancelled) return
+      toStderr(e?.stack ?? e)
+      emit('problem', { message: String(e?.message ?? e).trim() })
+      process.exit(1)
+    }, 50)
+  process.on('uncaughtException', crash)
+  process.on('unhandledRejection', crash)
 }

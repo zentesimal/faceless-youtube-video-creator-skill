@@ -232,6 +232,28 @@ Never edit the files in `references/` or a shipped look in `styles/` for your ch
 
 To change the skill itself, run its tests before and after: `npm test` in `skills/faceless-youtube-video-creator` (Node's built-in runner, offline; see [CONTRIBUTING.md](CONTRIBUTING.md#tests)). GitHub Actions runs them on every pull request.
 
+## Use from a program
+
+Another program can run the scripts instead of Claude Code:
+
+- **`--jsonl`** on `render-video.mjs`, `script-stats.mjs`, `render-thumbnails.mjs`, `youtube-meta.mjs` and `gen-images.mjs` prints stages, progress, problems and files as JSON lines ([format](skills/faceless-youtube-video-creator/references/json-lines.md)).
+- **The engine** in [`mcp/`](mcp/) runs them as jobs: it starts a script in your project folder, follows its lines, cancels it together with everything it started, and runs one render per video at a time. Node 20+ on macOS or Linux, no dependencies.
+
+```js
+import { createEngine } from '<repo>/mcp/lib/engine.mjs'
+
+const engine = createEngine()
+const job = engine.start({
+  project: '/path/to/project',
+  script: 'render-video',
+  args: ['videos/my-video']
+})
+job.on('event', (e) => console.log(e.type, e.stage ?? e.message ?? ''))
+const result = await job.result // { ok, status, code, problems, warnings, files, … }
+```
+
+`job.cancel()` stops it. Start the same job again to pick up from what was finished. The rest of the API is in [`mcp/README.md`](mcp/README.md).
+
 ## Looks
 
 ![The nine shipped looks, six sample slides each](docs/styles.png)
@@ -282,6 +304,7 @@ Ideas we're considering for upcoming versions. Want one sooner, or have another?
 
 | Idea                                         | What it would do                                                                                                                                                                                                                                                                                                                                                                                                     | Status              |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Engine for programs                          | Runs the scripts as jobs that another program can start, follow and cancel, one render per video at a time; the base for the MCP server and the web UI                                                                                                                                                                                                                                                               | ✅ In 0.23.0        |
 | Title model                                  | Before proposing titles, measures which title and opening features go with outlier views in your niche, for that video's viewer and topic (tagged by JEV, compared inside each channel), stores it in the video's folder for later videos, and ranks a battery of titles against it                                                                                                                                  | ✅ Shipped (0.19.0) |
 | Kinetic headlines                            | Headlines that come in word by word, zoom in, land from big or sharpen out of a blur, by layout and in turns; optional                                                                                                                                                                                                                                                                                               | ✅ Shipped (0.18.0) |
 | Listicle motion                              | A grid that pulls the few that matter into focus, a stepper that ticks off each item, a versus that lights the winner, a reacting sidekick and pill captions, each optional                                                                                                                                                                                                                                          | ✅ Shipped (0.16.0) |

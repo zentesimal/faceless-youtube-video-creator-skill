@@ -1,12 +1,13 @@
-# The test suite (skills/faceless-youtube-video-creator/tests/, `npm test`) on every pull request and every push
-# to main, on the oldest and newest Node the skill supports. Chromium is installed so the slides smoke test runs.
+# The test suite (skills/faceless-youtube-video-creator/tests/, `npm test`) and the engine's (mcp/tests/) on every
+# pull request and every push to main or next, on the oldest and newest Node the skill supports. Chromium and ffmpeg
+# are installed so the slides smoke test and the engine's render tests run.
 
 name: Tests
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, next]
 
 permissions:
   contents: read
@@ -29,4 +30,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm test
+      - run: npm test
+        working-directory: mcp

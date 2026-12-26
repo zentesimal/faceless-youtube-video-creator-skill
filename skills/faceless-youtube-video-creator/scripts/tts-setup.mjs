@@ -3,14 +3,14 @@
 // the environment or the project's .env (env.mjs).
 // Shared by render-video.mjs and voice-samples.mjs.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { env } from './env.mjs'
 import { CHILD_OUT, JSONL, stage } from './jsonl.mjs'
 import { loadConfig, skill } from './style.mjs'
 
 // cached in the project's workspace (shared by every video), not in the skill folder: a plugin's folder changes per version
-export const ttsDir = loadConfig(process.argv[2]).ttsDir
+export const ttsDirFor = (start = process.argv[2]) => loadConfig(start).ttsDir
 
 /** `kokoro`, `openai` or `elevenlabs`, from the voice name's prefix. */
 export const providerOf = (voice) => (voice.includes(':') ? voice.split(':')[0] : 'kokoro')
@@ -43,46 +43,57 @@ export function apiKey(provider, start = process.argv[2]) {
  * Creates the venv and, unless `model` is false (cloud voices only), downloads the Kokoro model files the first
  * time (~120 MB). Returns the venv's python.
  */
-export function ensureKokoro({ model = true } = {}) {
-  const py = join(ttsDir, 'venv', 'bin', 'python')
+export function ensureKokoro({ model = true, dir = ttsDirFor() } = {}) {
+  const venv = join(dir, 'venv')
+  const py = join(venv, 'bin', 'python')
+  const installing = join(venv, '.installing')
   const files = ['kokoro-v1.0.int8.onnx', 'voices-v1.0.bin']
-  if (existsSync(py) && (!model || files.every((f) => existsSync(join(ttsDir, f))))) return py
-  console.log(`setting up the Kokoro voice in ${ttsDir} (once, ~120 MB)…`)
+  if (
+    existsSync(py) &&
+    !existsSync(installing) &&
+    (!model || files.every((f) => existsSync(join(dir, f))))
+  )
+    return py
+  console.log(`setting up the Kokoro voice in ${dir} (once, ~120 MB)…`)
   stage('voice-setup')
-  mkdirSync(ttsDir, { recursive: true })
+  mkdirSync(venv, { recursive: true })
+  writeFileSync(installing, '')
   if (!existsSync(py))
-    execFileSync('python3', ['-m', 'venv', join(ttsDir, 'venv')], {
+    execFileSync('python3', ['-m', 'venv', venv], {
       stdio: ['inherit', CHILD_OUT, 'inherit']
     })
-  execFileSync(join(ttsDir, 'venv', 'bin', 'pip'), ['install', '-q', 'kokoro-onnx', 'soundfile'], {
+  execFileSync(join(venv, 'bin', 'pip'), ['install', '-q', 'kokoro-onnx', 'soundfile'], {
     stdio: ['inherit', CHILD_OUT, 'inherit']
   })
+  rmSync(installing, { force: true })
   for (const f of model ? files : [])
-    if (!existsSync(join(ttsDir, f)))
+    if (!existsSync(join(dir, f))) {
       execFileSync(
         'curl',
         [
           '-sSfL',
           '-o',
-          join(ttsDir, f),
+          join(dir, f + '.part'),
           `https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/${f}`
         ],
         { stdio: ['inherit', CHILD_OUT, 'inherit'] }
       )
+      renameSync(join(dir, f + '.part'), join(dir, f))
+    }
   return py
 }
 
 /** Voices available in voices-v1.0.bin. */
-export function listVoices() {
-  const py = ensureKokoro()
+export function listVoices(dir = ttsDirFor()) {
+  const py = ensureKokoro({ dir })
   const out = execFileSync(
     py,
     [
       '-I',
       '-c',
       'import json,sys; from kokoro_onnx import Kokoro; k=Kokoro(sys.argv[1],sys.argv[2]); print(json.dumps(sorted(k.get_voices())))',
-      join(ttsDir, 'kokoro-v1.0.int8.onnx'),
-      join(ttsDir, 'voices-v1.0.bin')
+      join(dir, 'kokoro-v1.0.int8.onnx'),
+      join(dir, 'voices-v1.0.bin')
     ],
     { encoding: 'utf8' }
   )
@@ -96,10 +107,18 @@ export function listVoices() {
 export function speak(
   lines,
   outDir,
-  { voice, speed, lang = langFor(voice), maxPause = 0.2, model = '', instructions = '' }
+  {
+    voice,
+    speed,
+    lang = langFor(voice),
+    maxPause = 0.2,
+    model = '',
+    instructions = '',
+    dir = ttsDirFor()
+  }
 ) {
   const provider = providerOf(voice)
-  const env = { ...process.env, KOKORO_DIR: ttsDir }
+  const env = { ...process.env, KOKORO_DIR: dir }
   if (provider !== 'kokoro') {
     const key = apiKey(provider)
     if (!key)
@@ -108,7 +127,7 @@ export function speak(
       )
     env[KEYS[provider]] = key
   }
-  const py = ensureKokoro({ model: provider === 'kokoro' })
+  const py = ensureKokoro({ model: provider === 'kokoro', dir })
   stage('voice', lines.length)
   mkdirSync(outDir, { recursive: true })
   const linesPath = join(outDir, '.lines.json')

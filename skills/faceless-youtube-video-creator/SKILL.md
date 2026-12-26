@@ -694,7 +694,7 @@ Then the full render:
 node ${CLAUDE_SKILL_DIR}/scripts/render-video.mjs $W
 ```
 
-About 6 minutes for a 13-minute video at pace 1–2. Pace 3–6 also renders a motion clip for every slide, which adds several minutes, and animations film each animated slide frame by frame (about 2–3 s a slide, so roughly 5 more minutes for 150 slides); the clips are cached, so re-renders after small edits are quick (the voice is cached per slide too). It writes `$W/out/video.mp4`, `video.srt` and `chapters.txt` with the **real** chapter times. The end slide is held at least 20 s for the end screen. The first run sets up the Kokoro voice in `<workspace>/.tts/` (needs PyPI and github.com). Needs `ffmpeg` on the PATH (§0).
+About 6 minutes for a 13-minute video at pace 1–2. Pace 3–6 also renders a motion clip for every slide, which adds several minutes, and animations film each animated slide frame by frame (about 2–3 s a slide, so roughly 5 more minutes for 150 slides); the clips and the parts of the video are cached, so a re-render after a small edit encodes only the parts it touched (the voice is cached per slide too). It writes `$W/out/video.mp4`, `video.srt` and `chapters.txt` with the **real** chapter times. The end slide is held at least 20 s for the end screen. The first run sets up the Kokoro voice in `<workspace>/.tts/` (needs PyPI and github.com). Needs `ffmpeg` on the PATH (§0).
 
 Verify:
 

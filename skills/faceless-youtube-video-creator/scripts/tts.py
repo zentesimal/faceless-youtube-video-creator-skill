@@ -147,6 +147,20 @@ def synth_elevenlabs(text, voice_id, model, settings=None):
     return np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768.0, rate
 
 
+def write_wav(path, samples, rate):
+    folder, name = os.path.split(path)
+    part = os.path.join(folder, f".{os.path.splitext(name)[0]}.{os.getpid()}.wav")
+    sf.write(part, samples, rate)
+    os.replace(part, path)
+
+
+def save_cache(cache, path):
+    part = f"{path}.{os.getpid()}"
+    with open(part, "w") as f:
+        json.dump(cache, f)
+    os.replace(part, path)
+
+
 def tempo(x, rate, speed):
     """Changes the pace without changing the pitch (ffmpeg atempo), for voices with no speed setting of their own."""
     if abs(speed - 1.0) < 1e-3:
@@ -229,7 +243,7 @@ for i, line in enumerate(lines):
             samples, rate = kokoro.create(line["text"], voice=voice, speed=l_speed, lang=lang)
         else:
             sys.exit(f"tts: unknown voice provider '{provider}' (use a Kokoro voice, openai:<voice> or elevenlabs:<id>)")
-        sf.write(raw, samples, rate)
+        write_wav(raw, samples, rate)
         print(f"  voice {i + 1}/{len(lines)} {lid}", file=sys.stderr, flush=True)
     cache[lid] = key
     cut_key = f"{key}|{l_speed if cloud else ''}|{l_pause}"
@@ -237,7 +251,7 @@ for i, line in enumerate(lines):
         x, rate = sf.read(raw)
         if cloud:
             x = tempo(x, rate, l_speed)
-        sf.write(wav, cap_pauses(x, rate, l_pause), rate)
+        write_wav(wav, cap_pauses(x, rate, l_pause), rate)
         cuts[lid] = cut_key
     info = sf.info(wav)
     durations[lid] = round(info.frames / info.samplerate, 3)
@@ -246,7 +260,7 @@ for i, line in enumerate(lines):
         os.write(progress_fd, (json.dumps(event) + "\n").encode())
     # saved as it goes, so an interrupted run keeps what it already bought
     if i % 10 == 9:
-        json.dump(cache, open(cache_path, "w"))
+        save_cache(cache, cache_path)
 
-json.dump(cache, open(cache_path, "w"))
+save_cache(cache, cache_path)
 print(json.dumps(durations))

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import {
@@ -6,6 +7,7 @@ import {
   env,
   envFile,
   envSource,
+  keyStatus,
   openaiHint,
   parseEnv,
   projectDir
@@ -60,6 +62,37 @@ describe('env.mjs lookup', () => {
     assert.equal(envSource('FACELESS_TEST_B', W), 'environment')
     assert.equal(env('FACELESS_TEST_MISSING', W), undefined)
     assert.equal(envSource('FACELESS_TEST_MISSING', W), null)
+  })
+
+  test('a caller can name the folder that stands in for the cwd', (t) => {
+    const dir = tmpProject(
+      {
+        'faceless-youtube.config.json': {},
+        '.env': 'FACELESS_TEST_HOME=from-home\n',
+        'videos/a/x.txt': ''
+      },
+      t
+    )
+    const loose = tmpProject({ '.env': 'FACELESS_TEST_HOME=loose\n' }, t)
+    assert.equal(projectDir(undefined, join(dir, 'videos')), dir)
+    assert.equal(projectDir(join(dir, 'videos', 'a'), loose), dir)
+    assert.equal(projectDir(undefined, loose), loose)
+    assert.equal(env('FACELESS_TEST_HOME', undefined, join(dir, 'videos', 'a')), 'from-home')
+    assert.equal(envSource('FACELESS_TEST_HOME', undefined, loose), join(loose, '.env'))
+  })
+
+  test('keyStatus says where each key comes from, reads the .env as it is now and never holds a value', (t) => {
+    const dir = tmpProject({ 'faceless-youtube.config.json': {}, 'videos/a/x.txt': '' }, t)
+    const secret = 'sk-test-keystatus-0123456789'
+    const before = keyStatus(join(dir, 'videos', 'a'), { YOUTUBE_API_KEY: secret })
+    assert.deepEqual(Object.keys(before), Object.keys(KNOWN))
+    assert.deepEqual(before.OPENAI_API_KEY, { set: false, source: null })
+    assert.deepEqual(before.YOUTUBE_API_KEY, { set: true, source: 'environment' })
+    writeFileSync(join(dir, '.env'), `OPENAI_API_KEY=${secret}\n`)
+    const after = keyStatus(dir, {})
+    assert.deepEqual(after.OPENAI_API_KEY, { set: true, source: join(dir, '.env') })
+    assert.deepEqual(after.YOUTUBE_API_KEY, { set: false, source: null })
+    assert.ok(!JSON.stringify([before, after]).includes(secret))
   })
 
   test('KNOWN documents every key the skill reads', () => {
