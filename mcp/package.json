@@ -1,6 +1,6 @@
 {
   "name": "openvideocreator-mcp",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "description": "Runs the Faceless YouTube Video Creator scripts as jobs that a program can follow and cancel.",
   "license": "MIT",
   "type": "module",
@@ -8,7 +8,9 @@
     "node": ">=20"
   },
   "exports": {
-    "./engine": "./lib/engine.mjs"
+    "./engine": "./lib/engine.mjs",
+    "./ops": "./lib/ops/index.mjs",
+    "./playbooks": "./lib/playbooks.mjs"
   },
   "files": [
     "lib"

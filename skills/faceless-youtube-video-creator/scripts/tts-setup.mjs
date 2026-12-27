@@ -18,6 +18,31 @@ export const providerOf = (voice) => (voice.includes(':') ? voice.split(':')[0] 
 /** The cloud voices' API key variable, per provider. */
 export const KEYS = { openai: 'OPENAI_API_KEY', elevenlabs: 'ELEVENLABS_API_KEY' }
 
+export const KOKORO_FILES = ['kokoro-v1.0.int8.onnx', 'voices-v1.0.bin']
+
+export const VOICE_PYTHON = { min: 10, max: 14 }
+
+function runQuiet(cmd, args) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 30000 })
+  return r.error ? null : { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` }
+}
+
+export function pythonFits(version) {
+  const m = String(version ?? '').match(/^3\.(\d+)/)
+  return !!m && Number(m[1]) >= VOICE_PYTHON.min && Number(m[1]) <= VOICE_PYTHON.max
+}
+
+export function voicePython(run = runQuiet) {
+  const minors = []
+  for (let n = VOICE_PYTHON.max; n >= VOICE_PYTHON.min; n--) minors.push(`python3.${n}`)
+  for (const cmd of ['python3', ...minors]) {
+    const r = run(cmd, ['--version'])
+    const version = r?.code === 0 ? r.out.match(/(\d+\.\d+(?:\.\d+)?)/)?.[1] : null
+    if (pythonFits(version)) return { cmd, version }
+  }
+  return null
+}
+
 /**
  * Language of the voice. Kokoro's comes from the voice name (ef_/em_ = Spanish, bf_/bm_ = British); cloud voices
  * are multilingual, so they speak the video's language.
@@ -47,7 +72,7 @@ export function ensureKokoro({ model = true, dir = ttsDirFor() } = {}) {
   const venv = join(dir, 'venv')
   const py = join(venv, 'bin', 'python')
   const installing = join(venv, '.installing')
-  const files = ['kokoro-v1.0.int8.onnx', 'voices-v1.0.bin']
+  const files = KOKORO_FILES
   if (
     existsSync(py) &&
     !existsSync(installing) &&
@@ -58,10 +83,20 @@ export function ensureKokoro({ model = true, dir = ttsDirFor() } = {}) {
   stage('voice-setup')
   mkdirSync(venv, { recursive: true })
   writeFileSync(installing, '')
-  if (!existsSync(py))
-    execFileSync('python3', ['-m', 'venv', venv], {
+  if (existsSync(py) && !pythonFits(runQuiet(py, ['--version'])?.out.match(/(\d+\.\d+)/)?.[1]))
+    rmSync(venv, { recursive: true, force: true })
+  if (!existsSync(py)) {
+    const python = voicePython()
+    if (!python)
+      throw new Error(
+        `the free voice needs Python 3.${VOICE_PYTHON.min} to 3.${VOICE_PYTHON.max} on the PATH (python3, or python3.${VOICE_PYTHON.max} and older)`
+      )
+    mkdirSync(venv, { recursive: true })
+    writeFileSync(installing, '')
+    execFileSync(python.cmd, ['-m', 'venv', venv], {
       stdio: ['inherit', CHILD_OUT, 'inherit']
     })
+  }
   execFileSync(join(venv, 'bin', 'pip'), ['install', '-q', 'kokoro-onnx', 'soundfile'], {
     stdio: ['inherit', CHILD_OUT, 'inherit']
   })

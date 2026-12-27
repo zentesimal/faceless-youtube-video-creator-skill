@@ -20,6 +20,7 @@
 //   --vertical a Short (also style.json "format": "short"): 1080×1920, sections [HOOK] [PAYOFF] [LOOP], no chapter
 //              cards, label, logo or progress bar, captions burned in (style.json "captions": false = off), pace ≥ 4
 //              unless --pace says otherwise. Writes $W/out/short.mp4 + short.srt (../references/shorts-playbook.md)
+//   --specs    print what --slides would show as JSON on standard output, without a browser (slide-spec.mjs)
 //
 // Optional, each its own style.json setting, all off by default (overlays.mjs; spec: video-playbook.md):
 //   "pace": 6           overload: ≤ 2.5 s a visual, hard cuts with a punch-in on every slide, and a slide that
@@ -61,7 +62,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ENTRANCE_MODES, assignEntrances, entranceMode } from './entrance.mjs'
 import { keep, lock, partFor } from './guard.mjs'
-import { CHILD_OUT, note, problem, progress, stage, warning, wrote } from './jsonl.mjs'
+import { CHILD_OUT, JSONL, note, problem, progress, stage, warning, wrote } from './jsonl.mjs'
 import {
   addSidekick,
   addSteps,
@@ -96,20 +97,10 @@ import {
   tailFrames,
   voiceTrack
 } from './parts.mjs'
-import { loadScreen } from './screens.mjs'
 import { readScript } from './script-reader.mjs'
+import { slideChrome, slidePage, slideSpec } from './slide-spec.mjs'
 import { STORY_FADE, STORY_MAX, STORY_MOVES, isStoryteller, storyChecks } from './storyteller.mjs'
-import {
-  channel,
-  dataUrl,
-  families,
-  fontsCss,
-  genPath,
-  launchBrowser,
-  loadStyle,
-  skill,
-  themeWarnings
-} from './style.mjs'
+import { families, fontsCss, launchBrowser, loadStyle, skill, themeWarnings } from './style.mjs'
 import { NARRATOR, TONE_NAMES, delivery } from './tones.mjs'
 import { langFor, providerOf, speak } from './tts-setup.mjs'
 import { DEFAULT_MODEL, defaultSpeed, readsTags, voiceWpm } from './voices.mjs'
@@ -143,7 +134,10 @@ const preview = new Set(
     .map((x) => x.trim())
     .filter(Boolean)
 )
-const onlySlides = args.includes('--slides') || preview.size > 0
+const SPECS = args.includes('--specs')
+if (SPECS && JSONL) stop('--specs prints JSON itself: leave out --jsonl')
+if (SPECS) console.log = console.error
+const onlySlides = args.includes('--slides') || preview.size > 0 || SPECS
 // a Short: 1080×1920 (slide.html › vertical), its own sections and checks
 const VERT = args.includes('--vertical') || style.format === 'short'
 const [VW, VH] = VERT ? [1080, 1920] : [1920, 1080]
@@ -268,9 +262,11 @@ const cameraFor = (s) => {
 }
 
 const vdir = join(W, 'video')
-mkdirSync(join(vdir, 'slides'), { recursive: true })
-const busy = lock(vdir)
-if (busy) stop(busy)
+if (!SPECS) {
+  mkdirSync(join(vdir, 'slides'), { recursive: true })
+  const busy = lock(vdir)
+  if (busy) stop(busy)
+}
 for (const w of style.story ? themeWarnings(style) : []) console.warn('warning: style.json ' + w)
 
 // ---------- script.md into slides ----------
@@ -668,36 +664,20 @@ let moving = P.fade > 0 || P.push.length > 0 || all.some(animated)
 
 // ---------- browser ----------
 const fam = families(style)
-const ytIcon = join(skill, 'assets/youtube/youtube-icon.svg')
-const html = readFileSync(join(skill, 'assets/slide.html'), 'utf8')
-  .replace('/*FONTS*/', () => fontsCss(style))
-  .replace('/*DOODLES*/', () => readFileSync(join(skill, 'assets/doodles.js'), 'utf8'))
-  .replace('/*SCENES*/', () => readFileSync(join(skill, 'assets/scenes.js'), 'utf8'))
-  .replace('/*SCREENS*/', () => readFileSync(join(skill, 'assets/screens.js'), 'utf8'))
-  .replace('__LOGO__', () => (style.brand && style.logo ? dataUrl(style.logo) : ''))
-  .replace('__YTICON__', () => (existsSync(ytIcon) ? dataUrl(ytIcon) : ''))
+const html = slidePage(style)
 const pagePath = join(vdir, '.slide.html')
-writeFileSync(pagePath, html)
-const ch = channel(style)
+if (!SPECS) writeFileSync(pagePath, html)
 // what the page draws around every slide: the same for the whole video (window.show's chrome, minus the label and
 // the progress); also part of a filmed clip's cache key
-const CHROME = {
-  brand: style.brand,
-  name: ch.name,
-  mascot: style.mascot,
-  theme: style.theme,
-  fonts: fam,
-  channel: ch,
-  lang: style.language === 'es' ? 'es' : 'en',
-  treat: style.screenTreat
-}
+const CHROME = slideChrome(style)
 
 let browser
-try {
-  browser = await launchBrowser(undefined, undefined, W)
-} catch (e) {
-  stop(e.message)
-}
+if (!SPECS)
+  try {
+    browser = await launchBrowser(undefined, undefined, W)
+  } catch (e) {
+    stop(e.message)
+  }
 
 // ---------- voice ----------
 const words = (s) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length
@@ -913,6 +893,36 @@ for (const s of all) {
   })
 }
 
+if (SPECS) {
+  const out = {
+    chrome: CHROME,
+    classes: [VERT && 'vertical', CAPBAND && 'capband'].filter(Boolean),
+    slides: [],
+    problems: [],
+    warnings: []
+  }
+  for (const fr of frames) {
+    const s = fr.s
+    const r = slideSpec(W, s, style, { frame: fr.f, camera: cameraFor(s), onlySlides })
+    const at = { slide: s.id, line: s.line ?? null }
+    out.slides.push({
+      id: s.id,
+      frame: fr.f,
+      line: s.line ?? null,
+      layout: s.layout,
+      start: fr.start,
+      dur: fr.dur,
+      label: label(s.sec),
+      progress: s._bar ?? null,
+      spec: r.spec
+    })
+    for (const message of r.problems) out.problems.push({ ...at, message })
+    for (const message of r.warnings) out.warnings.push({ ...at, message })
+  }
+  process.stdout.write(JSON.stringify(out) + '\n', () => process.exit(out.problems.length ? 2 : 0))
+  await new Promise(() => {})
+}
+
 // ---------- clip plan (pace 3–5, or any animated slide) ----------
 // Every frame becomes a clip (push-in where the pace wants it; animated slides are filmed frame by frame),
 // then clips are joined with crossfades. A clip runs `fade` seconds longer than its slot so the crossfade
@@ -1111,75 +1121,11 @@ let failed = false
 stage('slides', frames.length)
 for (const fr of frames) {
   const s = fr.s
-  const spec = {
-    ...s,
-    sec: undefined,
-    say: undefined,
-    beats: undefined,
-    beatEnd: undefined,
-    takes: undefined,
-    tones: undefined,
-    over: undefined,
-    pin: undefined,
-    unpin: undefined,
-    _words: undefined,
-    _pinList: undefined,
-    _glued: undefined,
-    glueNext: undefined,
-    _over: fr.f == null && s._over.length ? s._over : undefined,
-    _pins: s._pins.length
-      ? fr.f == null
-        ? s._pins
-        : s._pins.map((p) => ({ ...p, _changed: false, _enter: false }))
-      : undefined,
-    _frame: fr.f ?? undefined,
-    _camera: cameraFor(s)
-  }
-  if (s.layout === 'screen') {
-    const r = loadScreen(W, s, style.language)
-    if (r.error) {
-      problem(`PROBLEM [${s.id}, line ${s.line}]: ${r.error}`, where(s))
-      failed = true
-    } else spec._scr = r.scr
-  }
-  if (s.layout === 'image' && s.src) {
-    const p = resolve(W, s.src)
-    if (!existsSync(p)) {
-      problem(`PROBLEM [${s.id}, line ${s.line}]: image not found: ${s.src}`, where(s))
-      failed = true
-    } else spec._src = dataUrl(p)
-  }
-  // generated pictures (scripts/gen-images.mjs): an illustration (one picture, or `layers`: a backdrop and
-  // cut-outs), or a scene's background. Returns a data URL, or null after reporting it missing.
-  const picture = (src, prompt, kind) => {
-    const p = src ? resolve(W, src) : prompt ? genPath(W, prompt, style, kind) : null
-    if (p && existsSync(p)) return dataUrl(p)
-    const msg = `[${s.id}, line ${s.line}]: ${src ? 'image not found: ' + src : 'picture not generated yet: run scripts/gen-images.mjs'}`
-    if (onlySlides) warning('warning ' + msg + ' (placeholder for now)', where(s))
-    else {
-      problem('PROBLEM ' + msg, where(s))
-      failed = true
-    }
-    return null
-  }
-  if (s.layout === 'illustration' && Array.isArray(s.layers) && s.layers.length) {
-    const got = s.layers.map((l, j) => ({
-      src: picture(l.src, l.prompt, j ? 'layer' : 'backdrop'),
-      depth: l.depth ?? (s.layers.length > 1 ? j / (s.layers.length - 1) : 1),
-      blur: l.blur,
-      // where the cut-out's centre goes in the 1920×1080 frame, and its size (cut-outs come back centred)
-      x: l.x,
-      y: l.y,
-      scale: l.scale
-    }))
-    if (got.every((l) => l.src)) spec._layers = got
-  } else if (s.layout === 'illustration') {
-    const u = picture(s.src, s.prompt, 'illustration')
-    if (u) spec._src = u
-  } else if (s.layout === 'scene' && s.bg && typeof s.bg === 'object') {
-    const u = picture(s.bg.src, s.bg.prompt, 'background')
-    if (u) spec._bg = u
-  }
+  const made = slideSpec(W, s, style, { frame: fr.f, camera: cameraFor(s), onlySlides })
+  const spec = made.spec
+  for (const m of made.problems) problem(`PROBLEM [${s.id}, line ${s.line}]: ${m}`, where(s))
+  for (const m of made.warnings) warning(`warning [${s.id}, line ${s.line}]: ${m}`, where(s))
+  if (made.problems.length) failed = true
   await page.evaluate(
     ([spec, chrome]) => window.show(spec, chrome),
     [

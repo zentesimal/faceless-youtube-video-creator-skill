@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Short voice samples to choose the narrator before the video is rendered.
 //
-//   node voice-samples.mjs [--lang en|es] [--provider openai|elevenlabs] [--voices af_heart,af_bella,am_michael] [--speed 0.92] [--text "…"]
+//   node voice-samples.mjs [--lang en|es] [--provider openai|elevenlabs] [--voices af_heart,af_bella,am_michael] [--speed 0.92] [--text "…"] [--json]
 //
 //   --provider openai       the OpenAI candidates instead of Kokoro's (billed: one short line per voice, cached),
 //                           read with the default narrator instructions, as in the video
@@ -14,7 +14,8 @@
 // Speaks one channel reminder line (the project's channel.md or the example; a fixed line for Spanish) in each voice and writes
 // <workspace>/.tts/samples/<voice>.wav (cached across videos). Play one with `afplay` (macOS), `ffplay -nodisp -autoexit`
 // (Linux/Windows with ffmpeg), or open it.
-// The first run sets up Kokoro (~120 MB, needs PyPI and github.com).
+// The first run sets up Kokoro (~120 MB, needs PyPI and github.com). --json prints {"samples": [{voice, seconds, file, note}]} as
+// the last line (with --list: the library as a list), for a program.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig, skill } from './style.mjs'
@@ -28,6 +29,7 @@ const flag = (name, d) => {
   return i < 0 ? d : (args[i + 1] ?? d)
 }
 const lang = flag('--lang', 'en')
+const json = args.includes('--json')
 
 // The candidates offered in the setup question, with what each sounds like.
 export const CANDIDATES = {
@@ -107,7 +109,8 @@ function pickNarrators(all) {
 }
 const library = provider === 'elevenlabs' ? await elevenLabsVoices() : []
 if (provider === 'elevenlabs' && args.includes('--list')) {
-  for (const v of library) console.log(`${v.voice}\t${v.note}\tspeaks ${v.speaks.join(', ')}`)
+  if (json) console.log(JSON.stringify(library))
+  else for (const v of library) console.log(`${v.voice}\t${v.note}\tspeaks ${v.speaks.join(', ')}`)
   process.exit(0)
 }
 if (provider === 'elevenlabs' && !library.length) {
@@ -157,6 +160,7 @@ if (missing.length) {
 
 const outDir = join(ttsDirFor(), 'samples')
 const speed = Number(flag('--speed', '0.92'))
+const samples = []
 for (const voice of voices) {
   const id = voice.replace(/[^\w.-]/g, '_')
   const p = providerOf(voice)
@@ -177,7 +181,8 @@ for (const voice of voices) {
     [...(CANDIDATES[lang] || []), ...CANDIDATES.openai, ...CANDIDATES.elevenlabs].find(
       ([v]) => v === voice
     )?.[1] || ''
-  console.log(
-    `${voice}\t${d[sid].toFixed(1)}s\t${join(outDir, sid + '.wav')}${note ? '\t' + note : ''}`
-  )
+  const file = join(outDir, sid + '.wav')
+  samples.push({ voice, seconds: Number(d[sid].toFixed(1)), file, note })
+  if (!json) console.log(`${voice}\t${d[sid].toFixed(1)}s\t${file}${note ? '\t' + note : ''}`)
 }
+if (json) console.log(JSON.stringify({ samples }))

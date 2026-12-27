@@ -7,7 +7,7 @@ How the code fits together: [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Run it locally
 
 1. `npm install --prefix skills/faceless-youtube-video-creator` and `npx playwright install chromium`.
-2. Install `ffmpeg` and Python 3.10+.
+2. Install `ffmpeg` and Python 3.10 to 3.14 (`node skills/faceless-youtube-video-creator/scripts/setup-check.mjs` checks both).
 3. In an empty folder, copy `skills/faceless-youtube-video-creator/references/faceless-youtube.config.example.json` to `faceless-youtube.config.json`, write a short `videos/test/script.md` (see `references/video-playbook.md`), and run:
 
    ```bash

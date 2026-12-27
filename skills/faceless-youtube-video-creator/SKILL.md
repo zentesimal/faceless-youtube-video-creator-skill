@@ -137,10 +137,11 @@ A channel review (§11) is its own run too, on demand: sources → fetch or impo
 
 Look for `faceless-youtube.config.json` in the working folder (or a parent). **If it exists, skip to §1.** If the user says "reset setup", run this again with the current values as defaults.
 
-1. **Dependencies** (check, don't assume; one line each when something is missing):
-   - Node 20+ and `ffmpeg` on the PATH (`brew install ffmpeg` · `sudo apt install ffmpeg` · `winget install ffmpeg`).
-   - Playwright: `npm install --prefix "${CLAUDE_SKILL_DIR}"` (installs the pinned `playwright`), then `npx playwright install chromium` if no Chrome is found.
-   - Python 3.10+ (the free Kokoro voice sets itself up on the first render: ~120 MB from PyPI and github.com).
+1. **Dependencies**: run `node "${CLAUDE_SKILL_DIR}/scripts/setup-check.mjs"` (add `--json` to read it as data). It checks Node 20+, Python 3.10 to 3.14, ffmpeg with ffprobe and libx264, the browser that draws the slides and the free Kokoro voice, and prints the install command for this computer under each one that is missing (exit 2; 0 when all are there).
+   - Tell the user only what is missing, one line each.
+   - The browser and the voice (about 120 MB from PyPI and github.com) install with `setup-check.mjs --install browser` and `setup-check.mjs --install voice`, once the user says yes. If they skip the voice, it sets itself up on the first render.
+   - The other commands are the user's to run, `sudo` ones above all. Run the check again until it passes.
+   - Windows isn't supported: the script says so; suggest WSL.
    - Keys (only for the paid options; see "Keys and `.env`"): if the user wants OpenAI or ElevenLabs (or, optional, Zernio to schedule the finished videos: `ZERNIO_API_KEY`, then `"publish": "zernio"` in the config's `video`; [`references/zernio.md`](references/zernio.md)), copy `references/env.example` to `.env` in the project, ask them to paste their key into that file themselves (never in the chat), and test it with `providers.mjs --check`.
 2. **One `AskUserQuestion`, four questions** (recommended option first; "Other" takes free text):
    1. **Channel**: name, handle and the language or languages it publishes in (e.g. "My Channel · @mychannel · English"; "English and Spanish" for a bilingual channel); "decide later" is fine. The languages go in the config as `identity.languages`, YouTube language tags (`["en"]`, or regional ones such as `["en-US", "es-ES"]` when the user names a country), the first one also as `identity.language` (the default for each video). Say in the question that "Other" also takes the path to a profile picture or logo (it shows on the Subscribe slide, and the brand look puts the logo on slides).

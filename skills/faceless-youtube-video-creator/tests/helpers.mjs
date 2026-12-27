@@ -13,6 +13,7 @@ export const FIXTURES = join(here, 'fixtures')
 
 // keys and endpoints the scripts read from the environment: a test sets the ones it wants, never the shell's
 const SCRUB = [
+  'ANTHROPIC_API_KEY',
   'OPENAI_API_KEY',
   'ELEVENLABS_API_KEY',
   'ZERNIO_API_KEY',

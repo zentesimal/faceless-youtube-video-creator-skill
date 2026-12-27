@@ -1,4 +1,4 @@
-// The `--jsonl` option of render-video, script-stats, render-thumbnails, youtube-meta and gen-images: standard output
+// The `--jsonl` option of render-video, script-stats, render-thumbnails, youtube-meta, gen-images and setup-check: standard output
 // carries one JSON object per line (../references/json-lines.md) and the text for a person goes to standard error.
 // Without the option these functions print the text they are given, or nothing.
 import { writeSync } from 'node:fs'

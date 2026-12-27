@@ -28,6 +28,8 @@ export const KNOWN = {
   ZERNIO_PROFILE_ID: 'optional: which Zernio profile to post from, when the account has several',
   TYPESAFE_API_KEY:
     "optional: the title model (titles: model, title-model.mjs): JEV by TypeSafe.ai tags the niche's titles and hooks",
+  ANTHROPIC_API_KEY:
+    'optional: the OpenVideoCreator studio writes the research, outline and script through the Anthropic API (the skill itself never uses it)',
   CHROMIUM_PATH: 'a Chrome or Chromium to render with, when Playwright finds none'
 }
 

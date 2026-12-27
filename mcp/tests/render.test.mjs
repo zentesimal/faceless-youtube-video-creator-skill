@@ -101,6 +101,7 @@ function project(t, { slides = SLIDES, style = {} } = {}) {
 function engine(t, opts = {}) {
   const env = { ...process.env, OPENAI_API_KEY: KEY }
   for (const k of [
+    'ANTHROPIC_API_KEY',
     'ELEVENLABS_API_KEY',
     'YOUTUBE_API_KEY',
     'ZERNIO_API_KEY',

@@ -1,6 +1,6 @@
 # Progress as JSON lines (`--jsonl`)
 
-For a program that runs the scripts: an app, a server, a CI job. Five scripts take the option, anywhere among their arguments: `render-video.mjs`, `script-stats.mjs`, `render-thumbnails.mjs`, `youtube-meta.mjs` and `gen-images.mjs`.
+For a program that runs the scripts: an app, a server, a CI job. Six scripts take the option, anywhere among their arguments: `render-video.mjs`, `script-stats.mjs`, `render-thumbnails.mjs`, `youtube-meta.mjs`, `gen-images.mjs` and `setup-check.mjs`.
 
 ```bash
 node scripts/render-video.mjs videos/my-video --jsonl
@@ -30,15 +30,34 @@ Ignore a `type`, `stage`, `kind` or field you don't know: later versions can add
 
 ## Stages and files, in order
 
-| Script                  | Stages                                                                                                   | Files (`kind`)                                                                          |
-| ----------------------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `script-stats.mjs`      | `script`                                                                                                 | `teleprompter`, `chapters` (long videos)                                                |
-| `gen-images.mjs`        | `pictures` (with `--dry-run`, `total` is how many it would make)                                         | `picture`                                                                               |
-| `render-video.mjs`      | `script`, `voice-setup` (first run only), `voice`, `slides`, `captions`, `sound`, `clips`, `join`, `mux` | `slide`, `sheet`, `preview`, `chapters` (long videos), `subtitles`, `timeline`, `video` |
-| `render-thumbnails.mjs` | `thumbnails`                                                                                             | `thumbnail`, `gallery`, `compare`, `cover` (with `--pick`)                              |
-| `youtube-meta.mjs`      | `details`                                                                                                | none                                                                                    |
+| Script                  | Stages                                                                                                                                                                                     | Files (`kind`)                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `script-stats.mjs`      | `script`                                                                                                                                                                                   | `teleprompter`, `chapters` (long videos)                                                |
+| `gen-images.mjs`        | `pictures` (with `--dry-run`, `total` is how many it would make)                                                                                                                           | `picture`                                                                               |
+| `render-video.mjs`      | `script`, `voice-setup` (first run only), `voice`, `slides`, `captions`, `sound`, `clips`, `join`, `mux`                                                                                   | `slide`, `sheet`, `preview`, `chapters` (long videos), `subtitles`, `timeline`, `video` |
+| `render-thumbnails.mjs` | `thumbnails`                                                                                                                                                                               | `thumbnail`, `gallery`, `compare`, `cover` (with `--pick`)                              |
+| `youtube-meta.mjs`      | `details`                                                                                                                                                                                  | none                                                                                    |
+| `setup-check.mjs`       | `check`; with `--install browser`: `playwright` (only when the skill's Playwright isn't installed), `browser`; with `--install voice`: `voice-setup` (only when the voice isn't there yet) | none                                                                                    |
 
 `render-video.mjs` leaves out the stages a video doesn't need: `captions` without burned-in captions, `clips` when no slide moves. With `--slides` it stops after `slides`.
+
+`setup-check.mjs` has one `progress` line per tool in its `check` stage, with `tool` (`node`, `python`, `ffmpeg`, `browser`, `voice`), `ok`, `optional` (`true` for the free voice when the project's voice is a paid one: it then counts as ok even when it isn't installed), `version`, `note`, `install` (the command to run, or `null`) and `installs` (`browser` or `voice` when `--install` can do it), and a `problem` for each tool that is missing. Exit 2 means something is missing.
+
+```json
+{
+  "type": "progress",
+  "stage": "check",
+  "done": 5,
+  "total": 5,
+  "tool": "voice",
+  "ok": false,
+  "optional": false,
+  "version": null,
+  "note": "not installed",
+  "install": "node \"/…/scripts/setup-check.mjs\" --install voice",
+  "installs": "voice"
+}
+```
 
 Its `join` stage has one `progress` line per part of the video, with `reused`: `true` when the part was kept from an earlier render, `false` when it was encoded again. `mux` then joins the parts and adds the sound.
 

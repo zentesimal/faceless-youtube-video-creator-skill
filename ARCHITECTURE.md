@@ -47,6 +47,8 @@ A Short is the same kind of folder inside the video's, `shorts/<n>-<slug>/`, wit
 
 Three groups of scripts work outside a single video's folder: the topic sheet (`topics.mjs`, `csv-profile.mjs`), the research on a niche (`trends.mjs`, `competition.mjs`, `title-model.mjs`) and the channel review (`champions.mjs`).
 
+`setup-check.mjs` looks at the computer before the first video: Node, Python, ffmpeg, the browser and the free voice, each with the install command for the system. With `--install browser` or `--install voice` it installs those two itself.
+
 ## Inside a render
 
 `render-video.mjs` runs these stages in order. Yellow is kept on disk and reused by the next run.
@@ -104,7 +106,7 @@ Every file a later run trusts (these, the voice cache and the finished video) is
 
 ## The slide page
 
-`assets/slide.html` draws every layout. `render-video.mjs` puts the fonts, `doodles.js`, `scenes.js` and `screens.js` into it, opens it in Chromium and calls four functions:
+`assets/slide.html` draws every layout. `slide-spec.mjs` puts the fonts, `doodles.js`, `scenes.js` and `screens.js` into it and builds each slide's JSON, with its pictures and screens as data URLs. `render-video.mjs` opens the page in Chromium and calls four functions:
 
 | Function         | What it does                                                                                        |
 | ---------------- | --------------------------------------------------------------------------------------------------- |
@@ -112,6 +114,8 @@ Every file a later run trusts (these, the voice cache and the finished video) is
 | `window.check()` | returns what is wrong with it, such as text that doesn't fit                                        |
 | `window.anim()`  | builds its animations and says how long they run                                                    |
 | `window.seek()`  | moves them to one moment, so each frame is a screenshot and nothing depends on the computer's speed |
+
+`slide-spec.mjs <video> --json` (which runs `render-video.mjs --specs`) prints the same page settings and slide JSON without a browser, so a web page can play the slides with the same `slide.html` and show what the render will film. It writes nothing in the video folder and doesn't take the render lock.
 
 `assets/thumbnail.html` does the same job for thumbnails and covers.
 
@@ -125,7 +129,7 @@ Every file a later run trusts (these, the voice cache and the finished video) is
 | `guard.mjs`                                | writing a file under a temporary name and renaming it once complete; the render lock                                      |
 | `jsonl.mjs`                                | `--jsonl`: progress and problems for a program ([format](skills/faceless-youtube-video-creator/references/json-lines.md)) |
 | `overlays.mjs`, `entrance.mjs`             | cards, pins, captions, word timing and how text comes in                                                                  |
-| `tones.mjs`, `voices.mjs`, `tts-setup.mjs` | how a line is said, each voice's speed, and installing and calling the voice                                              |
+| `tones.mjs`, `voices.mjs`, `tts-setup.mjs` | how a line is said, each voice's speed, and installing and calling the voice, with a Python it supports                   |
 | `storyteller.mjs`                          | the mode with one picture per sentence                                                                                    |
 | `parts.mjs`                                | the timeline in frames, the progress bar, and the parts a video is encoded in                                             |
 
@@ -139,19 +143,20 @@ Settings are merged in this order, the last one winning: defaults, the look in `
 - **How a script stops:** with `--jsonl`, a SIGTERM or SIGHUP to the script's process group ends it with exit 1 and the problem `cancelled: …`. On the way out it closes Chromium and deletes the files it hadn't finished, so running it again picks up from what was done.
 - **One render per video:** `render-video.mjs` holds `video/.render.lock` (its pid and start time) while it runs, and a second render of the same video exits 1. A lock whose process is gone is taken over.
 - **Nothing is posted without a yes.** Only `zernio.mjs` posts, and only with `--confirm`. Its `check` can later add the long video's link to the description of a Short already posted.
-- **The skill folder stands on its own.** Installers copy only `skills/faceless-youtube-video-creator/`, so nothing in it may read files outside it, except the user's project.
+- **The skill folder stands on its own.** Installers copy only `skills/faceless-youtube-video-creator/`, so nothing in it may read files outside it, except the user's project. `tests/standalone.test.mjs` checks the imports and paths, and CI also runs the tests on a copy of the folder alone.
 
 ## Where this is going
 
-The engine is built: [`mcp/lib/engine.mjs`](mcp/lib/engine.mjs) runs the scripts as jobs that a program can start, follow and cancel. The MCP server and the web UI of the [roadmap](README.md#roadmap) are planned on top of it, running the same scripts on the same folders.
+The engine is built: [`mcp/lib/engine.mjs`](mcp/lib/engine.mjs) runs the long scripts as jobs that a program can start, follow and cancel, and the short ones (`engine.run`) for their JSON. On top of it, [`mcp/lib/ops/`](mcp/lib/ops/index.mjs) has one function per thing a video needs (setup check, settings, outline, script check, render, thumbnails, packaging, publishing), with no transport. The MCP server and the web UI of the [roadmap](README.md#roadmap) are planned on top of these functions, running the same scripts on the same folders.
 
 ```mermaid
 flowchart TD
   Claude["Claude Code<br/>with this skill"] --> Scripts
   App["Any AI app"] -.-> Mcp["MCP server"]
   Browser["Web UI<br/>in the browser"] -.-> Server["Local server"]
-  Mcp -.-> Engine["Engine<br/>starts, follows and cancels scripts"]
-  Server -.-> Engine
+  Mcp -.-> Ops["Operations<br/>one function per step"]
+  Server -.-> Ops
+  Ops --> Engine["Engine<br/>starts, follows and cancels scripts"]
   Engine -- "runs with --jsonl" --> Scripts["The scripts"]
   Scripts --> Folder[("The video's folder")]
   classDef planned fill:#f3f4f6,stroke:#6b7280,stroke-dasharray:5 4,color:#374151
@@ -162,6 +167,10 @@ flowchart TD
 - **Cancelling stops everything a job started.** The engine sends SIGTERM to the script's process group, waits (5 s by default), then kills whatever it started that is still running, Chromium included.
 - **One render per video:** the engine refuses a second render of a video it is already rendering, and the lock file catches a render started from the command line.
 - **One folder format** means a video started in Claude Code can be finished in the web UI, and the other way round.
+- **Paths and keys stay in the project:** every operation takes paths relative to the project and refuses one that leaves it (`..`, an absolute path, a symlink out). Results never carry a key: the engine replaces any key it can see, from the environment or the project's `.env`, with `***`.
+- **Publishing needs the plan's code:** `publishPlan` returns a code made from `publish.json`, and `publish` refuses any other code, a code for a plan that has changed since, or the same code twice.
+- **The writing rules are read, not copied:** [`mcp/lib/playbooks.mjs`](mcp/lib/playbooks.mjs) reads the playbooks from the skill folder by section and leaves out the lines that only make sense in Claude Code.
+- **`usage.jsonl`** in the video's folder is written by the web UI: one line per paid AI call, with the step, the model, the tokens and the cost in dollars. The scripts don't read it.
 
 ## Keeping this up to date
 

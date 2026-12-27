@@ -91,6 +91,19 @@ describe('engine: reading a script', () => {
     assert.deepEqual(job.args, ['v', 'args', '--slides'])
   })
 
+  test('the setup check runs on the project folder', async (t) => {
+    const dir = project(t)
+    const job = fake(t).start({
+      project: dir,
+      script: 'setup-check',
+      args: ['.', '--install', 'voice']
+    })
+    const e = await next(job, 'args')
+    assert.deepEqual(e.argv, ['.', '--install', 'voice', '--jsonl'])
+    assert.equal(e.cwd, dir)
+    assert.equal((await job.result).ok, true)
+  })
+
   test('a problem and its exit code', async (t) => {
     const r = await fake(t).start({
       project: project(t),
@@ -212,7 +225,8 @@ describe('engine: the skill and its keys', () => {
       'script-stats',
       'render-thumbnails',
       'youtube-meta',
-      'gen-images'
+      'gen-images',
+      'setup-check'
     ])
   })
 
@@ -228,5 +242,76 @@ describe('engine: the skill and its keys', () => {
     assert.deepEqual(after.OPENAI_API_KEY, { set: true, source: join(dir, '.env') })
     assert.ok(!JSON.stringify([before, after]).includes(secret))
     await assert.rejects(engine.keyStatus(join(dir, 'nope')), (e) => e.code === 'no-project')
+  })
+})
+
+describe('engine: short commands', () => {
+  const KEY = 'sk-test-run-0123456789'
+  const DOTENV_KEY = 'sk-test-dotenv-9876543210'
+
+  test('run returns the JSON a command prints, run in the project folder', async (t) => {
+    const dir = project(t)
+    const r = await fake(t).run({ project: dir, script: 'hook', args: ['show', 'v', '--json'] })
+    assert.equal(r.ok, true)
+    assert.equal(r.code, 0)
+    assert.deepEqual(r.data.argv, ['show', 'v', '--json'])
+    assert.equal(r.data.cwd, dir)
+  })
+
+  test('the JSON may come after other lines', async (t) => {
+    const r = await fake(t).run({ project: project(t), script: 'hook', args: ['noisy'] })
+    assert.deepEqual(r.data.argv, ['noisy'])
+    assert.match(r.text, /^setting things up\n/)
+  })
+
+  test('a failure keeps its exit code and the end of standard error', async (t) => {
+    const r = await fake(t).run({ project: project(t), script: 'hook', args: ['fail'] })
+    assert.equal(r.ok, false)
+    assert.equal(r.code, 2)
+    assert.equal(r.data, null)
+    assert.match(r.stderr, /PROBLEM: broken/)
+  })
+
+  test('a command that runs too long is stopped', async (t) => {
+    const engine = fake(t, { graceMs: 200 })
+    await assert.rejects(
+      engine.run({ project: project(t), script: 'hook', args: ['sleep'], timeoutMs: 300 }),
+      (e) => e instanceof EngineError && e.code === 'timeout'
+    )
+  })
+
+  test('only the listed commands run', async (t) => {
+    const engine = fake(t)
+    const dir = project(t)
+    for (const script of ['render-video', 'rm', '../hook'])
+      await assert.rejects(
+        engine.run({ project: dir, script }),
+        (e) => e instanceof EngineError && e.code === 'unknown-script'
+      )
+    await assert.rejects(
+      engine.run({ project: dir, script: 'hook', args: [3] }),
+      (e) => e.code === 'bad-args'
+    )
+    await assert.rejects(
+      engine.run({ project: join(dir, 'nope'), script: 'hook' }),
+      (e) => e.code === 'no-project'
+    )
+    assert.ok(engine.commands.includes('setup-check'))
+    assert.ok(engine.commands.includes('slide-spec'))
+  })
+
+  test("keys from the environment and the project's .env never come back", async (t) => {
+    const dir = project(t, {
+      'faceless-youtube.config.json': '{}',
+      '.env': `ELEVENLABS_API_KEY=${DOTENV_KEY}\n`
+    })
+    const engine = fake(t, { env: { PATH: process.env.PATH, OPENAI_API_KEY: KEY } })
+    const r = await engine.run({ project: dir, script: 'hook', args: ['show'] })
+    const all = JSON.stringify(r)
+    assert.ok(!all.includes(KEY))
+    assert.ok(!all.includes(DOTENV_KEY))
+    assert.equal(r.data.key, '***')
+    assert.match(r.stderr, /using \*\*\* ELEVENLABS_API_KEY=\*\*\*/)
+    assert.equal(await engine.mask(dir, `a ${KEY} b`), 'a *** b')
   })
 })

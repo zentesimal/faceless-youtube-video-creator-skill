@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -12,7 +12,23 @@ export const SCRIPTS = [
   'script-stats',
   'render-thumbnails',
   'youtube-meta',
-  'gen-images'
+  'gen-images',
+  'setup-check'
+]
+export const COMMANDS = [
+  'setup',
+  'outline',
+  'hook',
+  'presets',
+  'voice-samples',
+  'source',
+  'title-model',
+  'competition',
+  'topics',
+  'zernio',
+  'setup-check',
+  'providers',
+  'slide-spec'
 ]
 export const CANCELLED =
   'cancelled: stopped before the end; run it again to go on, what was finished is kept'
@@ -44,6 +60,21 @@ function realDir(project) {
 }
 
 const fields = ({ type, ...rest }) => rest
+
+export function readJson(text) {
+  const t = String(text ?? '').trim()
+  if (!t) return null
+  try {
+    return JSON.parse(t)
+  } catch {}
+  try {
+    return JSON.parse(t.split('\n').pop())
+  } catch {
+    return null
+  }
+}
+
+const hide = (keys, text) => keys.reduce((t, key) => t.split(key).join('***'), String(text ?? ''))
 
 class Job extends EventEmitter {
   #log = []
@@ -285,16 +316,93 @@ export function createEngine({
     return job
   }
 
+  let envModule = null
+  const skillEnv = async () =>
+    (envModule ??= await import(pathToFileURL(join(skill, 'scripts', 'env.mjs')).href))
+
+  async function secrets(dir) {
+    const m = await skillEnv()
+    const path = join(m.projectDir(undefined, dir), '.env')
+    const vars = existsSync(path) ? m.parseEnv(readFileSync(path, 'utf8')) : {}
+    return Object.keys(m.KNOWN)
+      .filter((name) => name.endsWith('_KEY'))
+      .map((name) => env[name] || vars[name])
+      .filter((key) => key?.length >= 8)
+  }
+
+  async function run({ project, script, args = [], timeoutMs = 120000 } = {}) {
+    const name = String(script ?? '').replace(/\.mjs$/, '')
+    if (!COMMANDS.includes(name))
+      throw new EngineError(
+        'unknown-script',
+        `unknown command "${script}" (use ${COMMANDS.join(', ')})`
+      )
+    const dir = realDir(project)
+    if (!Array.isArray(args) || !args.every((a) => typeof a === 'string'))
+      throw new EngineError('bad-args', 'args must be a list of strings')
+    const keys = await secrets(dir)
+    const child = spawn(process.execPath, [join(skill, 'scripts', `${name}.mjs`), ...args], {
+      cwd: dir,
+      env,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
+    const out = []
+    let err = Buffer.alloc(0)
+    child.stdout.on('data', (chunk) => out.push(chunk))
+    child.stderr.on('data', (chunk) => {
+      err = Buffer.concat([err, chunk])
+      if (err.length > stderrBytes) err = err.subarray(err.length - stderrBytes)
+    })
+    const exited = new Promise((ok) => child.once('exit', ok))
+    let stopping = null
+    const timer = setTimeout(() => {
+      stopping = stopGroup(child.pid, { graceMs, exited })
+    }, timeoutMs)
+    const [code, signal] = await new Promise((ok, fail) => {
+      child.once('error', (e) => {
+        clearTimeout(timer)
+        fail(new EngineError('start-failed', `could not start ${name}: ${e.message}`))
+      })
+      child.once('close', (c, s) => {
+        clearTimeout(timer)
+        ok([c, s])
+      })
+    })
+    signalGroup(child.pid, 'SIGKILL')
+    if (stopping) {
+      await stopping
+      throw new EngineError(
+        'timeout',
+        `${name} ran longer than ${Math.round(timeoutMs / 1000)} s and was stopped`
+      )
+    }
+    const stdout = hide(keys, Buffer.concat(out).toString('utf8'))
+    return {
+      ok: code === 0,
+      code,
+      signal,
+      data: readJson(stdout),
+      text: stdout,
+      stderr: hide(keys, err.toString('utf8'))
+    }
+  }
+
   return {
     skillDir: skill,
     scripts: [...SCRIPTS],
+    commands: [...COMMANDS],
     start,
+    run,
     get: (id) => jobs.get(id),
     list: () => [...jobs.values()],
     async keyStatus(project) {
       const dir = realDir(project)
-      const { keyStatus } = await import(pathToFileURL(join(skill, 'scripts', 'env.mjs')).href)
+      const { keyStatus } = await skillEnv()
       return keyStatus(dir, env)
+    },
+    async mask(project, text) {
+      return hide(await secrets(realDir(project)), text)
     },
     async close() {
       await Promise.all([...jobs.values()].map((job) => job.cancel()))
