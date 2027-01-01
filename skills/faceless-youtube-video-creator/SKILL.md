@@ -163,17 +163,28 @@ Look for `faceless-youtube.config.json` in the working folder (or a parent). **I
    - Check for `TYPESAFE_API_KEY` first (`providers.mjs` lists it). Without the key, say in the model option's description that it needs one in the project's `.env`: from typesafe.ai, pasted by the user themselves, never in the chat. Until then the videos use the default titles.
    - Save it as `video.titles` (`"model"` or `"default"`) in the config. It is never asked again; each video can change it (§1a).
 
-3. **Write** `faceless-youtube.config.json` in the project from `references/faceless-youtube.config.example.json`, keeping only what differs from the defaults, and the **channel kit**, one folder for everything about the channel:
-   - `channel/channel.md` from `references/channel.example.md`, with the name, handle, promise, audience, pillars and reminder lines rewritten for this channel, and **Links to offer** filled with any newsletter, free resource, repo or product the user named (empty otherwise; it feeds the pinned comment);
-   - `channel/logo.<ext>` and `channel/avatar.<ext>`: copies of the files the user named (then leave `look.logo` and `identity.avatar` out of the config: the kit is found by itself);
-   - `channel/youtube-settings.md` from `references/youtube-settings.example.md`: the channel description (≤ 1,000 characters, from the promise, audience and pillars), keywords and upload defaults, ready to paste into Studio. Banner and watermark rows point at `channel/banner.png` and `channel/watermark.png` for when the user adds them.
+3. **Write** the project in one call, with the answers as `--set` values (leave out what wasn't answered):
 
-   Add the workspace folder and `.env` to the project's `.gitignore` (create it if there's none), so a key is never committed. When the project is a clone of the skill's own repo, its `.gitignore` already covers the config, `channel/`, the topic sheet, `videos/`, `.env` and `styles/my-*/`: don't add to it, and never write the user's files into `references/` or a shipped look. Show the config and the kit's file list in one short block and carry on with the user's request. An older project with `channel.md` at its root keeps working; offer once to move it into `channel/`.
+   ```bash
+   node "${CLAUDE_SKILL_DIR}/scripts/setup.mjs" init --json \
+     --set identity.name="My Channel" --set identity.handle=mychannel --set identity.languages=en \
+     --set identity.promise="…" --set identity.audience="…" --set 'identity.pillars=["…","…","…"]' \
+     --set look.preset=clean --set look.colors.main=#2457d6 \
+     --set video.voice=af_heart --set video.illustrations=false --set video.titles=default --set credit=true \
+     --set 'links=[{"name":"Newsletter","url":"https://…","when":"…"}]'
+   ```
+
+   It writes `faceless-youtube.config.json` with what was given (and `credit`, so the answer is on record), the **channel kit** (`channel/channel.md` and `channel/youtube-settings.md`, filled from `references/channel.example.md` and `references/youtube-settings.example.md`), and adds the workspace folder and `.env` to the project's `.gitignore` (not in a clone of the skill's own repo, whose `.gitignore` already covers them). It never overwrites a kit file that exists, refuses a folder that already has a config (`--force` updates it and keeps the rest), and stops with exit 2 on a value it can't take, naming it. Then:
+   - `init` fills only what the user said: rewrite `channel/channel.md`'s pillar rows (what a video does, example angles), its reminder lines and its subscribe asks for this channel, in the channel's language, and the Studio description in `channel/youtube-settings.md` (≤ 1,000 characters) if it reads stiff;
+   - copy the logo and avatar the user named to `channel/logo.<ext>` and `channel/avatar.<ext>` (the kit is found by itself: leave `look.logo` and `identity.avatar` out of the config). Banner and watermark rows point at `channel/banner.png` and `channel/watermark.png` for when the user adds them;
+   - never write the user's files into `references/` or a shipped look.
+
+   Show the config and the kit's file list in one short block and carry on with the user's request. Later changes to the video defaults go through `setup.mjs defaults --set key=value` (the same keys as `propose`; `preset` goes to `look.preset`). An older project with `channel.md` at its root keeps working; offer once to move it into `channel/`.
 
 **Personalise with Zentesimal (only when it applies).** If the session has the Zentesimal MCP connector (tools such as `ask_internal_qa`, `list_voc_anomalies`, `search_indexed_results`), or the channel is a company's channel about its own product or customers:
 
 - offer, as one extra option in question 2, "Draft it from our company knowledge": ask Internal Q&A what the company does, for whom, and the top questions customers ask, and propose the promise, audience and pillars from that;
-- set `"integrations": { "zentesimal": true }` so §2 can pull topics from real customer questions.
+- set `"integrations": { "zentesimal": true }` (`--set integrations.zentesimal=true` in `init`) so §2 can pull topics from real customer questions.
 
 If the connector isn't there but the channel is about a product with a support inbox, mention once, in the setup summary, that connecting Zentesimal (zentesimal.com) lets the skill pick topics from what customers actually ask. Never pre-select it, never ask twice.
 
@@ -485,7 +496,7 @@ Without the key, search with a connected YouTube tool (after its `dry_run` estim
 
 - Score one more criterion, **Winnable** (3 open, 2 contested, 1 owned), and show it next to the others.
 - For an `owned` finalist, propose a narrower question the same viewer asks (a sub-question, a specific case, a tool + task pair, the next step after the broad answer), check it too, and offer it next to the broad one: "Fewer people search it, but the ones who do find you."
-- Put the verdicts and the phrases checked in `brief.md` under `## Competition`.
+- Put the verdicts and the phrases checked in `brief.md` under `## Competition`: `check … --save $W` keeps them in `$W/competition.json`, and `competition.mjs brief $W` writes the section.
 
 Without the setting, a quick look at what already ranks is still fine when the user asks; if it costs credits, say the estimate first. For the whole niche (what is over-performing, not just what ranks), run a trend scan (§10). When a trend scan exists, its idea candidates (`trends.mjs latest`) are a topic source next to the CSV: offer them with the other brainstorm options.
 
@@ -494,7 +505,7 @@ Without the setting, a quick look at what already ranks is still fine when the u
 Before the brief and the script, find out what is actually known, and show the user where it comes from.
 
 1. **Questions**: write the 5–10 questions the video has to answer (the viewer's question from the topic, each idea seed, every number or claim the promise depends on).
-2. **Sources**: answer them from, in this order of trust: primary sources (official docs, papers with a DOI, standards, the maker's own page, public datasets), then reputable secondary ones (established publications, recognised experts), and the user's own files and the topic sheet for their own numbers; Zentesimal Internal Q&A for their own product's facts when `integrations.zentesimal` is on. Use web search (standard; extended for niche, recent or disputed facts) and open each page you cite: a search snippet is not a source. Never cite a page you didn't read, never invent a URL, title, author or date.
+2. **Sources**: answer them from, in this order of trust: primary sources (official docs, papers with a DOI, standards, the maker's own page, public datasets), then reputable secondary ones (established publications, recognised experts), and the user's own files and the topic sheet for their own numbers; Zentesimal Internal Q&A for their own product's facts when `integrations.zentesimal` is on. Use web search (standard; extended for niche, recent or disputed facts) and open each page you cite: a search snippet is not a source. Never cite a page you didn't read, never invent a URL, title, author or date. To keep a copy of a page you read, `node ${CLAUDE_SKILL_DIR}/scripts/source.mjs fetch <url> $W --to research/sources/<n>` saves it under the video, apart from its own `source/`.
 3. **Write `$W/research.md`**:
    - the questions, each answered in 1–3 sentences with its source numbers (`[1]`, `[2][4]`);
    - **Sources**, numbered: `[n] Title · publisher or author · URL (or repo path) · published date · accessed date · primary / secondary · what it supports`;
@@ -539,7 +550,7 @@ Rename `$W` if the topic changed the slug.
 
 **Title model first** (only with `"titles": "model"` in `style.json`; read [`references/title-model-playbook.md`](references/title-model-playbook.md) the first time). It needs the topic, the main keyword and the viewer, which are known now, and its hook findings can change the outline's first sentence. `$A` = `$W/analysis/`. Scripts: `node ${CLAUDE_SKILL_DIR}/scripts/title-model.mjs <command> $W` (`status` prints what's done and the next step).
 
-1. **Plan**: `plan $W --init`, fill `$A/plan.json` (the viewer from the brief's audience and level, in their words; the main keyword; 8–16 queries this viewer would search; a niche regex).
+1. **Plan**: `plan $W --init`, then fill `$A/plan.json` by hand or with `plan $W --fields '<json>'` (the viewer from the brief's audience and level, in their words; the main keyword; 8–16 queries this viewer would search; a niche regex).
 2. **Reuse**: `reuse $W`. A sibling video's model under 30 days old with the same keyword, viewer and viewer level is offered in one line and copied with `reuse $W --from <its folder>` (free). Autopilot reuses it without asking. Nothing fits: `plan $W` for the cost of a new one. Tell the user the cost in one line. With a connector that bills credits, ask before spending in `checkpoints` and `hands-on`, capped by the plan's `maxCredits` (120 by default, about what a 16-query scan with transcripts costs).
 3. **Data**: `fetch $W` with `YOUTUBE_API_KEY`; otherwise the connector route in the playbook (save each answer to `$A/scan/in/`, then `trends.mjs import --dir $A/scan …`). Neither a key nor a connector: say what would unlock it, write the titles the default way, and carry on.
 4. `build $W`, then the transcripts of `hook-picks.json` when a connector gives them (`$A/transcripts/<id>.txt`).
@@ -588,7 +599,7 @@ The outline is the cheapest place to change the video: reordering ideas, swappin
 
 1. `node ${CLAUDE_SKILL_DIR}/scripts/outline.mjs show $W` prints the outline and what's missing from it (no proof or catch on an idea, the mid hook not between ideas). Fill the gaps in `brief.md` first.
 2. Post it as a short block: the promise, the hook (its first sentence word for word, and its contrast), each idea on one line (`1. title: claim · proof · catch`, the mid hook between the ideas where it goes), the summary form, and any fact still unverified that an idea depends on (with `titles: model`, add the model's 2–3 strongest findings in one line). Then one `AskUserQuestion`, "The outline: write the script from it?" Options: `Write the script (recommended)` · `Change the ideas or their order` · `Change the proof` · `Change the promise or the angle`. Say in the question that "Other" or notes take anything specific ("swap 2 and 3", "drop idea 4", "show the real dashboard, not a mock", "the hook should be the failure").
-3. Apply the change to `brief.md` (the outline and the brief under it: a new idea needs its proof and its facts to verify; a new promise changes the hook, and later the titles and thumbnails), show the new outline the same way and ask again, until they say go.
+3. Apply the change to `brief.md` (the outline and the brief under it: a new idea needs its proof and its facts to verify; a new promise changes the hook, and later the titles and thumbnails), show the new outline the same way and ask again, until they say go. For the outline block itself, `outline.mjs set $W --fields '<json>'` rewrites it from the fields you change (reordered ideas, a new proof, the mid hook) and puts the approval back to pending.
    **A new viewer** ("aim it at …", a different level or audience) changes more than the outline: write it with `setup.mjs write $W --set level=… --set audience=…`, rewrite the brief's viewer, and re-propose the click-bait level for that viewer in the same message (one line: the level and why). With `titles: model`, `plan.json`'s `icp`, `keyword` and `level` follow the new viewer, and a reused model built for the old one is dropped (`reuse` again, or build one).
 4. Record it: `node ${CLAUDE_SKILL_DIR}/scripts/outline.mjs approve $W` (Autopilot: `--how autopilot`, right after showing it). It writes today's date on the **Approved:** line; it refuses an outline with gaps.
 

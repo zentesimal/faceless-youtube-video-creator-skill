@@ -15,7 +15,8 @@
 // T (the scan folder) defaults to today's folder in the trends folder (one folder per scan).
 // Two ways to get the data, same rows after:
 //   - fetch: the YouTube Data API v3 with YOUTUBE_API_KEY (free quota: 10,000 units a day; a search costs 100,
-//     a video, channel or playlist page 1). Gives subscribers and exact dates. No transcripts.
+//     a video, channel or playlist page 1). Gives subscribers and exact dates. No transcripts. YOUTUBE_API_BASE
+//     replaces the API's address, for a local stand-in.
 //   - import: the JSON a connected YouTube tool (an MCP or connector) returned, saved to a file by the agent: video
 //     rows shaped {id, url, text (title), author, author_name, author_url, author_followers, views, likes,
 //     comments, created_at, duration_s} (in `rows`, or an array), with --listing for one channel's own uploads,
@@ -223,12 +224,15 @@ function fromToolRow(r, query) {
 }
 
 // ---------- fetch (YouTube Data API v3) ----------
+const apiBase = () =>
+  (env('YOUTUBE_API_BASE') || 'https://www.googleapis.com/youtube/v3').replace(/\/+$/, '')
+
 async function api(path, params, key, log) {
   const qs = new URLSearchParams({ ...params, key })
   log.units += path === 'search' ? 100 : 1
   log.calls.push(`${path}?${new URLSearchParams(params)}&key=***`)
   if (log.dry) return { items: [] }
-  const res = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${qs}`)
+  const res = await fetch(`${apiBase()}/${path}?${qs}`)
   const body = await res.json().catch(() => ({}))
   if (!res.ok) {
     const reason = body.error?.errors?.[0]?.reason || res.status

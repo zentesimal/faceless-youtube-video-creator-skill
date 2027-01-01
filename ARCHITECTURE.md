@@ -18,6 +18,7 @@ flowchart TD
   Setup["setup.mjs"] --> Style["style.json<br/>look, voice, pace, length"]
   Source["source.mjs<br/>a post, PDF or transcript"] --> SourceMd["source/source.md"]
   SourceMd --> Brief["brief.md<br/>angle, outline, hook check"]
+  Research["research.md<br/>questions, numbered sources, angle"] --> Brief
   Brief --> Script["script.md<br/>spoken lines and slide cues"]
   Style --> Script
   Style --> Render
@@ -39,7 +40,7 @@ flowchart TD
   MetaCheck --> Zernio["zernio.mjs<br/>optional: schedules it after a yes"]
   classDef ai fill:#dbe9ff,stroke:#2457d6,color:#14171f
   classDef out fill:#d8f5d0,stroke:#2e7d32,color:#1b3d1b
-  class Brief,Script,Shots,Meta,Spec ai
+  class Research,Brief,Script,Shots,Meta,Spec ai
   class Video,ThumbPng out
 ```
 
@@ -125,7 +126,7 @@ Every file a later run trusts (these, the voice cache and the finished video) is
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | `script-reader.mjs`                        | reading `script.md`; the only parser, and it also runs in a browser                                                       |
 | `style.mjs`                                | the project config, the look, fonts, the channel and starting the browser                                                 |
-| `env.mjs`                                  | API keys: the environment first, then the project's `.env`                                                                |
+| `env.mjs`                                  | API keys: the environment first, then the project's `.env`; `setKey` and `removeKey` write that file for a program        |
 | `guard.mjs`                                | writing a file under a temporary name and renaming it once complete; the render lock                                      |
 | `jsonl.mjs`                                | `--jsonl`: progress and problems for a program ([format](skills/faceless-youtube-video-creator/references/json-lines.md)) |
 | `overlays.mjs`, `entrance.mjs`             | cards, pins, captions, word timing and how text comes in                                                                  |
@@ -133,7 +134,7 @@ Every file a later run trusts (these, the voice cache and the finished video) is
 | `storyteller.mjs`                          | the mode with one picture per sentence                                                                                    |
 | `parts.mjs`                                | the timeline in frames, the progress bar, and the parts a video is encoded in                                             |
 
-Settings are merged in this order, the last one winning: defaults, the look in `styles/`, the config's `"video"`, the video's `style.json`, then the command's flags.
+Settings are merged in this order, the last one winning: defaults, the look in `styles/`, the config's `"video"`, the video's `style.json`, then the command's flags. `setup.mjs init` writes a new project's config and channel kit from the first-run answers, and `setup.mjs defaults` writes the config's `"video"`.
 
 ## Rules that hold it together
 
@@ -170,7 +171,11 @@ flowchart TD
 - **Paths and keys stay in the project:** every operation takes paths relative to the project and refuses one that leaves it (`..`, an absolute path, a symlink out). Results never carry a key: the engine replaces any key it can see, from the environment or the project's `.env`, with `***`.
 - **Publishing needs the plan's code:** `publishPlan` returns a code made from `publish.json`, and `publish` refuses any other code, a code for a plan that has changed since, or the same code twice.
 - **The writing rules are read, not copied:** [`mcp/lib/playbooks.mjs`](mcp/lib/playbooks.mjs) reads the playbooks from the skill folder by section and leaves out the lines that only make sense in Claude Code.
-- **`usage.jsonl`** in the video's folder is written by the web UI: one line per paid AI call, with the step, the model, the tokens and the cost in dollars. The scripts don't read it.
+- **`usage.jsonl`** in the video's folder is written by the web UI: one line per paid AI call, with the step, the model, the tokens and the cost in dollars (web searches included). The scripts don't read it.
+- **`research/sources.json`** and **`research/sources/<n>/`** are written by the web UI's research step: the questions, every page the search found with whether it opened (and why not), whether it was left out, and its number in `research.md`; each folder is that page read with `source.mjs fetch --to research/sources/<n>`. `research.md` cites only pages that opened. The scripts don't read them.
+- **`competition.json`** is written by `competition.mjs check … --save $W`: the verdict for each phrase checked, with its top results; a later check replaces the same phrases and keeps the others. `competition.mjs brief $W` writes it into `brief.md` under `## Competition`.
+- **`analysis/review.json`** is written by the web UI's title model step: the labels Claude found wrong in the sample of tagged titles (and openings) it read before `analyze`. The scripts don't read it.
+- **`source/upload.<ext>`** is a file the web UI was given to make a video from; `source.mjs` reads it into `source/source.md` like any other file.
 
 ## Keeping this up to date
 

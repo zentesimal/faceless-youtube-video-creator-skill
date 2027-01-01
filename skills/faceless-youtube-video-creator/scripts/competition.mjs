@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 // Who owns a topic's search results (SKILL.md §2, style.json "competition": "on").
 //
-//   node competition.mjs check "phrase" ["phrase" …] [--top 5] [--lang en] [--region US] [--big 100000] [--json] [--dry-run]
-//   node competition.mjs import <file.json> --query "phrase" [--top 5] [--big 100000] [--json]
+//   node competition.mjs check "phrase" ["phrase" …] [--top 5] [--lang en] [--region US] [--big 100000] [--json] [--dry-run] [--save <$W>]
+//   node competition.mjs import <file.json> --query "phrase" [--top 5] [--big 100000] [--json] [--save <$W>]
+//   node competition.mjs brief <$W>
 //
 // check uses YOUTUBE_API_KEY (≈ 102 of the free 10,000 daily units per phrase); import reads a YouTube tool's saved
-// search JSON. A result is strong when its channel has ≥ --big subscribers or the video is ≥ 1 year old with ≥ 100k
+// search JSON. --save keeps the verdicts in $W/competition.json (a phrase checked again replaces its old verdict)
+// and writes them under ## Competition in $W/brief.md when there is one; brief writes that section again from
+// competition.json (after brief.md was rewritten). YOUTUBE_API_BASE replaces the API's address, for a local stand-in.
+// A result is strong when its channel has ≥ --big subscribers or the video is ≥ 1 year old with ≥ 100k
 // views. Verdict per phrase: owned (4+ strong), contested (2–3), open (0–1), unknown (< 3 results with data).
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { env } from './env.mjs'
 import { loadConfig } from './style.mjs'
@@ -18,6 +22,8 @@ export const ENTRENCHED = { days: 365, views: 100000 }
 const DAY = 86400000
 
 const n = (v) => (v == null || v === '' ? null : Number(v))
+const apiBase = () =>
+  (env('YOUTUBE_API_BASE') || 'https://www.googleapis.com/youtube/v3').replace(/\/+$/, '')
 
 /** Is one result strong (a big channel, or an old video with lots of views)? null when nothing is known. */
 export function strength(row, { big = BIG, now = Date.now() } = {}) {
@@ -46,6 +52,57 @@ const WHY = {
   contested: 'some room: win it with a sharper angle or a narrower question',
   open: 'few strong results: a good video can rank here',
   unknown: 'too little data on the channels to say: look at the results yourself'
+}
+
+const SECTION = /^## Competition[ \t]*\n[\s\S]*?(?=^## |(?![\s\S]))/m
+
+const sentence = (text) =>
+  text ? `${text[0].toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}` : ''
+
+export function competitionSection(data) {
+  const day = String(data?.checkedAt ?? '').slice(0, 10)
+  const big = Number(data?.big ?? BIG).toLocaleString('en')
+  const lines = (data?.phrases ?? []).map(
+    (p) =>
+      `- "${p.query}": ${p.verdict} (${p.strong} of ${p.of} strong). ${sentence(p.why ?? WHY[p.verdict] ?? '')}`
+  )
+  return [
+    '## Competition',
+    '',
+    `Who holds YouTube's top results for each phrase${day ? ` (checked ${day})` : ''}. Strong: a channel with ${big}+ subscribers, or a video a year old with 100k+ views.`,
+    '',
+    ...lines,
+    ''
+  ].join('\n')
+}
+
+export function withCompetition(md, data) {
+  const block = competitionSection(data)
+  const text = String(md ?? '')
+  if (SECTION.test(text)) return text.replace(SECTION, `${block}\n`)
+  return `${text.trimEnd()}\n\n${block}`
+}
+
+export function mergeReports(prev, reports, { big = BIG, at = new Date().toISOString() } = {}) {
+  const fresh = reports.map((r) => ({ ...r, checkedAt: at }))
+  const kept = (prev?.phrases ?? []).filter((p) => !fresh.some((r) => r.query === p.query))
+  return { checkedAt: at, big, phrases: [...kept, ...fresh] }
+}
+
+function writeAtomic(path, text) {
+  const tmp = `${path}.tmp-${process.pid}`
+  writeFileSync(tmp, text)
+  renameSync(tmp, path)
+}
+
+function saveTo(W, reports, big) {
+  const file = join(W, 'competition.json')
+  const prev = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null
+  const data = mergeReports(prev, reports, { big })
+  writeAtomic(file, JSON.stringify(data, null, 2) + '\n')
+  const brief = join(W, 'brief.md')
+  if (existsSync(brief)) writeAtomic(brief, withCompetition(readFileSync(brief, 'utf8'), data))
+  return data
 }
 
 const fmt = (v) =>
@@ -99,9 +156,7 @@ async function api(path, params, key, log) {
   log.units += path === 'search' ? 100 : 1
   log.calls.push(`${path}?${new URLSearchParams(params)}&key=***`)
   if (log.dry) return { items: [] }
-  const res = await fetch(
-    `https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams({ ...params, key })}`
-  )
+  const res = await fetch(`${apiBase()}/${path}?${new URLSearchParams({ ...params, key })}`)
   const body = await res.json().catch(() => ({}))
   if (!res.ok) {
     const reason = body.error?.errors?.[0]?.reason || res.status
@@ -157,7 +212,7 @@ async function search(query, { top, lang, region, key, log }) {
 async function main() {
   const args = process.argv.slice(2)
   const cmd = args[0]
-  const VALUE = ['--top', '--lang', '--region', '--big', '--query']
+  const VALUE = ['--top', '--lang', '--region', '--big', '--query', '--save']
   const flag = (name, d) => {
     const i = args.indexOf(name)
     return i < 0 ? d : args[i + 1]
@@ -171,7 +226,22 @@ async function main() {
   if (!Number.isInteger(top) || top < 3 || top > 10) die(`--top is 3–10, got ${flag('--top')}`)
   if (!(big > 0)) die(`--big is a subscriber count, got ${flag('--big')}`)
   const json = args.includes('--json')
+  const saveDir = flag('--save', null)
+  if (saveDir !== null && !existsSync(resolve(saveDir))) die(`--save: no folder ${saveDir}`)
   const out = []
+
+  if (cmd === 'brief') {
+    const W = positional[0] ? resolve(positional[0]) : null
+    if (!W || !existsSync(W)) die('brief wants the video folder')
+    const file = join(W, 'competition.json')
+    if (!existsSync(file)) die(`no ${file}: run check with --save first`, 1)
+    const brief = join(W, 'brief.md')
+    if (!existsSync(brief)) die(`no ${brief} yet`, 1)
+    const data = JSON.parse(readFileSync(file, 'utf8'))
+    writeAtomic(brief, withCompetition(readFileSync(brief, 'utf8'), data))
+    console.log(`wrote ## Competition in ${brief} (${data.phrases?.length ?? 0} phrases)`)
+    return
+  }
 
   if (cmd === 'check') {
     if (!positional.length) die('check wants one or more phrases in quotes')
@@ -215,19 +285,14 @@ async function main() {
     out.push(report(query, rows.map(fromToolRow), { big }))
   } else {
     console.error(
-      'usage: competition.mjs check "phrase" […] [--top 5] [--lang en] [--region US] [--big 100000] [--json] [--dry-run]\n       competition.mjs import <file.json> --query "phrase" [--top 5] [--big 100000] [--json]'
+      'usage: competition.mjs check "phrase" […] [--top 5] [--lang en] [--region US] [--big 100000] [--json] [--dry-run] [--save <$W>]\n       competition.mjs import <file.json> --query "phrase" [--top 5] [--big 100000] [--json] [--save <$W>]\n       competition.mjs brief <$W>'
     )
     process.exit(1)
   }
 
-  if (json)
-    console.log(
-      JSON.stringify(
-        out.map(({ lines, ...r }) => r),
-        null,
-        2
-      )
-    )
+  const reports = out.map(({ lines, ...r }) => r)
+  if (saveDir !== null) saveTo(resolve(saveDir), reports, big)
+  if (json) console.log(JSON.stringify(reports, null, 2))
   else console.log(out.map((r) => r.lines.join('\n')).join('\n\n'))
 }
 

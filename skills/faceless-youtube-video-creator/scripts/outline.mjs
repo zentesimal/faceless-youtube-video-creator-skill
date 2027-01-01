@@ -8,6 +8,10 @@
 //   node outline.mjs approve <$W> [--how asked|autopilot]
 //        writes today's date on the outline's **Approved:** line (`2026-12-05 (asked)`), once the user says go
 //        (or, in autopilot, once you've shown it in your message). Re-run it after a change the user approved.
+//   node outline.mjs set <$W> --fields '<json>' [--json]
+//        writes the outline from fields (promise, hook or {opening, first, contrast}, ideas as lines or
+//        {title, claim, proof, catch}, midHook or {after, tease}, summary); the fields left out keep their value.
+//        The **Approved:** line goes back to pending. Creates brief.md when there is none. Exit 2 = bad fields.
 //
 // The block brief.md carries (labels in English, whatever the video's language; the checker reads them):
 //
@@ -144,6 +148,125 @@ export function readOutline(dir) {
   return { brief: true, file, ...parseOutline(readFileSync(file, 'utf8')) }
 }
 
+const oneLine = (v) =>
+  String(v ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+export function parseIdea(text) {
+  const [head = '', ...parts] = oneLine(text).split(/\s+·\s+/)
+  const m = head.match(/^(.*?)(?::\s|\s[—–]\s)(.*)$/)
+  const idea = {
+    title: m ? m[1].trim() : head,
+    claim: m ? m[2].trim() : '',
+    proof: '',
+    catch: '',
+    extra: []
+  }
+  for (const part of parts) {
+    const k = part.match(/^(proof|catch)\s*:\s*(.*)$/i)
+    if (k) idea[k[1].toLowerCase()] = k[2].trim()
+    else idea.extra.push(part)
+  }
+  return idea
+}
+
+export function formatIdea(idea) {
+  if (typeof idea === 'string') return oneLine(idea)
+  const head = oneLine(idea.claim)
+    ? `${oneLine(idea.title)}: ${oneLine(idea.claim)}`
+    : oneLine(idea.title)
+  return [
+    head,
+    ...(oneLine(idea.proof) ? [`proof: ${oneLine(idea.proof)}`] : []),
+    ...(oneLine(idea.catch) ? [`catch: ${oneLine(idea.catch)}`] : []),
+    ...(idea.extra ?? []).map(oneLine).filter(Boolean)
+  ].join(' · ')
+}
+
+export function parseHook(text) {
+  const t = oneLine(text)
+  const opening = (t.match(/^([a-z][\w -]*?):\s/i) || [])[1]?.trim() || ''
+  const first = (t.match(/["“«](.+?)["”»](?=\s*(?:·|$))/) || [])[1]?.trim() || ''
+  const contrast = (t.match(/\bcontrast\s*:\s*(.*)$/i) || [])[1]?.trim() || ''
+  return { opening, first, contrast }
+}
+
+export function formatHook(hook) {
+  if (typeof hook === 'string') return oneLine(hook)
+  const first = oneLine(hook.first).replace(/^["“«]|["”»]$/g, '')
+  const head = [oneLine(hook.opening), first ? `"${first}"` : ''].filter(Boolean).join(': ')
+  return [head, ...(oneLine(hook.contrast) ? [`contrast: ${oneLine(hook.contrast)}`] : [])]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+export function parseMidHook(text) {
+  const t = oneLine(text)
+  const m = t.match(/^after\s+idea\s+(\d+)\s*:?\s*(.*)$/i)
+  return m ? { after: Number(m[1]), tease: m[2].trim() } : { after: null, tease: t }
+}
+
+export function formatMidHook(mid) {
+  if (typeof mid === 'string') return oneLine(mid)
+  const tease = oneLine(mid.tease)
+  return mid.after ? `after idea ${mid.after}: ${tease}` : tease
+}
+
+export function formatOutline({
+  promise,
+  hook,
+  ideas = [],
+  midHook,
+  summary,
+  approved = 'pending'
+}) {
+  return [
+    '## Outline',
+    '',
+    `- **Promise:** ${oneLine(promise)}`,
+    `- **Hook:** ${formatHook(hook ?? '')}`,
+    '- **Ideas:**',
+    ...ideas.map((idea, i) => `  ${i + 1}. ${formatIdea(idea)}`),
+    `- **Mid hook:** ${formatMidHook(midHook ?? '')}`,
+    `- **Summary:** ${oneLine(summary)}`,
+    `- **Approved:** ${approved}`
+  ].join('\n')
+}
+
+const FIELDS = ['promise', 'hook', 'ideas', 'midHook', 'summary']
+
+export function setOutline(brief, fields) {
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields))
+    throw new Error('the fields must be an object')
+  const unknown = Object.keys(fields).filter((k) => !FIELDS.includes(k))
+  if (unknown.length)
+    throw new Error(`unknown field ${unknown.join(', ')} (use ${FIELDS.join(', ')})`)
+  if (fields.ideas !== undefined && !Array.isArray(fields.ideas))
+    throw new Error('ideas must be a list')
+  const text = String(brief ?? '')
+  const o = parseOutline(text)
+  const block = formatOutline({
+    promise: fields.promise ?? o.promise,
+    hook: fields.hook ?? o.hook,
+    ideas: fields.ideas ?? o.ideas.map((idea) => idea.text),
+    midHook: fields.midHook ?? o.midHook,
+    summary: fields.summary ?? o.summary
+  })
+  const lines = text.split(/\r?\n/)
+  if (o.found) {
+    lines.splice(o.start, o.end - o.start, ...block.split('\n'), '')
+    return (
+      lines
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trimEnd() + '\n'
+    )
+  }
+  const rest = text.trim()
+  return `${block}\n${rest ? `\n${rest}\n` : ''}`
+}
+
 // ---------- CLI ----------
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 if (isMain) {
@@ -157,12 +280,41 @@ if (isMain) {
     console.error('outline: ' + m)
     process.exit(code)
   }
-  if (!['show', 'approve'].includes(cmd) || !dirArg)
+  if (!['show', 'approve', 'set'].includes(cmd) || !dirArg)
     stop(
-      'usage: outline.mjs show <$W> [--json] · outline.mjs approve <$W> [--how asked|autopilot]',
+      "usage: outline.mjs show <$W> [--json] · outline.mjs approve <$W> [--how asked|autopilot] · outline.mjs set <$W> --fields '<json>' [--json]",
       1
     )
   const dir = resolve(dirArg)
+  if (cmd === 'set') {
+    if (!existsSync(dir)) stop(`no folder ${dir}`)
+    const raw = flag('--fields', null)
+    if (!raw) stop("set needs --fields '<json>'", 1)
+    let fields
+    try {
+      fields = JSON.parse(raw)
+    } catch (e) {
+      stop(`--fields is not JSON: ${e.message}`)
+    }
+    const file = join(dir, 'brief.md')
+    let next
+    try {
+      next = setOutline(existsSync(file) ? readFileSync(file, 'utf8') : '', fields)
+    } catch (e) {
+      stop(e.message)
+    }
+    writeFileSync(file, next)
+    const o = readOutline(dir)
+    const gaps = outlineGaps(o)
+    if (args.includes('--json')) {
+      const { start, end, approvedLine, ...rest } = o
+      console.log(JSON.stringify({ ...rest, gaps }, null, 2))
+    } else {
+      console.log(`outline written to ${file} (approval back to pending)`)
+      for (const g of gaps) console.warn('missing: ' + g)
+    }
+    process.exit(0)
+  }
   const o = readOutline(dir)
   if (!o.brief) stop(`no brief.md in ${dir}: write the brief first (SKILL.md §3)`)
   if (!o.found)

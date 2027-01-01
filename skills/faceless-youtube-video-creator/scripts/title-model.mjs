@@ -4,13 +4,13 @@
 // the candidate titles against that. Everything lives in the video's own folder, $W/analysis/, so a re-title,
 // the Shorts or the next video in the same niche reuse it instead of paying again.
 //
-//   node title-model.mjs status  <$W>                   # what's there and the next step
-//   node title-model.mjs plan    <$W> [--init]           # --init: a plan.json to fill; then: checks it, prints the cost
-//   node title-model.mjs reuse   <$W> [--from <other $W>] [--days 30]   # a sibling's analysis of the same niche
+//   node title-model.mjs status  <$W> [--json]            # what's there and the next step
+//   node title-model.mjs plan    <$W> [--init | --fields '<json>'] [--json]   # --init: a plan.json to fill; --fields: fills it; then: checks it, prints the cost
+//   node title-model.mjs reuse   <$W> [--from <other $W>] [--days 30] [--json]   # a sibling's analysis of the same niche
 //   node title-model.mjs fetch   <$W> [--min-views N] [--dry-run]   # YOUTUBE_API_KEY: searches, then the channels' uploads
 //   node title-model.mjs build   <$W> [--no-oembed]      # scores outliers → dataset.json, hook-picks.json
-//   node title-model.mjs tag     <$W> [--set titles|hooks|own|all] [--only a,b] [--limit N] [--dry-run]
-//   node title-model.mjs sample  <$W> [--set titles|hooks] [--n 10] [--seed N]   # read before you trust it
+//   node title-model.mjs tag     <$W> [--set titles|hooks|own|all] [--only a,b] [--limit N] [--dry-run [--json]]
+//   node title-model.mjs sample  <$W> [--set titles|hooks] [--n 10] [--seed N] [--json]   # read before you trust it
 //   node title-model.mjs analyze <$W>                    # → model.json, tags.csv, report.md
 //   node title-model.mjs show    <$W> [--json]           # the findings, short, for the brief and the titles
 //   node title-model.mjs rank    <$W> [--format long|short] [--file titles.txt | "title" …] [--json]
@@ -313,7 +313,8 @@ async function main(args) {
     '--n',
     '--seed',
     '--format',
-    '--file'
+    '--file',
+    '--fields'
   ]
   const positional = args
     .slice(1)
@@ -386,64 +387,139 @@ async function main(args) {
       ['model', existsSync(P('model.json')), `analyze ${W}`],
       ['titles ranked', existsSync(P('titles.md')), `rank ${W} --file <candidates>`]
     ]
-    console.log(`title model in ${A} (TYPESAFE_API_KEY ${key() ? 'found' : 'missing'})`)
-    for (const [name, done] of steps) console.log(`  ${done ? '✓' : '·'} ${name}`)
     // the next step: the first one not done after the last one done (the optional hook steps aside)
     const optional = ['hook transcripts', 'hook tags']
     const lastDone = steps.findLastIndex(([n, done]) => done && !optional.includes(n))
     const next = steps.find(([n, done], i) => !done && !optional.includes(n) && i > lastDone)
-    if (next) console.log(`next: title-model.mjs ${next[2]}`)
     const m = maybe(P('model.json'))
+    if (has('--json')) {
+      console.log(
+        JSON.stringify({
+          key: Boolean(key()),
+          steps: steps.map(([name, done]) => ({ name, done, optional: optional.includes(name) })),
+          next: next?.[0] ?? null,
+          reusedFrom: m?.reusedFrom ?? null
+        })
+      )
+      process.exit(0)
+    }
+    console.log(`title model in ${A} (TYPESAFE_API_KEY ${key() ? 'found' : 'missing'})`)
+    for (const [name, done] of steps) console.log(`  ${done ? '✓' : '·'} ${name}`)
+    if (next) console.log(`next: title-model.mjs ${next[2]}`)
     if (m?.reusedFrom) console.log(`reused from ${m.reusedFrom}`)
     process.exit(0)
   }
 
   // ---------- plan ----------
   if (cmd === 'plan') {
+    const fresh = () => ({
+      topic: style.topic || basename(W).replace(/^\d{4}-\d{2}-\d{2}-/, ''),
+      icp: '',
+      keyword: '',
+      level: style.level ?? null,
+      language: style.language || cfg.identity?.language || 'en',
+      regionCode: (style.language || cfg.identity?.language) === 'es' ? 'ES' : 'US',
+      queries: [],
+      niche: '',
+      excludeChannels: [],
+      since: 365,
+      formats: ['long'],
+      minViews: 20000,
+      maxChannels: 40,
+      maxCredits: 120,
+      createdAt: new Date().toISOString()
+    })
+    const problemsOf = (p) => {
+      const problems = []
+      if (!p.icp) problems.push('icp is empty (the viewer, from the brief)')
+      if (!p.keyword) problems.push('keyword is empty (the main search phrase)')
+      if (!Array.isArray(p.queries) || p.queries.length < 4 || p.queries.length > 20)
+        problems.push(`queries: 4–20 search phrases, got ${p.queries?.length ?? 0}`)
+      if (p.niche)
+        try {
+          new RegExp(p.niche, 'iu')
+        } catch (e) {
+          problems.push(`niche is not a valid regex (${e.message})`)
+        }
+      if (!(p.formats || ['long']).every((f) => ['long', 'short'].includes(f)))
+        problems.push('formats: long and/or short')
+      return problems
+    }
+    const costOf = (p) => {
+      const formats = p.formats || ['long']
+      const durations = formats.reduce((n, f) => n + (f === 'long' ? 2 : 1), 0)
+      return {
+        units: p.queries.length * durations * 100 + p.maxChannels * 2 + 20,
+        jevCalls: p.maxChannels * 30 + p.queries.length * 25,
+        minutes: '5–15'
+      }
+    }
     if (has('--init')) {
       if (existsSync(P('plan.json'))) die(`${P('plan.json')} exists: edit it`)
-      writeJson(P('plan.json'), {
-        topic: style.topic || basename(W).replace(/^\d{4}-\d{2}-\d{2}-/, ''),
-        icp: '',
-        keyword: '',
-        level: style.level ?? null,
-        language: style.language || cfg.identity?.language || 'en',
-        regionCode: (style.language || cfg.identity?.language) === 'es' ? 'ES' : 'US',
-        queries: [],
-        niche: '',
-        excludeChannels: [],
-        since: 365,
-        formats: ['long'],
-        minViews: 20000,
-        maxChannels: 40,
-        maxCredits: 120,
-        createdAt: new Date().toISOString()
-      })
+      writeJson(P('plan.json'), fresh())
       console.log(
         `wrote ${P('plan.json')}: fill icp (the brief's viewer), keyword (the main search phrase), 8–16 queries the ` +
           'viewer would search (the topic and its neighbours), and niche (a regex the titles must match, empty = all)'
       )
       process.exit(0)
     }
-    const p = plan()
-    const problems = []
-    if (!p.icp) problems.push('icp is empty (the viewer, from the brief)')
-    if (!p.keyword) problems.push('keyword is empty (the main search phrase)')
-    if (!Array.isArray(p.queries) || p.queries.length < 4 || p.queries.length > 20)
-      problems.push(`queries: 4–20 search phrases, got ${p.queries?.length ?? 0}`)
-    if (p.niche)
-      try {
-        new RegExp(p.niche, 'iu')
-      } catch (e) {
-        problems.push(`niche is not a valid regex (${e.message})`)
+    if (has('--fields')) {
+      const FIELDS = {
+        topic: 'text',
+        icp: 'text',
+        keyword: 'text',
+        niche: 'text',
+        language: 'text',
+        regionCode: 'text',
+        queries: 'list',
+        excludeChannels: 'list',
+        formats: 'list',
+        level: 'number',
+        since: 'number',
+        minViews: 'number',
+        maxChannels: 'number',
+        maxCredits: 'number'
       }
-    const formats = p.formats || ['long']
-    if (!formats.every((f) => ['long', 'short'].includes(f)))
-      problems.push('formats: long and/or short')
+      let given
+      try {
+        given = JSON.parse(flag('--fields', ''))
+      } catch (e) {
+        die(`--fields is not JSON (${e.message})`)
+      }
+      if (!given || typeof given !== 'object' || Array.isArray(given))
+        die('--fields wants a JSON object')
+      const fields = {}
+      for (const [k, v] of Object.entries(given)) {
+        if (!FIELDS[k]) die(`plan.json has no field ${k}`)
+        if (FIELDS[k] === 'text') {
+          if (typeof v !== 'string') die(`${k} is text`)
+          fields[k] = v.trim()
+        } else if (FIELDS[k] === 'list') {
+          if (!Array.isArray(v) || !v.every((x) => typeof x === 'string'))
+            die(`${k} is a list of text`)
+          fields[k] = [...new Set(v.map((x) => x.trim()).filter(Boolean))]
+        } else {
+          if (v !== null && !Number.isFinite(Number(v))) die(`${k} is a number`)
+          fields[k] = v === null ? null : Number(v)
+        }
+      }
+      const merged = { ...(maybe(P('plan.json')) || fresh()), ...fields }
+      const problems = problemsOf(merged)
+      if (problems.length) {
+        if (has('--json')) console.log(JSON.stringify({ plan: merged, problems, cost: null }))
+        die(problems.join('\n'))
+      }
+      writeJson(P('plan.json'), merged)
+    }
+    const p = plan()
+    const problems = problemsOf(p)
+    if (has('--json')) {
+      console.log(JSON.stringify({ plan: p, problems, cost: problems.length ? null : costOf(p) }))
+      process.exit(problems.length ? 2 : 0)
+    }
     if (problems.length) die(problems.join('\n'))
-    const durations = formats.reduce((n, f) => n + (f === 'long' ? 2 : 1), 0)
-    const units = p.queries.length * durations * 100 + p.maxChannels * 2 + 20
-    const titles = p.maxChannels * 30 + p.queries.length * 25
+    const formats = p.formats || ['long']
+    const { units, jevCalls: titles } = costOf(p)
     console.log(
       `plan for "${p.topic}" · viewer ${p.icp} · keyword "${p.keyword}" · ${p.language}-${p.regionCode}`
     )
@@ -535,6 +611,25 @@ async function main(args) {
     const fit = noPlan
       ? []
       : found.filter((f) => f.age <= days && f.sameKeyword && f.sameIcp && f.sameLevel)
+    if (has('--json')) {
+      const sorted = [...found].sort((x, y) => x.age - y.age)
+      console.log(
+        JSON.stringify({
+          noPlan,
+          days,
+          found: sorted.map((f) => ({
+            folder: basename(f.dir),
+            age: f.age,
+            keyword: f.keyword ?? null,
+            icp: f.icp ?? null,
+            level: f.level ?? null,
+            fits: fit.includes(f)
+          })),
+          fit: fit.length ? basename([...fit].sort((x, y) => x.age - y.age)[0].dir) : null
+        })
+      )
+      process.exit(fit.length ? 0 : 1)
+    }
     if (!found.length) {
       console.log('no other video has a title model yet: build one (status shows the steps)')
       process.exit(1)
@@ -811,6 +906,7 @@ async function main(args) {
     }
     if (!jobs.length) die('nothing to tag', 1)
     const k = key()
+    const counts = []
     for (const [set, items, file] of jobs) {
       const labels = Object.keys(SETS[set].labels).filter((l) => !only || only.includes(l))
       const prev = maybe(file)
@@ -822,15 +918,32 @@ async function main(args) {
             !prev?.items?.[it.id] ||
             labels.some((l) => prev.items[it.id].scores?.[l] == null)
         )
-      console.log(
-        `${basename(file)}: ${todo.length} of ${items.length} to tag, ${labels.length} labels (1 JEV call each)`
-      )
+      counts.push({
+        file: basename(file),
+        set,
+        todo: todo.length,
+        total: items.length,
+        labels: labels.length
+      })
+      if (!(has('--dry-run') && has('--json')))
+        console.log(
+          `${basename(file)}: ${todo.length} of ${items.length} to tag, ${labels.length} labels (1 JEV call each)`
+        )
       if (has('--dry-run')) continue
       if (!k) noKey()
       const res = await tagWithJev(set, todo, labels, file, prev, { key: k, W })
       console.log(`  done ${res.done}, failed ${res.failed}; ${res.usage.calls} calls so far`)
     }
-    if (has('--dry-run')) console.log(key() ? 'TYPESAFE_API_KEY found' : 'no TYPESAFE_API_KEY yet')
+    if (has('--dry-run') && has('--json'))
+      console.log(
+        JSON.stringify({
+          key: Boolean(k),
+          jobs: counts,
+          calls: counts.reduce((n, c) => n + c.todo, 0)
+        })
+      )
+    else if (has('--dry-run'))
+      console.log(key() ? 'TYPESAFE_API_KEY found' : 'no TYPESAFE_API_KEY yet')
     else
       console.log(
         `next: title-model.mjs sample ${positional[0]} (read 10 before trusting the tags)`
@@ -848,6 +961,23 @@ async function main(args) {
     const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
     const n = Math.min(Number(flag('--n', 10)), ids.length)
     const pick = [...ids].sort(() => rand() - 0.5).slice(0, n)
+    if (has('--json')) {
+      console.log(
+        JSON.stringify({
+          set: set === 'hook' ? 'hooks' : 'titles',
+          threshold: THRESHOLD,
+          definitions: SETS[set].labels,
+          items: pick.map((id) => ({
+            id,
+            text: j.items[id].text,
+            labels: Object.entries(j.items[id].scores)
+              .filter(([, v]) => v != null && v >= THRESHOLD)
+              .map(([l]) => l)
+          }))
+        })
+      )
+      process.exit(0)
+    }
     for (const id of pick) {
       const it = j.items[id]
       const yes = Object.entries(it.scores)

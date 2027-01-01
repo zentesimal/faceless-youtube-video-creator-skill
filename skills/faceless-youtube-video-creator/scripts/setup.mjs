@@ -14,6 +14,16 @@
 //   node setup.mjs playlists [--json]     the playlists, each with the profiles linked to it
 //   node setup.mjs save <name> <$W>       saves that video's settings as a profile (topic-specific keys and the
 //        playlist dropped)
+//   node setup.mjs save <name> --set key=value …   saves those settings as a profile, without a video
+//   node setup.mjs remove <name>          removes a profile
+//   node setup.mjs init --set identity.name=… … [--force] [--json]
+//        the first-run setup (SKILL.md §0) in the working folder: faceless-youtube.config.json with what was given,
+//        channel/channel.md and channel/youtube-settings.md filled from the templates in ../references/ (kept when
+//        they exist), and the workspace and .env added to .gitignore. Keys: identity.name, identity.handle,
+//        identity.promise, identity.audience, identity.pillars, identity.languages, identity.company, look.preset,
+//        look.colors.<ground|main|second|accent>, video.voice, video.illustrations, video.titles, credit,
+//        integrations.zentesimal, links (a JSON list of {name, url, when}). Lists take JSON or commas.
+//   node setup.mjs defaults --set key=value … [--json]   the config's video defaults (preset goes to look.preset)
 //
 // Merge order (later wins): built-in defaults ← the config's "video" (open-source copy) ← profile "default" ←
 // --profile ← a playlist linked to the profile ← --last ← a source read into $W/source/ (source.mjs: its title as
@@ -29,12 +39,13 @@
 // lists the profile in use (--profile, or the `default` one) proposes itself, after the profiles in the merge order.
 // style.json gets {key, id, title} (or the bare ID, or "none"); a Short (format short) never carries one.
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { ENTRANCE_MODES, entranceMode } from './entrance.mjs'
 import { CAPTION_STYLES, SFX_MODES, SIDEKICK_MODES, STEPS_MODES } from './overlays.mjs'
 import * as S from './style.mjs'
 import { providerOf, voiceWpm } from './voices.mjs'
 
+const CONFIG_NAME = 'faceless-youtube.config.json'
 const args = process.argv.slice(2)
 const cmd = args[0]
 const flag = (name, d) => {
@@ -85,8 +96,9 @@ const KEY_NAMES = {
   youtube: 'YOUTUBE_API_KEY'
 }
 let hasKey = () => false
+let E = null
 try {
-  const E = await import('./env.mjs')
+  E = await import('./env.mjs')
   hasKey = (p) => !!E.env(KEY_NAMES[p], W || undefined)
 } catch {
   try {
@@ -217,12 +229,12 @@ function sets() {
   return out
 }
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !DROP.includes(k)))
-// settings reused from another video (a profile, --last) never carry its topic, its source or its playlist: the new
-// video has its own (a playlist links itself to profiles from its side, its "profiles"). A generatedThumbs that's
+// settings reused from another video (a profile, --last) never carry its topic, its topic-sheet row (topicId), its
+// source or its playlist: the new video has its own (a playlist links itself to profiles from its side, its "profiles"). A generatedThumbs that's
 // off isn't carried either (it may only mean there was no key then): each video re-checks the key, and
 // `--set generatedThumbs=false` turns it off for one video.
 const reusable = (o) => {
-  const { topic, source, sourceOwner, playlist, ...rest } = clean(o)
+  const { topic, topicId, source, sourceOwner, playlist, ...rest } = clean(o)
   if (rest.generatedThumbs === false) delete rest.generatedThumbs
   return rest
 }
@@ -745,6 +757,342 @@ function show({ settings, source, notes }) {
   for (const n of notes) console.log('note: ' + n)
 }
 
+const VIDEO_DEFAULTS = [...Object.keys(BASE), 'preset', 'thumbs', 'audience']
+const INIT_TEXT = {
+  'identity.name': 80,
+  'identity.promise': 200,
+  'identity.audience': 300,
+  'identity.company': 80
+}
+const COLOR_KEYS = ['ground', 'main', 'second', 'accent']
+const LANG_NAMES = { en: 'English', es: 'Spanish' }
+
+function rawSets() {
+  const out = []
+  args.forEach((a, i) => {
+    if (a !== '--set') return
+    const kv = args[i + 1] || ''
+    const at = kv.indexOf('=')
+    if (at < 1) stop(`--set wants key=value, got "${kv}"`)
+    out.push([kv.slice(0, at), kv.slice(at + 1)])
+  })
+  return out
+}
+
+function listOf(v, what) {
+  let items = v.split(',')
+  if (/^\s*\[/.test(v)) {
+    try {
+      items = JSON.parse(v)
+    } catch {
+      stop(`${what} is not a valid JSON list`)
+    }
+    if (!Array.isArray(items)) stop(`${what} must be a list`)
+  }
+  return [...new Set(items.map((x) => String(x).trim()).filter(Boolean))]
+}
+
+const unsafe = (text) => /[|`\r\n]/.test(text)
+
+function initFields() {
+  const f = {}
+  for (const [key, v] of rawSets()) {
+    if (INIT_TEXT[key]) {
+      const text = v.replace(/\s+/g, ' ').trim()
+      if (text.length > INIT_TEXT[key]) stop(`${key} is longer than ${INIT_TEXT[key]} characters`)
+      if (unsafe(text)) stop(`${key} can't contain | or \``)
+      f[key] = text
+    } else if (key === 'identity.handle') {
+      const handle = v.trim().replace(/^@/, '')
+      if (handle && !/^[A-Za-z0-9._-]{3,30}$/.test(handle))
+        stop('identity.handle is 3–30 letters, numbers, dots, dashes or underscores')
+      f[key] = handle
+    } else if (key === 'identity.pillars') {
+      const pillars = listOf(v, key)
+      if (pillars.length > 6) stop('identity.pillars takes up to 6 pillars')
+      if (pillars.some((p) => p.length > 60 || unsafe(p) || p.includes('*')))
+        stop('each pillar is up to 60 characters, without |, ` or *')
+      f[key] = pillars
+    } else if (key === 'identity.languages') {
+      const tags = listOf(v, key)
+      if (!tags.length) stop('identity.languages needs at least one language')
+      for (const t of tags) {
+        if (!S.LANGUAGE_TAG.test(t)) stop(`${t} is not a language tag (en, es, en-US, es-ES …)`)
+        if (!LANG_NAMES[t.split('-')[0]])
+          stop(`videos are made in English or Spanish for now, not ${t}`)
+      }
+      f[key] = tags
+    } else if (key === 'look.preset') {
+      const presets = S.listPresets()
+      if (!presets.includes(v)) stop(`look "${v}" is not in styles/ (have: ${presets.join(', ')})`)
+      f[key] = v
+    } else if (key.startsWith('look.colors.') && COLOR_KEYS.includes(key.slice(12))) {
+      if (!/^#[0-9a-fA-F]{6}$/.test(v)) stop(`${key} must be a colour like #2457d6`)
+      f[key] = v.toLowerCase()
+    } else if (key === 'video.voice') {
+      if (!/^[\w.-]+(:[\w.-]+)?$/.test(v)) stop(`video.voice "${v}" is not a voice name`)
+      f[key] = v
+    } else if (['video.illustrations', 'credit', 'integrations.zentesimal'].includes(key)) {
+      if (v !== 'true' && v !== 'false') stop(`${key} must be true or false`)
+      f[key] = v === 'true'
+    } else if (key === 'video.titles') {
+      if (!TITLE_MODES.includes(v)) stop(`video.titles must be ${TITLE_MODES.join(' or ')}`)
+      f[key] = v
+    } else if (key === 'links') {
+      let links
+      try {
+        links = JSON.parse(v)
+      } catch {
+        stop('links must be a JSON list of {name, url, when}')
+      }
+      if (!Array.isArray(links) || links.length > 10) stop('links is a list of up to 10 links')
+      f[key] = links.map((l) => {
+        const [name, url, when] = [l?.name, l?.url, l?.when].map((x) => String(x ?? '').trim())
+        if (!name || !/^https?:\/\/\S+$/.test(url) || [name, url, when].some(unsafe))
+          stop('each link needs a name and an http(s) URL, without | or `')
+        return { name, url, when }
+      })
+    } else stop(`init doesn't take ${key} (setup.mjs defaults sets the video settings)`)
+  }
+  return f
+}
+
+function initConfig(f, prev) {
+  const cfg = structuredClone(prev)
+  const put = (path, value) => {
+    const keys = path.split('.')
+    let o = cfg
+    for (const k of keys.slice(0, -1))
+      o = o[k] && typeof o[k] === 'object' && !Array.isArray(o[k]) ? o[k] : (o[k] = {})
+    o[keys.at(-1)] = value
+  }
+  for (const [k, v] of Object.entries(f)) if (k !== 'links') put(k, v)
+  if (f['identity.languages']) put('identity.language', f['identity.languages'][0].split('-')[0])
+  if (cfg.credit === undefined) cfg.credit = S.DEFAULTS.credit
+  return cfg
+}
+
+function section(md, heading, edit) {
+  const start = md.indexOf(heading)
+  if (start < 0) return md
+  const next = md.indexOf('\n## ', start + heading.length)
+  const end = next < 0 ? md.length : next + 1
+  return md.slice(0, start) + edit(md.slice(start, end)) + md.slice(end)
+}
+
+function replaceBlock(text, isLine, rows) {
+  const lines = text.split('\n')
+  const first = lines.findIndex(isLine)
+  if (first < 0) return text
+  let last = first
+  while (last + 1 < lines.length && isLine(lines[last + 1])) last++
+  const next = typeof rows === 'function' ? rows(lines.slice(first, last + 1)) : rows
+  return [...lines.slice(0, first), ...next, ...lines.slice(last + 1)].join('\n')
+}
+
+const tableBody = (md, heading, rows) =>
+  section(md, heading, (s) => {
+    const lines = s.split('\n')
+    const sep = lines.findIndex((l) => /^\|\s*-{3,}/.test(l))
+    if (sep < 0) return s
+    let end = sep + 1
+    while (end < lines.length && lines[end].startsWith('|')) end++
+    return [...lines.slice(0, sep + 1), ...rows, ...lines.slice(end)].join('\n')
+  })
+
+const bullets = (md, heading, rows) =>
+  section(md, heading, (s) => replaceBlock(s, (l) => l.startsWith('- '), rows))
+
+const fenced = (md, heading, content) =>
+  section(md, heading, (s) => s.replace(/```\n[\s\S]*?\n```/, '```\n' + content + '\n```'))
+
+function alignTables(md) {
+  const lines = md.split('\n')
+  for (let i = 0; i < lines.length; ) {
+    if (!lines[i].startsWith('|')) {
+      i++
+      continue
+    }
+    let j = i
+    while (j < lines.length && lines[j].startsWith('|')) j++
+    const rows = lines.slice(i, j).map((l) =>
+      l
+        .replace(/^\||\|\s*$/g, '')
+        .split('|')
+        .map((c) => c.trim())
+    )
+    const rule = (c, n) => n === 1 && /^-+$/.test(c)
+    const widths = rows[0].map((_, k) =>
+      Math.max(3, ...rows.map((r, n) => (rule(r[k] ?? '', n) ? 3 : (r[k] ?? '').length)))
+    )
+    rows.forEach((r, n) => {
+      const cells = widths.map((w, k) =>
+        rule(r[k] ?? '', n) ? '-'.repeat(w) : (r[k] ?? '').padEnd(w)
+      )
+      lines[i + n] = `| ${cells.join(' | ')} |`
+    })
+    i = j
+  }
+  return lines.join('\n')
+}
+
+function footerText(f, name) {
+  const lines = [`About this channel: ${f['identity.promise'] || name}`]
+  if (f['identity.handle'])
+    lines.push(
+      `Subscribe for the next one: https://www.youtube.com/@${f['identity.handle']}?sub_confirmation=1`
+    )
+  return lines.join('\n')
+}
+
+function channelMd(f) {
+  let md = readFileSync(join(S.skill, 'references', 'channel.example.md'), 'utf8')
+  md = md.replace(/^\*\*Example\.\*\*.*\n\n/m, '')
+  const name = f['identity.name'] || S.DEFAULTS.identity.name
+  const handle = f['identity.handle']
+  const tags = f['identity.languages'] || []
+  const promise = f['identity.promise']
+  const row = (field, value) => {
+    md = md.replace(
+      new RegExp(`^\\|\\s*${field}\\s*\\|.*\\|[ \\t]*$`, 'm'),
+      `| ${field} | ${value} |`
+    )
+  }
+  row('Channel name', name)
+  row('Handle', handle ? '`' + handle + '`' : '-')
+  row('Avatar', '-')
+  if (f['video.voice'])
+    md = md.replace('`af_heart` by default', '`' + f['video.voice'] + '` by default')
+  row('Promise', promise || '-')
+  row('Audience', f['identity.audience'] || '-')
+  if (tags.length) {
+    const names = [...new Set(tags.map((t) => LANG_NAMES[t.split('-')[0]]))]
+    row(
+      'Language',
+      names.length > 1 ? `${names[0]} (default) or ${names.slice(1).join(' or ')}` : names[0]
+    )
+    row('YouTube languages', tags.join(', '))
+  } else row('YouTube languages', '-')
+  row('Upload rhythm', 'regularly')
+  const pillars = f['identity.pillars'] || []
+  md = tableBody(
+    md,
+    '## Content pillars',
+    pillars.length ? pillars.map((p) => `| **${p}** | - | - |`) : ['| - | - | - |']
+  )
+  const reminder = (promise || `Welcome back to ${name}.`).replace(/"/g, "'")
+  md = bullets(md, '## Channel reminder lines', [`- "${reminder}"`])
+  md = bullets(md, '## Subscribe asks', (lines) => [
+    ...lines.filter((l) => !/\bAI\b|test|experiment/i.test(l)),
+    '- Outro: "If you want the next one, subscribe."'
+  ])
+  const links = f.links || []
+  md = tableBody(
+    md,
+    '## Links to offer',
+    links.length
+      ? links.map((l) => `| ${l.name} | ${l.url} | ${l.when || '-'} |`)
+      : ['| -        | -   | -             |']
+  )
+  md = fenced(md, '## Description footer', footerText(f, name))
+  if (handle) md = md.replace(/\nReplace `<handle>`[^\n]*\n?/, '\n')
+  return alignTables(md)
+}
+
+function settingsMd(f) {
+  let md = readFileSync(join(S.skill, 'references', 'youtube-settings.example.md'), 'utf8')
+  md = md.replace(/^\*\*Example\.\*\*.*\n\n/m, '')
+  const name = f['identity.name'] || S.DEFAULTS.identity.name
+  md = md.replaceAll('<Channel name>', name)
+  if (f['identity.handle']) md = md.replace('@<handle>', '@' + f['identity.handle'])
+  const promise = f['identity.promise']
+  const audience = f['identity.audience']
+  const pillars = f['identity.pillars'] || []
+  if (promise || audience || pillars.length) {
+    const who = audience
+      ? `For ${/^[A-Z][a-z]/.test(audience) ? audience[0].toLowerCase() + audience.slice(1) : audience}${/[.!?]$/.test(audience) ? '' : '.'}`
+      : "<Who it's for, in one or two sentences.>"
+    const description = [
+      promise || '<The promise in one line: what a viewer gets from every video.>',
+      '',
+      who,
+      ...(pillars.length
+        ? ['', 'Every video is one of these:', ...pillars.map((p) => `• ${p}`)]
+        : [])
+    ].join('\n')
+    md = md.replace(
+      /(\*\*Description\*\* \(≤ 1,000[^\n]*\n\n```\n)[\s\S]*?(\n```)/,
+      `$1${description}$2`
+    )
+  }
+  return md.replace('<footer from channel.md>', footerText(f, name))
+}
+
+function initProject() {
+  if (!E) stop('init needs scripts/env.mjs')
+  const dir = process.cwd()
+  const file = join(dir, CONFIG_NAME)
+  const exists = existsSync(file)
+  if (exists && !args.includes('--force'))
+    stop(
+      `${CONFIG_NAME} is already here: change the video defaults with setup.mjs defaults, or run init again with --force`
+    )
+  const f = initFields()
+  const cfg = initConfig(f, exists ? readJson(file) : {})
+  const paths = { ...S.DEFAULTS.paths, ...(cfg.paths || {}) }
+  const wrote = [CONFIG_NAME]
+  const kept = []
+  writeFileSync(file, JSON.stringify(cfg, null, 2) + '\n')
+  const kit = [
+    [paths.channel, () => channelMd(f)],
+    [join(paths.kit, 'youtube-settings.md'), () => settingsMd(f)]
+  ]
+  for (const [rel, make] of kit) {
+    const p = resolve(dir, rel)
+    const shown = relative(dir, p)
+    if (existsSync(p)) {
+      kept.push(shown)
+      continue
+    }
+    mkdirSync(dirname(p), { recursive: true })
+    writeFileSync(p, make())
+    wrote.push(shown)
+  }
+  const clone = existsSync(join(dir, 'skills', 'faceless-youtube-video-creator'))
+  const workspace = relative(dir, resolve(dir, paths.workspace))
+  const ignored = clone ? [] : E.ignoreInGit(dir, [`${workspace}/`, '.env'])
+  return { config: CONFIG_NAME, wrote, kept, gitignore: ignored, identity: cfg.identity || {} }
+}
+
+if (cmd === 'init') {
+  const r = initProject()
+  if (JSON_OUT) console.log(JSON.stringify(r, null, 2))
+  else {
+    console.log(`wrote ${r.wrote.join(', ')}`)
+    if (r.kept.length) console.log(`kept ${r.kept.join(', ')} (already there)`)
+    if (r.gitignore.length) console.log(`.gitignore: added ${r.gitignore.join(', ')}`)
+  }
+  process.exit(0)
+}
+
+if (cmd === 'defaults') {
+  if (!config?.file) stop('no faceless-youtube.config.json yet: run setup.mjs init first')
+  const given = sets()
+  const keys = Object.keys(given)
+  if (!keys.length) stop('usage: setup.mjs defaults --set key=value …')
+  const bad = keys.filter((k) => !VIDEO_DEFAULTS.includes(k))
+  if (bad.length) stop(`not a video default: ${bad.join(', ')}`)
+  merge()
+  const { preset, ...video } = given
+  if (preset !== undefined) rawConfig.look = { ...(rawConfig.look || {}), preset }
+  if (Object.keys(video).length) rawConfig.video = { ...(rawConfig.video || {}), ...video }
+  writeFileSync(config.file, JSON.stringify(rawConfig, null, 2) + '\n')
+  const out = { video: rawConfig.video || {}, preset: rawConfig.look?.preset ?? null }
+  if (JSON_OUT) console.log(JSON.stringify(out, null, 2))
+  else console.log(`saved the video defaults in ${config.file}: ${JSON.stringify(given)}`)
+  process.exit(0)
+}
+
 if (cmd === 'propose' || cmd === 'write') {
   const m = merge()
   if (cmd === 'propose') {
@@ -813,11 +1161,21 @@ if (cmd === 'propose' || cmd === 'write') {
     }
 } else if (cmd === 'save') {
   const [name, dir] = positional
-  if (!name || !dir) stop('usage: setup.mjs save <name> <$W>')
+  const given = sets()
+  if (!name || (!dir && !Object.keys(given).length))
+    stop('usage: setup.mjs save <name> <$W>, or setup.mjs save <name> --set key=value …')
   if (!/^[\w-]+$/.test(name)) stop('a profile name is letters, numbers, - and _')
-  const sj = join(resolve(dir), 'style.json')
-  if (!existsSync(sj)) stop(`no style.json in ${dir}`)
-  const s = reusable(readJson(sj))
+  let s
+  if (dir) {
+    const sj = join(resolve(dir), 'style.json')
+    if (!existsSync(sj)) stop(`no style.json in ${dir}`)
+    s = reusable(readJson(sj))
+  } else {
+    const bad = Object.keys(given).filter((k) => !VIDEO_DEFAULTS.includes(k))
+    if (bad.length) stop(`a profile doesn't keep ${bad.join(', ')}`)
+    merge()
+    s = reusable(given)
+  }
   delete s.research // decided per topic
   if (config) {
     if (!config.file)
@@ -829,11 +1187,26 @@ if (cmd === 'propose' || cmd === 'write') {
     mkdirSync(dirname(profilesFile), { recursive: true })
     writeFileSync(profilesFile, JSON.stringify(all, null, 2) + '\n')
   }
-  console.log(`saved profile "${name}" in ${profilesFile}: ${JSON.stringify(s)}`)
+  if (JSON_OUT) console.log(JSON.stringify({ name, profile: s }, null, 2))
+  else console.log(`saved profile "${name}" in ${profilesFile}: ${JSON.stringify(s)}`)
+} else if (cmd === 'remove') {
+  const [name] = positional
+  if (!name) stop('usage: setup.mjs remove <name>')
+  const all = { ...readProfiles() }
+  if (!all[name]) stop(`no profile "${name}"`)
+  delete all[name]
+  if (config) {
+    if (!config.file) stop('no faceless-youtube.config.json yet')
+    rawConfig.profiles = all
+    writeFileSync(config.file, JSON.stringify(rawConfig, null, 2) + '\n')
+  } else writeFileSync(profilesFile, JSON.stringify(all, null, 2) + '\n')
+  if (JSON_OUT) console.log(JSON.stringify({ name, removed: true }))
+  else console.log(`removed profile "${name}"`)
 } else {
   console.error(
     'usage: setup.mjs propose|write [<$W>] [--profile <name>] [--last] [--set key=value …] [--json]\n' +
-      '       setup.mjs last | profiles | playlists | save <name> <$W>'
+      '       setup.mjs last | profiles | playlists | save <name> <$W> | save <name> --set key=value …\n' +
+      '       setup.mjs remove <name> | init --set key=value … [--force] | defaults --set key=value …'
   )
   process.exit(1)
 }

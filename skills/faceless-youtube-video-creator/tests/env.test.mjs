@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import {
@@ -10,7 +10,9 @@ import {
   keyStatus,
   openaiHint,
   parseEnv,
-  projectDir
+  projectDir,
+  removeKey,
+  setKey
 } from '../scripts/env.mjs'
 import { tmpProject } from './helpers.mjs'
 
@@ -118,5 +120,51 @@ describe('env.mjs openaiHint', () => {
     assert.match(openaiHint(0, { code: 'insufficient_quota' }), /no credit left/)
     assert.equal(openaiHint(0, { message: 'odd' }), 'odd')
     assert.equal(openaiHint(0), 'unknown error')
+  })
+})
+
+describe('env.mjs setKey and removeKey', () => {
+  test('writes the key to the project .env, private, and keeps the other lines', (t) => {
+    const dir = tmpProject({ '.env': '# mine\nOTHER=1\nexport OPENAI_API_KEY=old\n' }, t)
+    assert.deepEqual(setKey(dir, 'OPENAI_API_KEY', '  sk-new-value  '), {
+      name: 'OPENAI_API_KEY',
+      set: true
+    })
+    assert.equal(
+      readFileSync(join(dir, '.env'), 'utf8'),
+      '# mine\nOTHER=1\nOPENAI_API_KEY=sk-new-value\n'
+    )
+    assert.equal(statSync(join(dir, '.env')).mode & 0o777, 0o600)
+    assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), '.env\n')
+    assert.equal(keyStatus(dir, {}).OPENAI_API_KEY.set, true)
+  })
+
+  test('the lookup sees a key written after it first read the file', (t) => {
+    const dir = tmpProject({ 'faceless-youtube.config.json': {} }, t)
+    assert.equal(env('TYPESAFE_API_KEY', dir), undefined)
+    setKey(dir, 'TYPESAFE_API_KEY', 'ts-123456789')
+    assert.equal(env('TYPESAFE_API_KEY', dir), 'ts-123456789')
+    removeKey(dir, 'TYPESAFE_API_KEY')
+    assert.equal(env('TYPESAFE_API_KEY', dir), undefined)
+  })
+
+  test('a value with a space is quoted and reads back the same', (t) => {
+    const dir = tmpProject({}, t)
+    setKey(dir, 'CHROMIUM_PATH', '/Applications/Google Chrome.app/x')
+    assert.equal(
+      parseEnv(readFileSync(join(dir, '.env'), 'utf8')).CHROMIUM_PATH,
+      '/Applications/Google Chrome.app/x'
+    )
+  })
+
+  test('an unknown name, an empty value or one a .env cannot hold is refused, and never echoed', (t) => {
+    const dir = tmpProject({}, t)
+    assert.throws(() => setKey(dir, 'PATH', 'x'), /not a setting/)
+    assert.throws(() => setKey(dir, 'OPENAI_API_KEY', '   '), /empty/)
+    for (const bad of ['sk"quote', 'line\nbreak', "it's", 'back\\slash'])
+      assert.throws(
+        () => setKey(dir, 'OPENAI_API_KEY', bad),
+        (e) => /can't hold/.test(e.message) && !e.message.includes(bad)
+      )
   })
 })

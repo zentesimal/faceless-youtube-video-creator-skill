@@ -11,7 +11,7 @@
 //
 // A new service needs no code here: its script calls env('NEW_SERVICE_KEY'), and the variable goes in .env and in
 // ../references/env.example (the documented list). No dependencies.
-import { existsSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 const CONFIG_FILE = 'faceless-youtube.config.json'
@@ -99,6 +99,47 @@ export function keyStatus(home = process.cwd(), environment = process.env) {
       return [name, { set: source !== null, source }]
     })
   )
+}
+
+export function ignoreInGit(project, entries) {
+  const path = join(project, '.gitignore')
+  const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
+  const norm = (line) => line.trim().replace(/^\//, '').replace(/\/$/, '')
+  const have = new Set(text.split(/\r?\n/).map(norm).filter(Boolean))
+  const add = entries.filter((e) => !have.has(norm(e)))
+  if (!add.length) return []
+  writeFileSync(path, text + (text && !text.endsWith('\n') ? '\n' : '') + add.join('\n') + '\n')
+  return add
+}
+
+const envLine = (name) => new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=`)
+
+function writeEnv(project, name, value) {
+  if (!Object.hasOwn(KNOWN, name)) throw new Error(`${name} is not a setting the skill reads`)
+  const path = join(project, '.env')
+  const lines = (existsSync(path) ? readFileSync(path, 'utf8') : '')
+    .split(/\r?\n/)
+    .filter((line) => !envLine(name).test(line))
+  while (lines.length && lines.at(-1) === '') lines.pop()
+  if (value !== null) lines.push(`${name}=${value}`)
+  writeFileSync(path, lines.length ? lines.join('\n') + '\n' : '', { mode: 0o600 })
+  chmodSync(path, 0o600)
+  cache.delete(path)
+  ignoreInGit(project, ['.env'])
+}
+
+export function setKey(project, name, value) {
+  const v = String(value ?? '').trim()
+  if (!v) throw new Error(`${name} is empty`)
+  if (v.length > 4096 || /["'\\\r\n]/.test(v))
+    throw new Error(`${name} has characters a .env value can't hold`)
+  writeEnv(project, name, /[\s#]/.test(v) ? `"${v}"` : v)
+  return { name, set: true }
+}
+
+export function removeKey(project, name) {
+  writeEnv(project, name, null)
+  return { name, set: false }
 }
 
 /** What an OpenAI error status means for the user, and what to do about it. */

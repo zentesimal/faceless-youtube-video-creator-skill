@@ -1,8 +1,17 @@
 // scripts/competition.mjs: who owns a topic's search results (SKILL.md §2, style.json competition: on).
 import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { strength, verdict } from '../scripts/competition.mjs'
-import { run, tmpProject } from './helpers.mjs'
+import {
+  competitionSection,
+  mergeReports,
+  strength,
+  verdict,
+  withCompetition
+} from '../scripts/competition.mjs'
+import { read, readJson, run, tmpProject, write } from './helpers.mjs'
 
 const NOW = Date.parse('2026-12-01T00:00:00Z')
 const row = (subscribers, views, publishedAt) => ({ subscribers, views, publishedAt })
@@ -107,5 +116,134 @@ describe('competition.mjs: the CLI', () => {
     assert.match(r.stdout, /"prompt caching": OPEN \(1 of 4 strong\)/)
     const noQuery = run('competition.mjs', ['import', 'search.json'], { cwd: dir })
     assert.equal(noQuery.code, 2)
+  })
+
+  test('--save keeps the verdicts per phrase and writes them in brief.md; brief writes them again', (t) => {
+    const W = 'videos/2026-12-27-stale-bread'
+    const dir = tmpProject(
+      {
+        'faceless-youtube.config.json': {},
+        'search.json': {
+          rows: [
+            {
+              text: 'A',
+              author_name: 'Small',
+              author_followers: 900,
+              views: 300,
+              created_at: RECENT
+            },
+            {
+              text: 'B',
+              author_name: 'Big',
+              author_followers: 2000000,
+              views: 9000,
+              created_at: RECENT
+            },
+            { text: 'C', author_name: 'Tiny', author_followers: 40, views: 90, created_at: RECENT }
+          ]
+        },
+        [`${W}/style.json`]: {}
+      },
+      t
+    )
+    let r = run(
+      'competition.mjs',
+      ['import', 'search.json', '--query', 'stale bread', '--save', W],
+      {
+        cwd: dir
+      }
+    )
+    assert.equal(r.code, 0, r.stderr)
+    let data = readJson(dir, `${W}/competition.json`)
+    assert.deepEqual(
+      data.phrases.map((p) => [p.query, p.verdict]),
+      [['stale bread', 'open']]
+    )
+    r = run('competition.mjs', ['import', 'search.json', '--query', 'bread', '--save', W], {
+      cwd: dir
+    })
+    assert.equal(r.code, 0, r.stderr)
+    r = run('competition.mjs', ['import', 'search.json', '--query', 'stale bread', '--save', W], {
+      cwd: dir
+    })
+    data = readJson(dir, `${W}/competition.json`)
+    assert.deepEqual(
+      data.phrases.map((p) => p.query),
+      ['bread', 'stale bread'],
+      'a phrase checked again replaces its old verdict'
+    )
+
+    r = run('competition.mjs', ['brief', W], { cwd: dir })
+    assert.equal(r.code, 1, 'no brief.md yet')
+    const brief = '## Outline\n\n- **Promise:** x\n\n## Topic\n\nStale bread.\n'
+    write(dir, `${W}/brief.md`, brief)
+    r = run('competition.mjs', ['brief', W], { cwd: dir })
+    assert.equal(r.code, 0, r.stderr)
+    let md = read(dir, `${W}/brief.md`)
+    assert.ok(md.startsWith(brief.trimEnd()))
+    assert.match(md, /## Competition\n\nWho holds YouTube's top results/)
+    assert.match(md, /- "stale bread": open \(1 of 3 strong\)\. Few strong results/)
+    run('competition.mjs', ['brief', W], { cwd: dir })
+    md = read(dir, `${W}/brief.md`)
+    assert.equal(md.match(/## Competition/g).length, 1, 'written once')
+
+    r = run('competition.mjs', ['import', 'search.json', '--query', 'x', '--save', 'videos/nope'], {
+      cwd: dir
+    })
+    assert.equal(r.code, 2)
+  })
+
+  test('YOUTUBE_API_BASE sends the calls to a stand-in, and the key stays out of the output', (t) => {
+    const dir = tmpProject({ 'faceless-youtube.config.json': {} }, t)
+    const log = join(mkdtempSync(join(tmpdir(), 'comp-log-')), 'fetch.log')
+    const stub = [['127.0.0.1:9/yt/search', 200, { items: [] }]]
+    const r = run('competition.mjs', ['check', 'bread', '--json'], {
+      cwd: dir,
+      stub: true,
+      env: {
+        YOUTUBE_API_KEY: 'yt-secret',
+        YOUTUBE_API_BASE: 'http://127.0.0.1:9/yt/',
+        FETCH_STUB: JSON.stringify(stub),
+        FETCH_LOG: log
+      }
+    })
+    assert.equal(r.code, 0, r.stderr)
+    const calls = readFileSync(log, 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l))
+    assert.match(calls[0].url, /^http:\/\/127\.0\.0\.1:9\/yt\/search\?/)
+    assert.equal(r.json()[0].verdict, 'unknown')
+    assert.ok(!r.stdout.includes('yt-secret') && !r.stderr.includes('yt-secret'))
+  })
+})
+
+describe('competition.mjs: the brief section', () => {
+  const report = (query, v, strong, of) => ({ query, verdict: v, strong, known: of, of, why: null })
+
+  test('merges by phrase and writes one line per phrase', () => {
+    const first = mergeReports(null, [report('a', 'owned', 4, 5)], { at: '2026-12-01T00:00:00Z' })
+    const next = mergeReports(first, [report('b', 'open', 0, 5), report('a', 'contested', 2, 5)], {
+      at: '2026-12-02T00:00:00Z'
+    })
+    assert.deepEqual(
+      next.phrases.map((p) => [p.query, p.verdict]),
+      [
+        ['b', 'open'],
+        ['a', 'contested']
+      ]
+    )
+    const section = competitionSection(next)
+    assert.match(section, /checked 2026-12-02/)
+    assert.match(section, /- "a": contested \(2 of 5 strong\)\. Some room/)
+  })
+
+  test('replaces an earlier section in place, or adds one at the end', () => {
+    const data = mergeReports(null, [report('a', 'open', 1, 5)])
+    const md = '## Outline\n\nx\n\n## Competition\n\nold\n\n## Facts to verify\n\ny\n'
+    const out = withCompetition(md, data)
+    assert.ok(out.indexOf('## Competition') < out.indexOf('## Facts to verify'))
+    assert.doesNotMatch(out, /\nold\n/)
+    assert.match(withCompetition('## Outline\n\nx\n', data), /x\n\n## Competition\n/)
   })
 })

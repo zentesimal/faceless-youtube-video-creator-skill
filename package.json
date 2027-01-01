@@ -1,0 +1,45 @@
+{
+  "name": "@zentesimal/faceless-youtube-video-creator",
+  "version": "0.25.0",
+  "description": "Claude Code skill that makes whole faceless YouTube videos locally: topic, script, free AI voiceover, animated slides, subtitles, chapters, A/B thumbnails and Shorts.",
+  "license": "MIT",
+  "author": "Zentesimal",
+  "homepage": "https://github.com/zentesimal/faceless-youtube-video-creator-skill#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zentesimal/faceless-youtube-video-creator-skill.git"
+  },
+  "bugs": "https://github.com/zentesimal/faceless-youtube-video-creator-skill/issues",
+  "keywords": [
+    "youtube",
+    "faceless-youtube",
+    "faceless-video",
+    "video-generator",
+    "ai-video",
+    "text-to-speech",
+    "kokoro",
+    "youtube-automation",
+    "shorts",
+    "thumbnails",
+    "claude-code",
+    "claude-skills"
+  ],
+  "type": "module",
+  "bin": {
+    "faceless-youtube-video-creator": "installer/cli.mjs"
+  },
+  "files": [
+    "installer/cli.mjs",
+    "skills",
+    "!skills/**/node_modules",
+    "CHANGELOG.md",
+    "THIRD_PARTY.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

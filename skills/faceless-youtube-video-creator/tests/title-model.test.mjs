@@ -294,6 +294,93 @@ describe('title-model.mjs CLI', () => {
     assert.doesNotMatch(r.stdout, /q=other/)
   })
 
+  test('plan --fields fills the plan, and --json gives it with its problems and cost', (t) => {
+    const dir = tmpProject(
+      { [CONFIG]: {}, [`${W}/style.json`]: { topic: 'free AI video tools' } },
+      t
+    )
+    const fields = {
+      icp: 'Founder, level 2',
+      keyword: 'free ai video',
+      queries: [
+        'free ai video',
+        'ai video generator',
+        ' ai video generator ',
+        'make videos with ai',
+        'ai shorts'
+      ],
+      niche: 'video|shorts'
+    }
+    let r = TM(['plan', W, '--fields', JSON.stringify(fields), '--json'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    const out = JSON.parse(r.stdout)
+    assert.deepEqual(out.problems, [])
+    assert.equal(out.plan.topic, 'free AI video tools', 'the rest comes from --init')
+    assert.deepEqual(out.plan.queries, [
+      'free ai video',
+      'ai video generator',
+      'make videos with ai',
+      'ai shorts'
+    ])
+    assert.equal(out.cost.units, 4 * 2 * 100 + 40 * 2 + 20)
+    assert.equal(readJson(dir, `${W}/analysis/plan.json`).keyword, 'free ai video')
+
+    r = TM(['plan', W, '--fields', JSON.stringify({ keyword: 'ai video' })], dir)
+    assert.equal(r.code, 0, r.stderr)
+    assert.equal(readJson(dir, `${W}/analysis/plan.json`).icp, 'Founder, level 2', 'kept')
+    assert.equal(readJson(dir, `${W}/analysis/plan.json`).keyword, 'ai video')
+
+    r = TM(['plan', W, '--fields', JSON.stringify({ queries: ['one'] })], dir)
+    assert.equal(r.code, 2)
+    assert.match(r.stderr, /queries: 4–20/)
+    assert.equal(readJson(dir, `${W}/analysis/plan.json`).queries.length, 4, 'nothing written')
+    r = TM(['plan', W, '--fields', JSON.stringify({ price: 3 })], dir)
+    assert.equal(r.code, 2)
+    assert.match(r.stderr, /no field price/)
+    r = TM(['plan', W, '--fields', 'not json'], dir)
+    assert.equal(r.code, 2)
+  })
+
+  test('status --json: the steps done and the next one', (t) => {
+    const dir = tmpProject({ [CONFIG]: {}, [`${W}/analysis/plan.json`]: plan() }, t)
+    const r = TM(['status', W, '--json'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    const s = JSON.parse(r.stdout)
+    assert.equal(s.key, false)
+    assert.equal(s.next, 'data')
+    assert.deepEqual(
+      s.steps.filter((x) => x.done).map((x) => x.name),
+      ['plan']
+    )
+    assert.equal(s.steps.find((x) => x.name === 'hook tags').optional, true)
+  })
+
+  test('reuse --json: the sibling models, and the one that fits', (t) => {
+    const other = 'videos/2026-12-01-older-video'
+    const dir = tmpProject(
+      {
+        [CONFIG]: {},
+        [`${W}/analysis/plan.json`]: plan(),
+        [`${other}/analysis/model.json`]: {
+          createdAt: new Date().toISOString(),
+          plan: { keyword: 'Free AI video', icp: 'founder, level 2' }
+        }
+      },
+      t
+    )
+    let r = TM(['reuse', W, '--json'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    let out = JSON.parse(r.stdout)
+    assert.equal(out.fit, '2026-12-01-older-video')
+    assert.equal(out.found[0].fits, true)
+    write(dir, `${W}/analysis/plan.json`, plan({ keyword: 'something else' }))
+    r = TM(['reuse', W, '--json'], dir)
+    assert.equal(r.code, 1)
+    out = JSON.parse(r.stdout)
+    assert.equal(out.fit, null)
+    assert.equal(out.found.length, 1)
+  })
+
   test('a bad niche regex is refused', (t) => {
     const dir = tmpProject({ [CONFIG]: {}, [`${W}/analysis/plan.json`]: plan({ niche: '(' }) }, t)
     const r = TM(['plan', W], dir)
@@ -329,6 +416,13 @@ describe('title-model.mjs CLI', () => {
     r = TM(['tag', W, '--set', 'titles', '--dry-run'], dir)
     assert.equal(r.code, 0, r.stderr)
     assert.match(r.stdout, /36 of 36 to tag, 16 labels/)
+    r = TM(['tag', W, '--set', 'titles', '--dry-run', '--json'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    assert.deepEqual(JSON.parse(r.stdout), {
+      key: false,
+      jobs: [{ file: 'jev-titles.json', set: 'title', todo: 36, total: 36, labels: 16 }],
+      calls: 36
+    })
 
     // tag with a stubbed TypeSafe: every title says "free"; the analysis needs variety, so overwrite after
     const log = join(mkdtempSync(join(tmpdir(), 'tm-log-')), 'fetch.log')
@@ -365,6 +459,14 @@ describe('title-model.mjs CLI', () => {
     r = TM(['sample', W, '--n', '3'], dir)
     assert.equal(r.code, 0, r.stderr)
     assert.match(r.stdout, /Read each/)
+    r = TM(['sample', W, '--n', '3', '--json'], dir)
+    assert.equal(r.code, 0, r.stderr)
+    const sample = JSON.parse(r.stdout)
+    assert.equal(sample.set, 'titles')
+    assert.equal(sample.items.length, 3)
+    assert.equal(sample.definitions.free, SETS.title.labels.free)
+    for (const it of sample.items)
+      assert.deepEqual(it.labels, /FREE/.test(it.text) ? ['free'] : [], it.text)
 
     r = TM(['analyze', W], dir)
     assert.equal(r.code, 0, r.stderr)

@@ -14,6 +14,8 @@
 //   node source.mjs map <$W> [--json]
 //        (re)builds map.json from $W/source/source.md (after you cleaned it, or saved a file's text there
 //        yourself) and prints it.
+//   --to <folder>   both commands: a folder inside $W instead of source/, e.g. research/sources/3 for a page
+//        opened during research (SKILL.md §2b), so the video's own source stays as it is.
 //
 // The map: title, author, date, language, words, the sections (headings with their words), the figures (each
 // sentence with a number, with its section, or its [mm:ss] in a transcript), the images, tables, code blocks and
@@ -22,7 +24,7 @@
 // Exit 2 = nothing readable or a bad input; 3 = a tool that isn't installed (the message says what to do).
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { basename, extname, join, resolve } from 'node:path'
+import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // ---------- HTML → markdown (no dependencies; good enough for articles, docs and help pages) ----------
@@ -594,11 +596,16 @@ if (isMain) {
     console.error('source: ' + m)
     process.exit(code)
   }
-  const positional = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--kind')
+  const positional = args.filter(
+    (a, i) => !a.startsWith('--') && args[i - 1] !== '--kind' && args[i - 1] !== '--to'
+  )
   const cmd = positional[0]
   const KINDS = ['post', 'page', 'doc', 'pdf', 'transcript']
   const kind = flag('--kind', null)
   if (kind && !KINDS.includes(kind)) stop(`--kind must be ${KINDS.join(', ')}, got ${kind}`)
+  const to = flag('--to', 'source')
+  if (isAbsolute(to) || to.split(/[\\/]/).some((part) => !part || part === '.' || part === '..'))
+    stop(`--to must be a folder inside the video folder, like research/sources/1, got ${to}`, 1)
   const done = (dir, md, meta) => {
     if (countWords(md) < 50)
       stop(
@@ -616,8 +623,11 @@ if (isMain) {
   if (cmd === 'fetch') {
     const [, ref, W] = positional
     if (!ref || !W)
-      stop('usage: source.mjs fetch <url | file> <$W> [--kind …] [--browser] [--json]', 1)
-    const dir = join(resolve(W), 'source')
+      stop(
+        'usage: source.mjs fetch <url | file> <$W> [--kind …] [--browser] [--to <folder>] [--json]',
+        1
+      )
+    const dir = join(resolve(W), to)
     mkdirSync(dir, { recursive: true })
     try {
       const { md, meta } = await readSource(ref, dir, {
@@ -644,7 +654,7 @@ if (isMain) {
         }
         writeFileSync(join(dir, 'meta.json'), JSON.stringify(meta, null, 2) + '\n')
         stop(
-          `${e.message}. Or read the file yourself and save its text as ${join(dir, 'source.md')}, then: source.mjs map ${W}`,
+          `${e.message}. Or read the file yourself and save its text as ${join(dir, 'source.md')}, then: source.mjs map ${W}${to === 'source' ? '' : ` --to ${to}`}`,
           3
         )
       }
@@ -653,7 +663,7 @@ if (isMain) {
   } else if (cmd === 'map') {
     const W = positional[1]
     if (!W) stop('usage: source.mjs map <$W> [--json]', 1)
-    const dir = join(resolve(W), 'source')
+    const dir = join(resolve(W), to)
     const file = join(dir, 'source.md')
     if (!existsSync(file))
       stop(`no ${file}: run \`source.mjs fetch <url | file> ${W}\` first, or save the text there`)

@@ -59,6 +59,7 @@ describe('setup.mjs propose', () => {
 describe('setup.mjs never carries a topic or a source to another video (0.8.2)', () => {
   const old = {
     topic: 'Old topic',
+    topicId: 'yt-007',
     source: 'https://example.com/post',
     sourceOwner: 'own',
     research: false,
@@ -67,7 +68,7 @@ describe('setup.mjs never carries a topic or a source to another video (0.8.2)',
     preset: 'clean'
   }
 
-  test('save stores the settings without topic, source, sourceOwner or research', (t) => {
+  test('save stores the settings without topic, topicId, source, sourceOwner or research', (t) => {
     const dir = tmpProject(
       { [CONFIG]: { identity: { name: 'Kept' } }, 'videos/a/style.json': old },
       t

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.25.0 (2027-01-01)
+
+Install the skill from npm with one command. For the web studio, the skill now sets up a project in one call, saves the video defaults, profiles and keys without a terminal, rewrites the outline from fields, keeps a copy of each page the research reads, and keeps the competition check and the title model's plan in the video folder.
+
+- **Install from npm:** `npx @zentesimal/faceless-youtube-video-creator` copies the skill into your project's `.claude/` (`--global` for `~/.claude`, `--dir` for another project). It never overwrites a file you changed, `uninstall` removes only what it added, and `--dry-run` shows what would change.
+- **`setup.mjs init`** writes a new project in one call from the first-run answers: `faceless-youtube.config.json` with what was given (and `credit`, so the answer is on record), the channel kit's `channel/channel.md` and `channel/youtube-settings.md` filled from the templates, and the workspace and `.env` in `.gitignore`. It never overwrites a kit file, refuses a folder that has a config unless `--force`, and stops (exit 2) on a value it can't take, naming it. Setup (§0) runs it, then rewrites the brief's prose for the channel.
+- **`setup.mjs defaults --set key=value`** saves the config's video defaults (`preset` goes to `look.preset`), checked like `propose`.
+- **Profiles without a video:** `setup.mjs save <name> --set key=value …` saves settings as a profile, and `setup.mjs remove <name>` removes one.
+- **`env.mjs` `setKey` and `removeKey`:** a program writes or removes a key in the project's `.env` (private to you, and in `.gitignore`); only the names the skill reads, never a value a `.env` can't hold, and never printed. There is no command for it, so a key never shows in a process list.
+- **Engine operations:** `initProject`, `saveDefaults`, `saveProfile` with `set`, `removeProfile`, `setKey`, `removeKey`, `checkKeys`, `looks`, `lookPreview` and `voiceSamples`. A value the script refuses is a `bad-value` error.
+- **`outline.mjs set $W --fields '<json>'`** rewrites the brief's `## Outline` from the fields given (promise, hook, ideas, mid hook, summary; each as a line or in parts, like `{title, claim, proof, catch}` for an idea), keeps the rest of `brief.md`, and puts the approval back to pending. It makes `brief.md` when there is none, and stops (exit 2) on a field it doesn't know. §3b uses it for a changed outline.
+- **`source.mjs fetch … --to <folder>`** saves the page in a folder of the video other than `source/` (`research/sources/3`), so research can keep a copy of each page it read. A path that leaves the video is refused.
+- **`topicId`** (the topic sheet's row) is saved in a video's `style.json`, but never in a profile or `--last`, like the topic.
+- **Engine operations:** `topics({ status, top })`, `topicRow(id)`, `readSource({ video, ref, kind, browser, to })` (exit 2 is `unreadable`, exit 3 `needs-tool`) and `setOutline({ video, fields })`.
+- Tests: `tests/setup-init.test.mjs`, `tests/env.test.mjs` › setKey and removeKey, `tests/outline.test.mjs`, `tests/source.test.mjs`, `mcp/tests/setup-ops.test.mjs`, `mcp/tests/plan-ops.test.mjs`.
+- **`competition.mjs check … --save $W`** (and `import … --save $W`) keeps the verdicts in `$W/competition.json`, replacing the phrases checked again and keeping the others, and writes them into `brief.md` under `## Competition` when there is one. **`competition.mjs brief $W`** writes that section again, after the brief is rewritten.
+- **`YOUTUBE_API_BASE`** sends `trends.mjs` and `competition.mjs`'s YouTube API calls to another address, for a local stand-in in tests and demos.
+- **`title-model.mjs plan $W --fields '<json>'`** sets the plan's fields (the viewer, the keyword, the queries, the niche and the rest), checks them and stops (exit 2) on a field or value it can't take. `status`, `plan`, `reuse`, `tag --dry-run` and `sample` take `--json`, so a program can read the steps done, the plan's problems and cost, the sibling models, the calls to make and the sample with its labels.
+- **Engine operations:** `competition`, `competitionBrief`, `titleModel`, `setTitlePlan`, `reuseTitleModel`, `titleModelStep` (`no-key`, `needs-first`), `titleSummary`, `titleTagCount` and `titleSample`.
+- Tests: `tests/competition.test.mjs` › `--save` and `brief`, the stand-in address and the brief section; `tests/title-model.test.mjs` › `plan --fields`, the `--json` outputs; `mcp/tests/plan-ops.test.mjs` › competition and title model.
+
 ## 0.24.0 (2026-12-27)
 
 A setup check names what is missing on your computer and installs the browser and the free voice. For the web studio and the MCP server, the engine now runs the short commands, has one function per step a video needs and reads the playbooks, and the slide JSON the render films can be read without rendering. The skill folder is now tested on its own, as an installer copies it.
